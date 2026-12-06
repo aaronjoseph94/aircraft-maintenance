@@ -126,6 +126,8 @@ export interface TrackingSettings {
   provider: TrackingProvider;
   /** The monthly allowance, in the active provider's unit. */
   monthlyBudget: number;
+  /** The most the budget may be worth, in dollars. */
+  monthlyCapUsd: number;
   prices: Record<TrackingProvider, TrackingPrices>;
   version: number;
 }
@@ -137,6 +139,9 @@ export interface TrackingStatus {
   /** A key is saved for the active provider. */
   configured: boolean;
   monthlyBudget: number;
+  /** The most the budget may be worth, in dollars
+   * (TrackingSettings.monthlyCapUsd). */
+  monthlyCapUsd: number;
   /** Spent this month with the active provider, in `unit`. */
   spent: number;
   /** Spent this month across every provider, in dollars: what the cap

@@ -505,8 +505,9 @@ function useSettingsEdit(status: TrackingStatus) {
 type SettingsEdit = ReturnType<typeof useSettingsEdit>;
 
 function settingsOf(status: TrackingStatus): Settings {
-  const { enabled, provider, monthlyBudget, prices, version } = status;
-  return { enabled, provider, monthlyBudget, prices, version };
+  const { enabled, provider, monthlyBudget, monthlyCapUsd, prices, version } =
+    status;
+  return { enabled, provider, monthlyBudget, monthlyCapUsd, prices, version };
 }
 
 // "" when the settings can be saved; else what to fix first, in the

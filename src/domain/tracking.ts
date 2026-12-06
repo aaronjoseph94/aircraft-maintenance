@@ -3,14 +3,15 @@
  *   route is reused, which provider flights match a logged flight, what a
  *   lookup costs against the monthly budget, and how much track is kept.
  * Layer: Domain. Pure functions and a zod schema; no I/O, no React.
- * Dependencies: zod; src/domain/model.ts (Flight), programShare.ts,
- *   rejection.ts, trackingProviders.ts, trackingTypes.ts.
+ * Dependencies: zod; src/domain/model.ts (Flight), monthlyCap.ts,
+ *   programShare.ts, rejection.ts, trackingProviders.ts, trackingTypes.ts.
  *
  * Each limit here stands between a paid provider and a surprise bill
  * (docs/flight-tracking.md).
  */
 import { z } from "zod";
 import type { Flight } from "./model";
+import { assertMonthlyCap, assertWithinMonthlyCap } from "./monthlyCap";
 import { programShare } from "./programShare";
 import { Rejection } from "./rejection";
 import {
@@ -54,6 +55,9 @@ export const MAX_FLIGHT_SPAN_MS = DAY_MS;
 export const MAX_ROUTE_LEGS = 6;
 /** The owner's monthly ceiling on tracking spend, in dollars (30 Nov 2026). */
 export const MONTHLY_BUDGET_CEILING_USD = 50;
+/** The monthly cap on tracking spend, in dollars, until a system
+ * administrator sets another: the owner's original ceiling (30 Nov 2026). */
+export const DEFAULT_TRACKING_CAP_USD = 50;
 /** The shortest gap between one person's uncached lookups, so a stuck button
  * can't drain the budget. */
 export const LOOKUP_INTERVAL_MS = MINUTE_MS;
@@ -112,6 +116,8 @@ const UNIT_CHANGE_MESSAGE =
   "Change the billing unit at the start of a month; this provider already has spend this month.";
 const KEY_MESSAGE =
   "Enter the provider's API key: 16 to 256 letters, digits or symbols, without spaces.";
+// The service's name in the monthly cap's messages (src/domain/monthlyCap.ts).
+const CAP_FEATURE = "tracking";
 const ROUTE_REFUSALS = {
   "not-accepted": "Routes are shown only for accepted flights.",
   "too-old": `Routes can be looked up only within ${ROUTE_WINDOW_DAYS} days of the flight.`,
@@ -144,6 +150,8 @@ const MONTH_NAMES = [
 // A leg keeps at least its first and last point, however many legs share the
 // limit.
 const MIN_LEG_POINTS = 2;
+// Far below one credit, far above floating-point error.
+const CREDIT_ROUNDING = 1e-9;
 
 // Start and end readings of each meter: `*Off` is the aircraft's reading when
 // the flight began and `*On` the pilot's ending reading (Flight in model.ts).
@@ -179,6 +187,10 @@ export const trackingKeySchema = z
   .max(256, KEY_MESSAGE)
   .regex(/^[\x21-\x7e]+$/, KEY_MESSAGE);
 
+// Any number: assertMonthlyCap words the refusal of NaN, infinity, $0 and
+// anything over the most, so every bad cap reads the same.
+const capSchema = z.custom<number>((value) => typeof value === "number");
+
 const trackingPricesSchema = z
   .object({
     unit: z.enum(["usd", "credits"]),
@@ -195,7 +207,7 @@ const trackingPricesSchema = z
 
 /**
  * The stored tracking settings. Credit prices must carry the dollars a credit
- * costs, so the $50 ceiling can always be checked, and every call must cost
+ * costs, so the monthly cap can always be checked, and every call must cost
  * at least a millionth of a dollar, the smallest amount the budget counts.
  *
  * @throws {z.ZodError} From `parse()` on a missing or malformed field;
@@ -209,6 +221,7 @@ export const trackingSettingsSchema: z.ZodType<TrackingSettings> = z
     enabled: z.boolean(),
     provider: z.enum(["flightaware", "airnav", "flightradar24"]),
     monthlyBudget: amountSchema,
+    monthlyCapUsd: capSchema,
     prices: z.object({
       flightaware: trackingPricesSchema,
       airnav: trackingPricesSchema,
@@ -221,10 +234,14 @@ export const trackingSettingsSchema: z.ZodType<TrackingSettings> = z
     path: ["monthlyBudget"],
   });
 
-/** Tracking settings as stored before a provider was added: a provider
- * added later may have no prices yet. */
-export type StoredTrackingSettings = Omit<TrackingSettings, "prices"> & {
+/** Tracking settings as stored: a provider added later may have no prices
+ * yet, and settings saved before the cap was settable have no cap. */
+export type StoredTrackingSettings = Omit<
+  TrackingSettings,
+  "prices" | "monthlyCapUsd"
+> & {
   prices: Partial<TrackingSettings["prices"]>;
+  monthlyCapUsd?: number;
 };
 
 /** A month's use per provider, each in integer millionths of its own unit
@@ -246,12 +263,13 @@ export interface CallCharge {
   usd: number;
 }
 
-/** Tracking as a new deployment starts: switched off, FlightAware, $50,
- * each provider at its adapter's list prices. */
+/** Tracking as a new deployment starts: switched off, FlightAware, a $50
+ * budget under a $50 cap, each provider at its adapter's list prices. */
 export const DEFAULT_TRACKING_SETTINGS: TrackingSettings = {
   enabled: false,
   provider: "flightaware",
-  monthlyBudget: MONTHLY_BUDGET_CEILING_USD,
+  monthlyBudget: DEFAULT_TRACKING_CAP_USD,
+  monthlyCapUsd: DEFAULT_TRACKING_CAP_USD,
   prices: {
     flightaware: TRACKING_ADAPTERS.flightaware.prices,
     airnav: TRACKING_ADAPTERS.airnav.prices,
@@ -261,17 +279,20 @@ export const DEFAULT_TRACKING_SETTINGS: TrackingSettings = {
 };
 
 /**
- * Stored settings with every provider's prices: a provider added after the
- * settings were saved starts at its adapter's list prices.
+ * Stored settings with every field: a provider added after the settings were
+ * saved starts at its adapter's list prices, and settings saved before the
+ * cap was settable keep the $50 cap they were held to.
  *
- * @param stored - The settings as saved, possibly before a provider existed.
- * @returns The same settings with each missing price table filled in.
+ * @param stored - The settings as saved.
+ * @returns The same settings with each missing price table and the cap
+ *   filled in.
  */
 export function completeTrackingSettings(
   stored: StoredTrackingSettings,
 ): TrackingSettings {
   return {
     ...stored,
+    monthlyCapUsd: stored.monthlyCapUsd ?? DEFAULT_TRACKING_CAP_USD,
     prices: { ...DEFAULT_TRACKING_SETTINGS.prices, ...stored.prices },
   };
 }
@@ -416,19 +437,21 @@ export function routeRefusal(
  *
  * @param settings - The side to record.
  * @param other - The other side, to tell whether the prices changed.
- * @returns On/off, provider, budget and version; the price table only when
- *   it differs from `other`'s, since it is long and rarely edited.
+ * @returns On/off, provider, budget, cap and version; the price table only
+ *   when it differs from `other`'s, since it is long and rarely edited.
  */
 export function settingsChange(
   settings: TrackingSettings,
   other: TrackingSettings,
 ) {
-  const { enabled, provider, monthlyBudget, version, prices } = settings;
+  const { enabled, provider, monthlyBudget, monthlyCapUsd, version, prices } =
+    settings;
   const pricesChanged = JSON.stringify(prices) !== JSON.stringify(other.prices);
   return {
     enabled,
     provider,
     monthlyBudget,
+    monthlyCapUsd,
     version,
     ...(pricesChanged && { prices }),
   };
@@ -691,6 +714,37 @@ export function defaultMonthlyBudget(prices: TrackingPrices): number {
   if (prices.unit === "usd") return MONTHLY_BUDGET_CEILING_USD;
   if (!prices.usdPerCredit) return 0;
   return Math.floor(MONTHLY_BUDGET_CEILING_USD / prices.usdPerCredit);
+}
+
+/**
+ * The monthly budget in the active provider's unit that spends exactly the
+ * dollar cap, so one dollar figure sets both.
+ *
+ * @returns The cap itself for a dollar plan; for a credit plan, the whole
+ *   credits the cap buys (rounded down, so the budget never exceeds it).
+ * @throws {Rejection} As {@link usdEquivalent}, for a credit plan without
+ *   its rate.
+ */
+export function budgetForCap(settings: TrackingSettings): number {
+  if (settings.prices[settings.provider].unit === "usd")
+    return settings.monthlyCapUsd;
+  const usdPerCredit = usdEquivalent(settings, 1);
+  // Division can land a hair under a whole credit (0.6 / 0.012 = 49.999…).
+  return Math.floor(settings.monthlyCapUsd / usdPerCredit + CREDIT_ROUNDING);
+}
+
+/**
+ * Refuses a cap out of range, then a monthly budget worth more than the cap.
+ *
+ * @throws {Rejection} "The monthly tracking cap must be more than $0 and at
+ *   most $200."; "The monthly tracking budget can't be more than $<cap>."
+ *   (the cap as `formatCapUsd` writes it, "$50" by default); or the
+ *   `usdEquivalent` rejection.
+ */
+export function assertBudgetWithinCap(settings: TrackingSettings): void {
+  assertMonthlyCap(settings.monthlyCapUsd, CAP_FEATURE);
+  const usd = usdEquivalent(settings, settings.monthlyBudget);
+  assertWithinMonthlyCap(usd, settings.monthlyCapUsd, CAP_FEATURE);
 }
 
 /**

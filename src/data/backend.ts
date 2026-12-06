@@ -362,8 +362,8 @@ export interface Backend {
   }): Promise<unknown>;
   /**
    * System administrators: switches tracking on or off and sets the
-   * provider, monthly budget (at most $50's worth) and prices. Writes a
-   * `tracking.settings.updated` row.
+   * provider, monthly budget, its dollar cap (the budget is worth at most
+   * the cap) and prices. Writes a `tracking.settings.updated` row.
    *
    * @param settings - With the version the form was loaded with.
    */
