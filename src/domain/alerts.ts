@@ -676,7 +676,7 @@ function lowStockAlert(lot: Stock): Alert {
   };
 }
 
-// ADR-0019: everyone who could have overridden the grounding is told, except
+// ADR-0022: everyone who could have overridden the grounding is told, except
 // the person who did. The key names only the flight, so each override is
 // listed once in the digest however often it is recomputed.
 function groundingOverrideAlerts(s: Snapshot, today: string): Alert[] {
@@ -685,7 +685,6 @@ function groundingOverrideAlerts(s: Snapshot, today: string): Alert[] {
     const override = f.dispatchOverride;
     if (!override || override.at < since || override.by === s.user.id)
       return [];
-    if (!can(s, f.aircraftUuid, "read")) return [];
     if (!canOverrideDispatch(s, f.aircraftUuid)) return [];
     return [groundingOverrideAlert(s, f, override)];
   });
