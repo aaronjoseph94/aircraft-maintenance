@@ -32,7 +32,7 @@ export interface TrackingPosition {
 /**
  * Where an aircraft was last seen, as the whole-app fleet map shows it to
  * anyone signed in: the position without its fetch time. The provider stays
- * so the screen can credit it where its terms ask (ADR-0018).
+ * so the screen can credit it where its terms ask (ADR-0021).
  */
 export type FleetReport = Pick<
   TrackingPosition,
@@ -46,7 +46,7 @@ export type FleetReport = Pick<
 >;
 
 /**
- * One aircraft of any Flight Program on the fleet map (ADR-0017): only what
+ * One aircraft of any Flight Program on the fleet map (ADR-0021): only what
  * the map needs, and no id.
  */
 export interface FleetPosition {

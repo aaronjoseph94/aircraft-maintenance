@@ -7,7 +7,7 @@
  *   ./tracking, ./trackingAccess, ./trackingTypes.
  *
  * Only the active program's aircraft the user may track can be refreshed;
- * other programs' show their last stored position only (ADR-0017).
+ * other programs' show their last stored position only (ADR-0021).
  */
 import type { Snapshot } from "./model";
 import { menuPaths } from "./navigation";

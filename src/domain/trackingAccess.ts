@@ -94,7 +94,7 @@ export function trackingScreenShown(s: Snapshot): boolean {
 
 /**
  * A stored position as the fleet map shows it to anyone signed in
- * (ADR-0017).
+ * (ADR-0021).
  *
  * @param position - The aircraft's last position found, if any.
  * @returns `FLEET_REPORT_FIELDS` only; null without a position.
@@ -173,7 +173,7 @@ export function scopeTracking(s: Snapshot): TrackingSnapshot | undefined {
  * A snapshot as the device may cache it: without the positions of a
  * provider whose terms limit how long its data is kept (Flightradar24, 30
  * days), since the server's daily sweep cannot reach a device's copy
- * (ADR-0018). The screens keep showing them from the live snapshot.
+ * (ADR-0021). The screens keep showing them from the live snapshot.
  *
  * @param s - The snapshot received.
  * @returns The same snapshot when it holds none of those positions.
