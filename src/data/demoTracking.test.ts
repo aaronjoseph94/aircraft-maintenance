@@ -227,6 +227,18 @@ describe("the demo's monthly dollar cap", () => {
     expect(cap(h)).toBe(50);
   });
 
+  it("takes one cent and refuses a tenth of one, as the server does", async () => {
+    const h = await switchedOn();
+    await save(h, { monthlyCapUsd: 0.01, monthlyBudget: 0.01 });
+    expect(cap(h)).toBe(0.01);
+    await expect(
+      save(h, { monthlyCapUsd: 0.001, monthlyBudget: 0.001 }),
+    ).rejects.toThrow(
+      "The monthly tracking cap must be in whole cents, such as $12.34.",
+    );
+    expect(cap(h)).toBe(0.01);
+  });
+
   it("refuses a budget over the cap, wording the cap as dollars", async () => {
     const h = await switchedOn();
     await expect(save(h, { monthlyBudget: 50.01 })).rejects.toThrow(

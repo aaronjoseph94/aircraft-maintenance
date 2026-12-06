@@ -33,6 +33,8 @@ const ADMIN_ONLY = "Administrator permission required.";
 const SESSION_REQUIRED = "An active account and session are required.";
 const CAP_RANGE =
   "The monthly tracking cap must be more than $0 and at most $200.";
+const CAP_CENTS =
+  "The monthly tracking cap must be in whole cents, such as $12.34.";
 const MILLIONTHS = 1_000_000;
 const FIVE_MINUTES = 5 * 60_000;
 
@@ -117,6 +119,14 @@ describe("the cap's range", () => {
     await expect(save({ monthlyCapUsd: cap })).rejects.toThrow(CAP_RANGE);
     expect(await storedCap()).toBe(50);
   });
+
+  it.each([0.001, 0.005, 75.555, 1e-7])(
+    "refuses a cap of %s, which has a fraction of a cent, and keeps the old one",
+    async (cap) => {
+      await expect(save({ monthlyCapUsd: cap })).rejects.toThrow(CAP_CENTS);
+      expect(await storedCap()).toBe(50);
+    },
+  );
 });
 
 describe("the budget held under the cap", () => {
