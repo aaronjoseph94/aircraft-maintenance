@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins the server's spending limits on paid tracking calls:
  *   the monthly budget and program share, the refresh and daily caps, the
- *   in-flight hold, the switch inside the reservation, and a billed call
- *   whose body fails.
+ *   in-flight hold (in a lookup and a refresh), the switch inside the
+ *   reservation, and a billed call whose body fails.
  * Layer: Test. convex-test suite with the provider stubbed; never shipped.
  * Dependencies: convex (tracking, trackingFleet, trackingBudget),
  *   tests/fixtures/trackingWorld.ts, src/data/demo.ts, src/domain
@@ -28,6 +28,7 @@ import {
   OTHER_PROGRAM,
   OWNED,
   PROGRAM,
+  SECOND,
   restoreWorld,
   samplePosition,
   seedTrackingWorld,
@@ -86,7 +87,7 @@ describe("a person's lookups", () => {
     const fetcher = stubProvider();
     await expect(
       world.as("pilot").action(api.trackingFleet.refresh, {
-        aircraftUuids: [OWNED, "demo-208", ...extra],
+        aircraftUuids: [OWNED, SECOND, ...extra],
         programUuid: PROGRAM,
       }),
     ).rejects.toThrow(REFRESH_LIMIT_MESSAGE);
@@ -121,6 +122,27 @@ describe("a person's lookups", () => {
     const fetcher = stubProvider();
     await expect(locate()).rejects.toThrow(LOOKUP_IN_PROGRESS_MESSAGE);
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("holds it in a refresh too, asking only about the others", async () => {
+    await world.t.run((ctx) =>
+      ctx.db.insert("trackingLookups", {
+        subject: `aircraft:${OWNED}`,
+        startedAt: Date.now(),
+      }),
+    );
+    const fetcher = stubProvider();
+    const results = await world.as("pilot").action(api.trackingFleet.refresh, {
+      aircraftUuids: [OWNED, SECOND],
+      programUuid: PROGRAM,
+    });
+    expect(results[0]).toEqual({
+      aircraftUuid: OWNED,
+      outcome: "refused",
+      message: LOOKUP_IN_PROGRESS_MESSAGE,
+    });
+    expect(results[1]).toMatchObject({ aircraftUuid: SECOND });
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
 
