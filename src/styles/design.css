@@ -119,7 +119,12 @@
   backdrop-filter: var(--glass-blur);
   color: var(--on-band);
 }
+/* Glass too: from desktop width the actions sit on the band's pale end,
+ * where white text alone falls under 2:1. */
 .ds-page-actions :is(.text-button, .ds-link) {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--glass);
   color: var(--on-band);
   text-decoration: underline;
   text-underline-offset: 3px;
