@@ -47,7 +47,7 @@ Every install runs the same release build and reads its own settings at load tim
 2. `migrations:rebuildRecordNumbers`, the work order and job card number rows;
 3. `migrations:rebuildCostLedger`, the cost ledger the board and the cost report total from.
 
-Then `migrations:reconcileCostLedger` must answer `differing: 0`. After a restore or an import, also run `flightTotals:reconcile`, which compares every aircraft's totals and flights' starting readings with a replay of its flights. If it lists any aircraft, change nothing (a counter change would make the aircraft's later replays refuse), keep its output and escalate to the vendor; a non-empty result blocks going live until the vendor has looked at it. None of these changes a record or writes a change-log row. Why each exists is in [history paging](history-paging.md#before-deploying-s7).
+Then `migrations:reconcileCostLedger` must answer `differing: 0`. After a restore or an import, also run `flightTotals:reconcile`, which compares every aircraft's totals and flights' starting readings with a replay of its flights. If it lists any aircraft, change nothing (a counter change would hide the difference, or make the aircraft's later replays refuse), keep its output and escalate to the vendor; a non-empty result blocks going live until the vendor has looked at it. None of these changes a record or writes a change-log row. Why each exists is in [history paging](history-paging.md#before-deploying-s7).
 
 ### Data from the original app
 
