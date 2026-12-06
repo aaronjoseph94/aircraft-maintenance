@@ -74,12 +74,10 @@ export async function saveAssistantSettings(
  */
 export async function saveAssistantKey(world: TrackingWorld, key = ASK_KEY) {
   const { settings } = await assistantStatus(world);
-  await world
-    .as("admin")
-    .action(api.assistantSettings.replaceKey, {
-      key,
-      version: settings.version,
-    });
+  await world.as("admin").action(api.assistantSettings.replaceKey, {
+    key,
+    version: settings.version,
+  });
 }
 
 /**
