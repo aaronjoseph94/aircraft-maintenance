@@ -16,7 +16,7 @@ Some aviation words on the key screens are underlined with dots: **Hobbs** and *
 
 ## Glossary
 
-**Glossary**, in the Manage menu's **Records** column (the only Manage link besides Board view for owners and board members), explains every term a reader outside aviation meets in the app: abbreviations with their long forms, record-keeping words, the status words (Airworthy, Due soon, Grounded, Overdue, Held for review) and the roles. Every signed-in role reaches it, owners and board members included, and it works offline.
+**Glossary**, in the Manage menu's **Records** column (the only Manage link besides Board view for owners and board members), explains every term a reader outside aviation meets in the app: abbreviations with their long forms, record-keeping words, the status words (Airworthy, Due soon, Grounded, Overdue, Held for review) and two roles, Owner and Flight Program administrator; it has no entries for Pilot, Board member or System administrator, and an old link to a removed term, such as `/glossary#term-pilot`, simply opens the Glossary with nothing opened or highlighted. Every signed-in role reaches it, owners and board members included, and it works offline.
 
 - **Search** marks the matched words in each term and definition, and a count beside the box says how many terms match.
 - **Topic chips** (Aircraft & records, Inspections & limits, People & roles, Flying, Using the app) show how many terms each holds and narrow the list to one topic. A search or topic shows the matching terms in one grid; with neither, the terms sit under A to Z headings.

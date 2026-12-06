@@ -145,8 +145,12 @@ in the top bar to open the flight form.
 
 ## Words you will see
 
-The app's **Glossary** (under Manage) explains every term. Dotted-underlined
-words, such as **Hobbs** or **MEL**, open a short tip when tapped.
+The app's **Glossary** (under Manage) explains the terms a reader outside
+aviation meets in the app. It lists the Owner and Flight Program administrator
+roles but not Pilot, Board member or System administrator, and an old link to a
+removed term, such as `#term-pilot`, simply opens the Glossary.
+Dotted-underlined words, such as **Hobbs** or **MEL**, open a short tip when
+tapped.
 
 | Word             | Meaning                                                                                                   |
 | ---------------- | --------------------------------------------------------------------------------------------------------- |
