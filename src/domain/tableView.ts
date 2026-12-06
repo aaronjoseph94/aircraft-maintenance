@@ -18,6 +18,18 @@ export const PAGE_GAP = "gap";
 // wrap to two rows on a 360px phone, so no more are listed in full.
 const MAX_PAGES_LISTED_IN_FULL = 7;
 
+const MS_PER_MINUTE = 60_000;
+const MINUTES_PER_HOUR = 60;
+// RFC 3339 offsets run to 23:59 either side of UTC.
+const MAX_OFFSET_HOURS = 23;
+const MAX_OFFSET_MINUTES = 59;
+const WALL_CLOCK_LENGTH = "2026-03-01T14:30:15".length;
+
+// A date, then optionally a time with optional seconds, fraction and offset:
+// "2026-03-01", "2026-03-01 14:30", "2026-03-01T14:30:15.5Z", "...+10:00".
+const ISO_DATE_TIME =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}(?::?\d{2})?)?)?$/;
+
 /** Which way a sorted column runs: "asc" puts the smallest, oldest or A first. */
 export type SortDirection = "asc" | "desc";
 
@@ -29,8 +41,13 @@ export interface SortState<Key extends string = string> {
 
 /**
  * How one column orders its rows. `value` returns what the column compares;
- * a null, undefined, empty, NaN or unreadable value is blank. Dates are ISO
- * text, a timestamp or a Date. A custom `compare` gives the ascending order.
+ * a null, undefined, empty, NaN or unreadable value is blank. A date is ISO
+ * 8601 text ("2026-03-01", "2026-03-01T14:30", with an offset such as Z or
+ * +10:00 when it has one), a timestamp or a Date; an impossible date
+ * ("2026-02-30") or another format ("03/01/2026") is blank. Text without an
+ * offset is read as written, in no time zone, so a column mixing dates and
+ * date-times sorts the same wherever the browser is. A custom `compare`
+ * gives the ascending order.
  */
 export type ColumnSort<Row> =
   | { type: "text"; value(row: Row): string | null | undefined }
@@ -209,10 +226,13 @@ function comparatorFor<Row>(sort: ColumnSort<Row>): {
       compare: (a, b) => compareText(text(a), text(b)),
     };
   }
-  const number = (row: Row) => toNumber(sort.value(row));
+  const read =
+    sort.type === "number"
+      ? (row: Row) => sort.value(row) ?? Number.NaN
+      : (row: Row) => toInstant(sort.value(row));
   return {
-    isBlank: (row) => Number.isNaN(number(row)),
-    compare: (a, b) => number(a) - number(b),
+    isBlank: (row) => Number.isNaN(read(row)),
+    compare: (a, b) => read(a) - read(b),
   };
 }
 
@@ -222,10 +242,49 @@ function compareText(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 }
 
-function toNumber(value: string | number | Date | null | undefined): number {
+function toInstant(value: string | number | Date | null | undefined): number {
   if (value === null || value === undefined) return Number.NaN;
-  if (typeof value === "string") return Date.parse(value);
+  if (typeof value === "string") return parseDateText(value);
   return typeof value === "number" ? value : value.getTime();
+}
+
+// Reads the fields as written, as UTC, then moves them by the text's own
+// offset when it has one. Writing the date back out rejects what Date.UTC
+// would roll over: 2026-02-30 into 2 March, 24:00, minute or second 60.
+function parseDateText(text: string): number {
+  const match = ISO_DATE_TIME.exec(text.trim());
+  if (!match) return Number.NaN;
+  const [, year, month, day, hour = "00", minute = "00", second = "00"] = match;
+  const fraction = match[7] ?? "";
+  const millis = Number(fraction.slice(0, 3).padEnd(3, "0"));
+  const wall = new Date(
+    Date.UTC(
+      Number(year),
+      Number(month) - 1,
+      Number(day),
+      Number(hour),
+      Number(minute),
+      Number(second),
+      millis,
+    ),
+  );
+  const written = `${year}-${month}-${day}T${hour}:${minute}:${second}`;
+  if (wall.toISOString().slice(0, WALL_CLOCK_LENGTH) !== written) {
+    return Number.NaN;
+  }
+  return wall.getTime() - readOffsetMinutes(match[8]) * MS_PER_MINUTE;
+}
+
+function readOffsetMinutes(zone: string | undefined): number {
+  if (zone === undefined || zone === "Z") return 0;
+  const digits = zone.slice(1).replace(":", "");
+  const hours = Number(digits.slice(0, 2));
+  const minutes = Number(digits.slice(2) || "0");
+  if (hours > MAX_OFFSET_HOURS || minutes > MAX_OFFSET_MINUTES) {
+    return Number.NaN;
+  }
+  const total = hours * MINUTES_PER_HOUR + minutes;
+  return zone.startsWith("-") ? -total : total;
 }
 
 function pageCountOf(total: number): number {
