@@ -18,6 +18,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import { PASSWORD_MIN_LENGTH } from "../domain/accountRules";
 import type { Group, Snapshot } from "../domain/model";
+import {
+  MENU_ROLES,
+  roleSnapshot,
+  type MenuRole,
+} from "../../tests/fixtures/menuRoles";
 import { Administration } from "./Admin";
 
 type Frame = { key: string; next: number };
@@ -249,6 +254,47 @@ describe("access", () => {
     s.user = { ...s.user, groupIds: ["admins"] };
     expect(render()).toBe("[ProgramUsers]");
     expect(ui.reviews).toEqual([]);
+  });
+});
+
+// What each role meets on Administration, recorded from the screen before the
+// Sky rebuild: the rebuild may move things, never change who reaches them.
+const ROLE_VIEW: Record<MenuRole, "system" | "program" | "refused"> = {
+  systemAdmin: "system",
+  programAdmin: "program",
+  mechanic: "refused",
+  readOnly: "refused",
+  noGroup: "refused",
+  pilot: "refused",
+  owner: "refused",
+  board: "refused",
+  ownerAndBoard: "refused",
+  systemAdminInOwnerGroup: "system",
+  adminOwnerGroup: "program",
+  adminOwnerAndBoardGroups: "program",
+  adminBoardGroup: "program",
+};
+
+function viewOf(html: string) {
+  if (ui.stubs.has("Segmented:Administration sections")) return "system";
+  if (html === "[ProgramUsers]") return "program";
+  return html.includes("Administrator access required") ? "refused" : html;
+}
+
+describe("who reaches which view", () => {
+  it.each(MENU_ROLES)("%s", (role) => {
+    s = roleSnapshot(role);
+    ui.workspace.snapshot = s;
+    const view = viewOf(render());
+    expect(view).toBe(ROLE_VIEW[role]);
+    if (view !== "system") {
+      expect(ui.reviews.every(([active]) => !active)).toBe(true);
+      expect(buttons("Reset password")).toHaveLength(0);
+      return;
+    }
+    expect(buttons("Reset password").length).toBeGreaterThan(0);
+    tab("groups");
+    expect(ui.reviews.at(-1)).toEqual([true, 0]);
   });
 });
 
