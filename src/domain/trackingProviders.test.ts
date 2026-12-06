@@ -202,9 +202,12 @@ describe("bounds on what a provider reports", () => {
     expect(read({ altitude: -16 })?.altitudeFt).toBeUndefined();
   });
 
-  it("drops a report without a date, or before 2000", () => {
+  it("drops a report without a date, before 2000, or over 5 minutes ahead", () => {
     expect(read({ timestamp: "1" })).toBeNull();
     expect(read({ timestamp: "1999-12-31T23:59:59Z" })).toBeNull();
+    const ahead = (ms: number) => new Date(FETCHED + ms).toISOString();
+    expect(read({ timestamp: ahead(5 * 60_000 + 1000) })).toBeNull();
+    expect(read({ timestamp: ahead(5 * 60_000) })).not.toBeNull();
   });
 
   it("drops a flight whose id could steer a path, and reads a bad code as absent", () => {

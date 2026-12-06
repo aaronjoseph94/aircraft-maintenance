@@ -195,12 +195,17 @@ describe("reading a Flightradar24 answer", () => {
   it("counts a report naming no registration only when one aircraft was asked about", () => {
     const { reg: _reg, ...unnamed } = fr24Positions.data[0];
     const json = { data: [unnamed] };
-    const one = parseProviderPositions("flightradar24", json, [N206DF], 1);
+    const one = parseProviderPositions(
+      "flightradar24",
+      json,
+      [N206DF],
+      FETCHED_AT,
+    );
     const two = parseProviderPositions(
       "flightradar24",
       json,
       [N206DF, N182DF],
-      1,
+      FETCHED_AT,
     );
     expect(one[0]).toMatchObject({ latitude: 38.9123 });
     expect(two).toEqual([null, null]);

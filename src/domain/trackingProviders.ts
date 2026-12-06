@@ -11,12 +11,13 @@
 import { AIRNAV_ADAPTER } from "./trackingAirNav";
 import { FLIGHTAWARE_ADAPTER } from "./trackingFlightAware";
 import { FLIGHTRADAR24_ADAPTER } from "./trackingFlightradar24";
-import type {
-  PositionReport,
-  TrackingAdapter,
-  TrackingFailure,
-  TrackingParams,
-  TrackingRequest,
+import {
+  reportedInTime,
+  type PositionReport,
+  type TrackingAdapter,
+  type TrackingFailure,
+  type TrackingParams,
+  type TrackingRequest,
 } from "./trackingAdapter";
 import type {
   ProviderFlight,
@@ -156,7 +157,8 @@ export function parseProviderPosition(
  * @param fetchedAt - When the answer arrived (epoch ms).
  * @returns One entry per target, in order: its latest report, or null when
  *   none names it. A report naming no registration counts only when a
- *   single aircraft was asked about.
+ *   single aircraft was asked about; one dated more than 5 minutes after
+ *   `fetchedAt` is left out.
  */
 export function parseProviderPositions(
   provider: TrackingProvider,
@@ -167,10 +169,12 @@ export function parseProviderPositions(
   const reports = TRACKING_ADAPTERS[provider].positions(json);
   return targets.map(({ aircraftUuid, registration }) => {
     const mark = markKey(registration);
-    const own = reports.filter((r) =>
-      r.registration === undefined
-        ? targets.length === 1
-        : markKey(r.registration) === mark,
+    const own = reports.filter(
+      (r) =>
+        reportedInTime(r.reportedAt, fetchedAt) &&
+        (r.registration === undefined
+          ? targets.length === 1
+          : markKey(r.registration) === mark),
     );
     return latestPosition(own, { aircraftUuid, provider, fetchedAt });
   });
