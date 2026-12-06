@@ -17,7 +17,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { withoutMeterReading } from "../../tests/fixtures/dueFleet";
 import { neededPart, partsFixture } from "../../tests/fixtures/requiredParts";
-import { demoSnapshot } from "../data/demo";
+import { demoSnapshot, demoWorkspace } from "../data/demo";
 import { blankAD } from "../domain/airworthiness";
 import { componentSchema, requirementSchema } from "../domain/components";
 import {
@@ -417,13 +417,30 @@ describe("the outlook beside the AD card", () => {
 });
 
 describe("header", () => {
+  const counts = () =>
+    page().match(/class="dash-counts">(.*?)<\/span><\/span>/)?.[1];
+
   it("says the program on its own line, then the fleet size and how many are OK to fly", () => {
+    snapshot = demoWorkspace();
     const html = page();
     expect(html).toMatch(
-      /class="dash-facts"><span class="dash-program">[^<·]+<\/span><span class="dash-counts"><span>3 aircraft<\/span><span>\d of 3 OK to fly<\/span><\/span><\/span>/,
+      /class="dash-facts"><span class="dash-program">[^<·]+<\/span><span class="dash-counts"><span>3 aircraft<\/span><span>3 of 3 OK to fly<\/span><\/span><\/span>/,
     );
     expect(html).not.toContain("OVERVIEW");
     expect(html).not.toContain("Log a flight");
+  });
+
+  // Due soon and setup incomplete are still OK to fly; an overdue limit or a
+  // grounding report is not.
+  it("counts only the aircraft that are OK to fly", () => {
+    snapshot = demoWorkspace();
+    snapshot.inspections = snapshot.inspections.map((i) =>
+      i.aircraftUuid === "demo-206" ? { ...i, dueSeconds: 2000 * HOUR } : i,
+    );
+    snapshot.discrepancies = snapshot.discrepancies.map((d) =>
+      d.aircraftUuid === "demo-208" ? { ...d, grounding: true } : d,
+    );
+    expect(counts()).toBe("<span>3 aircraft</span><span>1 of 3 OK to fly");
   });
 });
 

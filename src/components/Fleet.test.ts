@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins how the aircraft form keeps total time across meters
- *   and which readings it saves, what an aircraft row lists, who may add
- *   aircraft and edit programs, and what a program transfer offers.
+ *   and which readings it saves, what an aircraft row lists, the status
+ *   strip's count per status, who may add aircraft and edit programs, and
+ *   what a program transfer offers.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Fleet.tsx, src/data/demo.ts,
  *   react-dom/server.
@@ -10,7 +11,7 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { demoSnapshot } from "../data/demo";
+import { demoSnapshot, demoWorkspace } from "../data/demo";
 import type { Aircraft, Snapshot } from "../domain/model";
 import { AircraftForm, AircraftPage, ProgramsPage } from "./Fleet";
 
@@ -198,6 +199,60 @@ describe("AircraftPage", () => {
     expect(html).toContain("Engine starts / landings");
     expect(html).toContain("Not recorded");
     expect(html.match(/Collective hourmeter/g)).toHaveLength(1);
+  });
+});
+
+describe("the Aircraft page's status strip", () => {
+  const page = () => {
+    hooks.seeds = [null, null, ""];
+    return renderToStaticMarkup(createElement(AircraftPage));
+  };
+  // Label and figure of each tile, in the strip's order.
+  const strip = () =>
+    [
+      ...page().matchAll(
+        /ds-stat-label">([^<]*)<\/span><strong class="ds-stat-value"><span class="fleet-figure">(\d+)/g,
+      ),
+    ].map((m) => `${m[1]} ${m[2]}`);
+
+  // N206DF due soon, N208DF airworthy, N182DF still being set up.
+  beforeEach(() => {
+    workspace.snapshot = demoWorkspace();
+  });
+
+  it("counts the demo fleet once per status", () => {
+    expect(strip()).toEqual([
+      "Airworthy 1",
+      "Due soon 1",
+      "Setup incomplete 1",
+      "Grounded 0",
+    ]);
+  });
+
+  it("counts an aircraft with a grounding report as grounded", () => {
+    workspace.snapshot.discrepancies = workspace.snapshot.discrepancies.map(
+      (d) => (d.aircraftUuid === "demo-208" ? { ...d, grounding: true } : d),
+    );
+    expect(strip()).toEqual([
+      "Airworthy 0",
+      "Due soon 1",
+      "Setup incomplete 1",
+      "Grounded 1",
+    ]);
+  });
+
+  it("counts a fleet of one, and shows no strip for an empty fleet", () => {
+    workspace.snapshot.aircraft = workspace.snapshot.aircraft.filter(
+      (a) => a.uuid === "demo-208",
+    );
+    expect(strip()).toEqual([
+      "Airworthy 1",
+      "Due soon 0",
+      "Setup incomplete 0",
+      "Grounded 0",
+    ]);
+    workspace.snapshot.aircraft = [];
+    expect(page()).not.toContain("fleet-summary");
   });
 });
 
