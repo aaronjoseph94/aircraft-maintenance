@@ -142,7 +142,6 @@ function CoreReturnTable({
 }
 
 function CoreReturnLine({ row, disabled, onEdit }: RowProps) {
-  const badge = STATUS_BADGES[row.status];
   return (
     <tr>
       <td>
@@ -155,34 +154,47 @@ function CoreReturnLine({ row, disabled, onEdit }: RowProps) {
         {row.vendor}
         <small className="block">{row.poNumber}</small>
       </td>
-      <td>
-        {row.dueDate}
-        {row.overdue && (
-          <>
-            {" "}
-            <StatusPill toneIcon tone="danger">
-              Overdue
-            </StatusPill>
-          </>
-        )}
-      </td>
-      <td>
-        <StatusPill toneIcon tone={badge.tone}>
-          {badge.label}
-        </StatusPill>
-        {row.shippedDate && (
-          <small className="block">Shipped {row.shippedDate}</small>
-        )}
-        {row.creditedDate && (
-          <small className="block">Credited {row.creditedDate}</small>
-        )}
-      </td>
+      <DueCell row={row} />
+      <StatusCell row={row} />
       <td>
         {row.tracking || "—"}
         {row.notes && <small className="block">{row.notes}</small>}
       </td>
       <NextStepCell row={row} disabled={disabled} onEdit={onEdit} />
     </tr>
+  );
+}
+
+function DueCell({ row }: Pick<RowProps, "row">) {
+  return (
+    <td>
+      {row.dueDate}
+      {row.overdue && (
+        <>
+          {" "}
+          <StatusPill toneIcon tone="danger">
+            Overdue
+          </StatusPill>
+        </>
+      )}
+    </td>
+  );
+}
+
+function StatusCell({ row }: Pick<RowProps, "row">) {
+  const badge = STATUS_BADGES[row.status];
+  return (
+    <td>
+      <StatusPill toneIcon tone={badge.tone}>
+        {badge.label}
+      </StatusPill>
+      {row.shippedDate && (
+        <small className="block">Shipped {row.shippedDate}</small>
+      )}
+      {row.creditedDate && (
+        <small className="block">Credited {row.creditedDate}</small>
+      )}
+    </td>
   );
 }
 
