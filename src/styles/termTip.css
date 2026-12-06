@@ -7,23 +7,23 @@
  * The popover is placed by script in the top layer, so the browser's default
  * centred popover position is cleared here.
  */
-/* The padding makes a touch target at least 44px high and 22px wider than
- * the text, and the equal negative margin hands the space back, so the term
- * keeps the line's height and spacing; the z-index keeps the next words and
- * lines from covering that target. An inline box is as tall as its font's
- * content area, never under 1em, so 22px less half an em of padding above and
- * below it reaches 44px at any text size. A short word is still narrower than
- * 44px, like any link in a sentence. The ring's offset follows the taller
- * reach, so the ring never lies more than 4px from the text, the room a
- * tile's clip box leaves it. */
+/* The padding makes a touch target at least 44px high for text of 13px and
+ * up, the smallest a term tip is set in: an inline box is as tall as its
+ * font's content area, at least 1.15em, so 13px of text plus 15px of padding
+ * above and below it is 45px. A short word is still narrower than 44px, like
+ * any link in a sentence. The equal negative margin hands the space back, so
+ * the term keeps the line's height and spacing; the z-index keeps the next
+ * words and lines from covering that target. The reach is the same on every
+ * side and the ring's offset is 2px less than it, so the ring lies 2px from
+ * the text all round and never more than 4px from it, the room a tile's clip
+ * box leaves it. */
 .term-tip-term {
-  --term-tip-reach-y: calc(22px - 0.5em);
-  --term-tip-reach-x: 11px;
+  --term-tip-reach: 15px;
   display: inline;
   position: relative;
   z-index: 1;
-  padding: var(--term-tip-reach-y) var(--term-tip-reach-x);
-  margin: calc(-1 * var(--term-tip-reach-y)) calc(-1 * var(--term-tip-reach-x));
+  padding: var(--term-tip-reach);
+  margin: calc(-1 * var(--term-tip-reach));
   border: 0;
   background: none;
   font: inherit;
@@ -37,7 +37,7 @@
 }
 .term-tip-term:focus-visible {
   outline: 2px solid var(--blue);
-  outline-offset: calc(2px - var(--term-tip-reach-y));
+  outline-offset: calc(2px - var(--term-tip-reach));
   border-radius: 3px;
 }
 .term-tip-pop {
