@@ -83,7 +83,7 @@ One entry in the install's list of types of operation, which the flight form cal
 _Avoid_: operation type, category
 
 **Held flight**:
-A synced flight the server stored with the status **Needs review** instead of applying it, because the aircraft moved on after the entry was started, a reading is lower than the current counter or more than 24 hours past it, the start is more than a year before the clock (a logbook import is exempt), or the aircraft was grounded during the flight. A start before 17 December 1903 is refused instead. Its hours, landings and cycles wait for conflict review.
+A synced flight the server stored with the status **Needs review** instead of applying it, because the aircraft moved on after the entry was started, the flight starts at or before a counter change (predates a counter change), it starts at or before the aircraft's latest flight (backdated or duplicate-time), a reading is lower than the current counter or more than 24 hours past it, the start is more than a year before the clock (a logbook import is exempt), or the aircraft was grounded during the flight. A start before 17 December 1903 is refused instead. Its hours, landings and cycles wait for an administrator's review. Accepted, a flight dated before a counter change counts only up to that change: what the change set stands, so the flight's hours, landings and cycles do not reach total time, inspection due points or component time after it.
 _Avoid_: rejected flight, failed sync
 
 **OK to fly**:
