@@ -17,7 +17,7 @@
 import { useState } from "react";
 import type { Backend } from "../data/backend";
 import { useWorkspace } from "../data/store";
-import { MAX_MONTHLY_CAP_USD } from "../domain/monthlyCap";
+import { MAX_MONTHLY_CAP_USD, isWholeCents } from "../domain/monthlyCap";
 import { numberEntryProblem } from "../domain/readings";
 import { STALE_RECORD_MESSAGE } from "../domain/rejection";
 import {
@@ -38,6 +38,7 @@ import { Field, errorText } from "./ui";
 import "../styles/tracking.css";
 
 const BUDGET_PROBLEM = `Enter a monthly budget over $0 and up to $${MAX_MONTHLY_CAP_USD}.`;
+const CENTS_PROBLEM = "Enter the monthly budget in whole cents, as in 12.34.";
 const SAVE_FAILED =
   "Unable to save tracking settings. Check the key, connection and access.";
 // After the key went through, "check the key" would send the person the
@@ -277,7 +278,7 @@ function useFormEntries(status: TrackingStatus) {
   const [enabled, setEnabled] = useState(status.enabled);
   const [provider, setProvider] = useState(status.provider);
   const [key, setKey] = useState("");
-  const [budget, setBudget] = useState(() => String(limitUsd(status)));
+  const [budget, setBudget] = useState(() => plainDecimal(limitUsd(status)));
   const [version, setVersion] = useState(status.version);
   const [keyProvider, setKeyProvider] = useState<TrackingProvider>();
   return {
@@ -377,16 +378,18 @@ export async function saveTrackingForm(
  * sees; the server holds the same range.
  *
  * @param entered - The budget in US dollars, as typed.
- * @returns "" for a plain number over 0 and at most the largest cap; the
- *   number-entry message for a comma or an exponent; otherwise "Enter a
- *   monthly budget over $0 and up to $200."
+ * @returns "" for a plain number of whole cents over 0 and at most the
+ *   largest cap; the number-entry message for a comma or an exponent; "Enter
+ *   the monthly budget in whole cents, as in 12.34." for fractions of a
+ *   cent; otherwise "Enter a monthly budget over $0 and up to $200."
  */
 export function budgetProblem(entered: string): string {
   const text = entered.trim();
   const refusal = numberEntryProblem(text);
   if (refusal) return refusal;
   const usd = DOLLARS.test(text) ? Number(text) : Number.NaN;
-  return usd > 0 && usd <= MAX_MONTHLY_CAP_USD ? "" : BUDGET_PROBLEM;
+  if (!(usd > 0 && usd <= MAX_MONTHLY_CAP_USD)) return BUDGET_PROBLEM;
+  return isWholeCents(usd) ? "" : CENTS_PROBLEM;
 }
 
 function settingsFor(status: TrackingStatus, form: TrackingForm): Settings {
@@ -427,4 +430,14 @@ function monthLine(status: TrackingStatus): string {
 
 function dollars(amount: number) {
   return amount.toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
+// The budget field takes digits: String() writes a tiny amount as "1e-7",
+// which the field itself refuses. Six places are the millionths the budget
+// counts in.
+function plainDecimal(amount: number): string {
+  return amount.toLocaleString("en-US", {
+    useGrouping: false,
+    maximumFractionDigits: 6,
+  });
 }

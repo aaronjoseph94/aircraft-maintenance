@@ -273,6 +273,13 @@ describe("the form", () => {
     expect(control("monthlyBudgetUsd")).toMatchObject({ value: "50" });
   });
 
+  it("shows a stored amount as plain digits, never as an exponent", () => {
+    fresh({ status: status({ monthlyCapUsd: 1e-7, monthlyBudget: 1e-7 }) });
+    const { value } = control("monthlyBudgetUsd") as { value: string };
+    expect(value).not.toMatch(/e/i);
+    expect(value).toBe("0");
+  });
+
   it("hints that a key is saved for the saved provider only, never showing it", () => {
     const hint = "Saved. Leave blank to keep it.";
     expect(render({ status: status({ configured: true }) })).toContain(hint);
@@ -298,9 +305,17 @@ describe("the form", () => {
 });
 
 describe("the budget field's range", () => {
-  it.each(["0.01", "1", ".5", "75.5", "200", " 50 ", "5."])(
+  it.each(["0.01", "1", ".5", "75.5", "200", " 50 ", "5.", "12.30", "1.14"])(
     "accepts %j",
     (entered) => expect(budgetProblem(entered)).toBe(""),
+  );
+
+  it.each(["0.001", "0.005", "12.345", "1.005", "0.0000001"])(
+    "refuses %j, a fraction of a cent, in whole-cent words",
+    (entered) =>
+      expect(budgetProblem(entered)).toBe(
+        "Enter the monthly budget in whole cents, as in 12.34.",
+      ),
   );
 
   it.each(["", "  ", "0", "0.00", "-1", "200.01", "201", "abc", "$50", "NaN"])(
@@ -524,6 +539,15 @@ describe("saveTrackingForm", () => {
       version: 1,
       error: "Enter a monthly budget over $0 and up to $200.",
     });
+    expect(backend.updateTrackingKey).not.toHaveBeenCalled();
+    expect(backend.saveTrackingSettings).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing, not even the key, for a budget with a fraction of a cent", async () => {
+    const outcome = await save({ key: KEY, budget: "0.001" });
+    expect(outcome.error).toBe(
+      "Enter the monthly budget in whole cents, as in 12.34.",
+    );
     expect(backend.updateTrackingKey).not.toHaveBeenCalled();
     expect(backend.saveTrackingSettings).not.toHaveBeenCalled();
   });
