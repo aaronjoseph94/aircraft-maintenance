@@ -3,7 +3,8 @@
  *   targets on phones, no sideways scroll in Settings with larger text at
  *   320 px, labels, figures, group headers and the product name that keep
  *   whole words (a word too wide ends in an ellipsis inside its box), level
- *   figures in normal text, a focus ring no box clips, the skip link, a
+ *   figures in normal text, the Glossary's chips and Copy link and the term
+ *   tips as 44 px high targets, a focus ring no box clips, the skip link, a
  *   level-1 heading on the not-found page, no chart size warnings and
  *   controls reached with Tab kept clear of the phone tab bar.
  * Layer: Test. Playwright spec against the demo in a production build.
@@ -81,6 +82,15 @@ const TARGET_ROUTES = [
   "/purchase-orders",
   "/settings",
 ];
+// The Glossary's own controls, which only an open card shows in full.
+const GLOSSARY_TARGETS = [
+  ".glossary-topic-chip",
+  ".glossary-letters a",
+  ".glossary-chip",
+  ".glossary-copy",
+];
+// Phone pages that show a term tip: FAA, and Deferred.
+const TERM_TIP_ROUTES = ["/airworthiness", "/discrepancies"];
 const CHART_ROUTES = ["/", "/inspections", "/admin"];
 const CHART_WARNING = /width\(0\) and height\(0\)/;
 // Wider than any phone box: must end in an ellipsis, never spill.
@@ -166,6 +176,55 @@ test("phone tap targets are at least 44 px high", async ({ page }) => {
     small.push(...found.map((f) => `${route}: ${f}`));
   }
   expect(small).toEqual([]);
+});
+
+test("the Glossary's chips and Copy link are 44 px targets on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize(PHONE);
+  await openDemo(page);
+  await visit(page, "/glossary");
+  const card = page.locator("#term-ia");
+  await card.click();
+  await expect(card).toHaveAttribute("aria-expanded", "true");
+  for (const selector of GLOSSARY_TARGETS) {
+    const heights = await page
+      .locator(selector)
+      .evaluateAll((els) =>
+        els
+          .filter((el) => el.checkVisibility())
+          .map((el) => el.getBoundingClientRect().height),
+      );
+    // An empty list would pass for any height, so a renamed class fails here.
+    expect(heights.length, `${selector} is on the page`).toBeGreaterThan(0);
+    for (const height of heights)
+      expect(height, selector).toBeGreaterThanOrEqual(MIN_TARGET - 0.5);
+  }
+});
+
+test("term tips are 44 px high targets on a phone, at any text size", async ({
+  page,
+}) => {
+  await page.setViewportSize(PHONE);
+  for (const large of [false, true]) {
+    await openDemo(page, large);
+    for (const route of TERM_TIP_ROUTES) {
+      await visit(page, route);
+      await expectLargeText(page, large);
+      const heights = await page
+        .locator(".term-tip-term")
+        .evaluateAll((els) =>
+          els
+            .filter((el) => el.checkVisibility())
+            .map((el) => el.getBoundingClientRect().height),
+        );
+      expect(heights.length, `${route} shows a term tip`).toBeGreaterThan(0);
+      for (const height of heights)
+        expect(height, `${route}, larger text ${large}`).toBeGreaterThanOrEqual(
+          MIN_TARGET - 0.5,
+        );
+    }
+  }
 });
 
 test("Settings with larger text does not scroll sideways at 320 px", async ({

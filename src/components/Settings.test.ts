@@ -246,6 +246,7 @@ beforeEach(() => {
   };
   vi.stubGlobal("document", {
     getElementById: (id: string) => ({
+      id,
       scrollIntoView: () => calls.push(["scroll", id]),
     }),
     createElement: () => ({
@@ -393,6 +394,45 @@ describe("settings", () => {
     ]);
   });
 
+  it("selects the topmost section in the reading band until the hash changes", () => {
+    let report: (entries: object[]) => void = () => undefined;
+    const observed: string[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: (entries: object[]) => void) {
+          report = callback;
+        }
+        observe = (el: { id: string }) => observed.push(el.id);
+        disconnect = () => undefined;
+      },
+    );
+    const crossing = (id: string, isIntersecting: boolean) => ({
+      target: { id },
+      isIntersecting,
+    });
+    expect(render(h(Settings))).toContain('href="#account" aria-current');
+    for (const effect of ui.effects) effect();
+    expect(observed).toEqual([
+      "account",
+      "alerts",
+      "device",
+      "program",
+      "organization",
+      "system",
+    ]);
+    report([crossing("system", true), crossing("program", true)]);
+    expect(render()).toContain('href="#program" aria-current');
+    report([crossing("program", false)]);
+    expect(render()).toContain('href="#system" aria-current');
+    // Leaving the band with nothing in it keeps the last section.
+    report([crossing("system", false)]);
+    expect(render()).toContain('href="#system" aria-current');
+    ui.workspace.hash = "device";
+    render();
+    expect(render()).toContain('href="#device" aria-current');
+  });
+
   it("describes the user's role, groups and certifications", () => {
     asMember({
       groupIds: ["demo-pilots"],
@@ -496,23 +536,24 @@ describe("settings", () => {
     expect(html).toMatch(
       /Alert email \(Resend\)<\/span><span[^>]*>.*Not set up/,
     );
-    expect(html).toContain(
-      "Urgent emails stop at 60 a day for the whole deployment, shared equally between its Flight Programs;",
-    );
-    // The demo seed carries no install profile.
-    expect(html).toContain(
-      "once a day at about 08:00 in the records time zone, and urgent ones",
-    );
+    expect(html).not.toContain("once a day at");
     ui.states.clear();
     features = { email: async () => true };
     render();
     html = await runEffects();
     expect(ui.fields.has("emailAlerts")).toBe(true);
+    // The demo seed carries no install profile.
+    expect(html).toContain(
+      "New alerts for your Flight Program once a day at about 08:00 in the records time zone.",
+    );
+    expect(html).toContain(
+      "Urgent emails stop at 60 a day for the whole deployment, shared equally between its Flight Programs;",
+    );
     expect(html).toMatch(
       /Alert email \(Resend\)<\/span><span[^>]*>.*On<\/span>/,
     );
     expect(html).toContain(
-      "You sign in with your email and password. The administrator who created your account set it; a system administrator can reset it.",
+      "You sign in with your email and password. Ask a system administrator to reset it.",
     );
     expect(html).not.toMatch(/Google|Microsoft/);
   });
@@ -523,7 +564,7 @@ describe("settings", () => {
     ui.workspace.snapshot = withRecords(s, { timeZone: zoneView(zone) });
     const html = render(h(Settings));
     expect(html).toContain(
-      `once a day at about 08:00 ${zoneLabel(zone)}, the records time zone, and urgent ones`,
+      `once a day at about 08:00 ${zoneLabel(zone)}, the records time zone.`,
     );
     expect(html).toContain(`Emails judge dates in ${zoneLabel(zone)};`);
     expect(html).not.toContain("Alert emails run only on a live install.");

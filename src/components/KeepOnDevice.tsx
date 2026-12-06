@@ -17,10 +17,12 @@ import { create } from "zustand";
 import {
   CheckCircle,
   CloudArrowDown,
+  CloudCheck,
   HardDrives,
   ShieldCheck,
   Warning,
   WarningCircle,
+  X,
 } from "@phosphor-icons/react";
 import type { Backend } from "../data/backend";
 import { useWorkspace } from "../data/store";
@@ -261,39 +263,34 @@ function DownloadProgress({
 /**
  * The manual's device action: Cancel download while downloading, Remove from
  * this device once kept, otherwise Keep on this device (disabled offline).
+ *
+ * @param props.compact - An icon button for a library row: the action's
+ *   wording becomes its accessible name and tooltip.
  */
-export function KeepManualButton({ manual }: { manual: Manual }) {
+export function KeepManualButton({
+  manual,
+  compact = false,
+}: {
+  manual: Manual;
+  compact?: boolean;
+}) {
   const online = useWorkspace((s) => s.online && s.connected);
   const { kept, download } = useKeptManual(manual.uuid);
-  if (download)
-    return (
-      <button
-        type="button"
-        className="button small"
-        onClick={() => cancelKeep(manual.uuid)}
-      >
-        Cancel download
-      </button>
-    );
-  if (kept)
-    return (
-      <button
-        type="button"
-        className="button small"
-        onClick={() => void removeFromDevice(manual)}
-      >
-        Remove from this device
-      </button>
-    );
+  const action = deviceAction(manual, { kept: !!kept, download: !!download });
+  const { label, Icon } = action;
   return (
     <button
       type="button"
-      className="button small"
-      disabled={!online}
-      onClick={() => void keepOnDevice(manual)}
+      className={compact ? "button small manual-keep-icon" : "button small"}
+      disabled={action.needsOnline && !online}
+      onClick={action.run}
+      aria-label={compact ? label : undefined}
+      title={compact ? label : undefined}
     >
-      <CloudArrowDown size={17} aria-hidden="true" />
-      Keep on this device
+      {(compact || action.needsOnline) && (
+        <Icon size={compact ? 20 : 17} aria-hidden="true" />
+      )}
+      {!compact && label}
     </button>
   );
 }
@@ -303,7 +300,7 @@ export function KeepManualError({ manual }: { manual: Manual }) {
   const { error } = useKeptManual(manual.uuid);
   return error ? (
     <p className="manual-keep-error" role="alert">
-      <WarningCircle size={16} weight="bold" aria-hidden="true" />
+      <WarningCircle size={16} aria-hidden="true" />
       {error}
     </p>
   ) : null;
@@ -391,23 +388,9 @@ export function KeptManualsSummary() {
       <ListRow
         icon={HardDrives}
         title="Manuals on this device"
-        sub={
-          manuals.length
-            ? `${manuals.length} ${manuals.length === 1 ? "manual" : "manuals"} · ${formatBytes(used)} used`
-            : "None kept yet. Keep a manual to open it instantly, even offline."
-        }
+        sub={summarySub(manuals.length, used)}
         meta={left === undefined ? undefined : `${formatBytes(left)} left`}
-        badge={
-          storage.persisted ? (
-            <StatusPill tone="good" icon={ShieldCheck}>
-              Protected from clean-up
-            </StatusPill>
-          ) : manuals.length ? (
-            <StatusPill tone="warn" icon={Warning}>
-              May be cleared if storage runs low
-            </StatusPill>
-          ) : undefined
-        }
+        badge={protectionPill(!!storage.persisted, manuals.length)}
       />
     </section>
   );
@@ -476,4 +459,54 @@ function panelSub(
   if (state.download)
     return `${size} · Downloading once; afterwards it opens instantly, even offline.`;
   return `${size} · Keep it to open it instantly, even offline.${state.online ? "" : " Connect to keep it."}`;
+}
+
+// Only keeping needs the connection, and only its full button shows an icon
+// beside the label, as it always has.
+function deviceAction(
+  manual: Manual,
+  state: { kept: boolean; download: boolean },
+) {
+  if (state.download)
+    return {
+      label: "Cancel download",
+      Icon: X,
+      needsOnline: false,
+      run: () => cancelKeep(manual.uuid),
+    };
+  if (state.kept)
+    return {
+      label: "Remove from this device",
+      Icon: CloudCheck,
+      needsOnline: false,
+      run: () => void removeFromDevice(manual),
+    };
+  return {
+    label: "Keep on this device",
+    Icon: CloudArrowDown,
+    needsOnline: true,
+    run: () => void keepOnDevice(manual),
+  };
+}
+
+function summarySub(count: number, used: number): string {
+  if (!count)
+    return "None kept yet. Keep a manual to open it instantly, even offline.";
+  return `${count} ${count === 1 ? "manual" : "manuals"} · ${formatBytes(used)} used`;
+}
+
+// Undefined, not an empty element, so the row draws no badge slot at all.
+function protectionPill(persisted: boolean, count: number) {
+  if (persisted)
+    return (
+      <StatusPill tone="good" icon={ShieldCheck}>
+        Protected from clean-up
+      </StatusPill>
+    );
+  if (!count) return undefined;
+  return (
+    <StatusPill tone="warn" icon={Warning}>
+      May be cleared if storage runs low
+    </StatusPill>
+  );
 }

@@ -1,6 +1,5 @@
 /*
- * Responsibility: Styles for the Set up an aircraft wizard and the Fleet
- *   page's setup chips.
+ * Responsibility: Styles for the Set up an aircraft wizard.
  * Layer: UI. Every selector is scoped by a `setup-` class, so nothing here
  *   restyles another screen.
  * Dependencies: src/styles/tokens.css (colours, radii, motion),
@@ -20,8 +19,8 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 6px 15px 6px 7px;
+  min-height: 44px;
+  padding: 6px 16px 6px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   background: var(--surface);
@@ -33,7 +32,11 @@
   transition:
     background-color var(--dur-slow),
     color var(--dur-slow),
-    border-color var(--dur-slow);
+    border-color var(--dur-slow),
+    transform var(--dur-fast) var(--ease);
+}
+.setup-step:active:not(:disabled) {
+  transform: scale(var(--press-scale));
 }
 .setup-step:hover:not(:disabled) {
   color: var(--text);
@@ -63,7 +66,7 @@
 }
 .setup-step.current .setup-step-number {
   background: var(--on-blue);
-  color: var(--blue-ink);
+  color: var(--blue-on-white);
 }
 .setup-step small {
   color: inherit;
@@ -110,14 +113,15 @@
 }
 .setup-facts dt {
   color: var(--muted);
-  font-size: 12.5px;
-  font-weight: var(--fw-light);
+  font-size: 13px;
 }
 .setup-facts dd {
   margin: 2px 0 0;
-  font-size: 17px;
-  font-weight: var(--fw-medium);
+  font-size: 20px;
+  font-weight: var(--fw-light);
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 .setup-list {
   margin: 0 0 12px;
@@ -141,13 +145,14 @@
 .setup-warnings {
   margin: 14px 0;
   padding: 14px 18px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-tile);
 }
 .setup-errors {
   background: var(--danger-bg);
 }
 .setup-warnings {
   background: var(--warn-bg);
+  box-shadow: inset 0 0 0 1px var(--warn-line);
 }
 .setup-errors h3,
 .setup-warnings h3 {
@@ -155,11 +160,10 @@
   font-size: 15px;
   font-weight: var(--fw-medium);
 }
-.setup-errors h3 {
-  color: var(--danger);
-}
+/* The wash says which it is; the headings stay in ink. */
+.setup-errors h3,
 .setup-warnings h3 {
-  color: var(--warn);
+  color: var(--text);
 }
 .setup-errors ul,
 .setup-warnings ul {
@@ -175,7 +179,7 @@
 }
 .setup-progress li {
   display: grid;
-  grid-template-columns: 6.5rem 1fr;
+  grid-template-columns: 8rem 1fr;
   gap: 4px 12px;
   padding: 12px 0;
   border-bottom: 1px solid var(--border);
@@ -191,32 +195,17 @@
   grid-column: 1 / -1;
   margin: 0;
 }
-.setup-progress-saved > span:first-child {
-  color: var(--good);
+/* Saved and failed are said by the word; the dot adds the tone. */
+.setup-progress-saved > span:first-child::before,
+.setup-progress-failed > span:first-child::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--good-dot);
 }
-.setup-progress-failed > span:first-child {
-  color: var(--danger);
-}
-
-/* ---------- Fleet chips ---------- */
-.setup-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 8px 0 0;
-}
-.setup-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 2px 11px;
-  border-radius: var(--radius-pill);
-  background: var(--warn-bg);
-  color: var(--warn);
-  font-size: 12.5px;
-  font-weight: var(--fw-medium);
-  text-decoration: none;
-}
-.setup-chip:hover {
-  text-decoration: underline;
+.setup-progress-failed > span:first-child::before {
+  background: var(--danger-dot);
 }

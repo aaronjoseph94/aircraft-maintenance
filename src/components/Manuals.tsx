@@ -7,13 +7,13 @@
  *   @phosphor-icons/react, src/data/store.ts, src/data/deviceManuals.ts,
  *   src/data/manualPdf.ts (lazy), src/domain (model, manuals), ./PdfReader,
  *   ./MaintenanceCsvImport, ./ManualDiscovery, ./KeepOnDevice, ./ui,
- *   ./design, ./ShopList, ./manuals.css.
+ *   ./design, ./DataTable, ./ShopList, ./MoreMenu, ./manuals.css.
  */
 import { PdfReader } from "./PdfReader";
 import { MaintenanceCsvImportButton } from "./MaintenanceCsvImport";
 import { ManualDiscoveryButton } from "./ManualDiscovery";
 import { createPortal } from "react-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useWorkspace } from "../data/store";
 import { can, type Aircraft, type Snapshot } from "../domain/model";
@@ -27,7 +27,9 @@ import {
   SearchField,
   Toolbar,
 } from "./design";
+import { Pager, SortableTh, useTableView, type TableSorts } from "./DataTable";
 import { ShopLead, ShopTableCard } from "./ShopList";
+import { MENU_ITEM, MoreMenu } from "./MoreMenu";
 import {
   DeviceCopyNotice,
   KeepManualButton,
@@ -232,6 +234,7 @@ export function ReferenceLibrary({ aircraftUuid }: { aircraftUuid?: string }) {
       <ManualTable
         rows={{ s: s!, keeping, writable, onEdit: setRenaming }}
         manuals={manuals}
+        resetKey={search}
       />
       {renaming && (
         <EditReference manual={renaming} onClose={() => setRenaming(null)} />
@@ -413,7 +416,7 @@ function UploadButton({
       disabled={disabled}
       onClick={onClick}
     >
-      <UploadSimple size={18} weight="bold" aria-hidden="true" />
+      <UploadSimple size={18} aria-hidden="true" />
       Upload manual
     </button>
   );
@@ -473,20 +476,22 @@ function LibraryNotices({ demo, kept }: { demo: boolean; kept: boolean }) {
   );
 }
 
+// Unsorted, the manuals keep the library's own order. The rows are not
+// remounted on a sort or page change: a row may be part-way through keeping
+// its manual on this device.
 function ManualTable({
   rows,
   manuals,
+  resetKey,
 }: {
   rows: Omit<RowProps, "manual">;
   manuals: Manual[];
+  /** The search text: a new search returns to page 1. */
+  resetKey: string;
 }) {
-  if (!manuals.length)
-    return (
-      <EmptyState title="No manuals found">
-        Upload an aircraft manual to keep it available for maintenance
-        references.
-      </EmptyState>
-    );
+  const sorts = useMemo(() => manualSorts(rows.s), [rows.s]);
+  const view = useTableView(manuals, sorts, { resetKey });
+  if (!manuals.length) return <NoManuals />;
   return (
     <ShopTableCard
       label="Reference manuals"
@@ -496,21 +501,40 @@ function ManualTable({
       <table className="shop-table">
         <thead>
           <tr>
-            <th>Manual / revision</th>
-            <th>Aircraft / PDF</th>
+            <SortableTh {...view.th("manual")}>Manual / revision</SortableTh>
+            <SortableTh {...view.th("aircraft")}>Aircraft / PDF</SortableTh>
             <th>
               <span className="sr-only">Actions</span>
             </th>
           </tr>
         </thead>
         <tbody>
-          {manuals.map((m) => (
+          {view.rows.map((m) => (
             <ManualRow key={m.uuid} {...rows} manual={m} />
           ))}
         </tbody>
       </table>
+      <Pager {...view.pager} label="Reference manuals pages" />
     </ShopTableCard>
   );
+}
+
+function NoManuals() {
+  return (
+    <EmptyState title="No manuals found">
+      Upload a manual to use it in maintenance references.
+    </EmptyState>
+  );
+}
+
+function manualSorts(s: Snapshot): TableSorts<Manual, "manual" | "aircraft"> {
+  const registrations = new Map(
+    s.aircraft.map((a) => [a.uuid, a.registration]),
+  );
+  return {
+    manual: { type: "text", value: (m) => m.title },
+    aircraft: { type: "text", value: (m) => registrations.get(m.aircraftUuid) },
+  };
 }
 
 function ManualRow(props: RowProps) {
@@ -545,6 +569,8 @@ function ManualRow(props: RowProps) {
   );
 }
 
+// Open manual leads; keeping is an icon beside it, and the occasional
+// actions wait behind More so every row stays one tidy line.
 function ManualActions({ s, manual: m, keeping, writable, onEdit }: RowProps) {
   return (
     <span className="manual-actions">
@@ -556,18 +582,21 @@ function ManualActions({ s, manual: m, keeping, writable, onEdit }: RowProps) {
       >
         Open manual
       </Link>
-      {keeping && <KeepManualButton manual={m} />}
-      {can(s, m.aircraftUuid, "maintenance") && (
-        <button
-          className="button small"
-          disabled={!writable}
-          onClick={() => onEdit(m)}
-        >
-          Edit reference
-        </button>
-      )}
-      <ManualDiscoveryButton manual={m} />
-      <MaintenanceCsvImportButton manual={m} />
+      {keeping && <KeepManualButton manual={m} compact />}
+      <MoreMenu label={`More actions for ${m.title}`}>
+        {can(s, m.aircraftUuid, "maintenance") && (
+          <button
+            type="button"
+            {...MENU_ITEM}
+            disabled={!writable}
+            onClick={() => onEdit(m)}
+          >
+            Edit reference
+          </button>
+        )}
+        <ManualDiscoveryButton manual={m} menuItem />
+        <MaintenanceCsvImportButton manual={m} menuItem />
+      </MoreMenu>
     </span>
   );
 }
@@ -595,8 +624,8 @@ function EditReference({
         <EditAircraftField manual={manual} />
         <ApplicabilityFields manual={manual} />
         <p className="muted">
-          PDF: {manual.filename} · {manual.pageCount.toLocaleString()} pages. To
-          replace the PDF, upload a new manual revision.
+          PDF: {manual.filename} · {manual.pageCount.toLocaleString()} pages.
+          Replace it by uploading a new revision.
         </p>
       </AsyncForm>
     </Modal>

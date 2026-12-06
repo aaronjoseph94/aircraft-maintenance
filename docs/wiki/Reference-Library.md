@@ -7,7 +7,13 @@ place, linked to aircraft. Inspections, component requirements and job cards
 can point to a page in a manual. Kept manuals open offline.
 
 You see the manuals of the aircraft you can read. Uploading needs maintenance
-access to the manual's aircraft and a connection.
+access to the manual's aircraft and a connection. The **Manual / revision**
+and **Aircraft / PDF** headers sort the list, which shows 10 manuals a page.
+
+Each row has **Open manual**, a cloud button that keeps the manual on this
+device, and **More** (⋯). **More** holds **Edit reference**, **Find
+maintenance items** and **Import maintenance CSV**; editing needs maintenance
+access, and finding and importing also need a connection.
 
 ## Upload a manual
 
@@ -52,8 +58,8 @@ browser ignores the page number, the number is shown above the viewer.
 
 **What this is for.** A kept manual opens in the hangar with no signal.
 
-1. Choose **Keep on this device** on the manual, in the library or the
-   viewer.
+1. Choose the cloud button (**Keep on this device**) on the manual's row, or
+   **Keep on this device** in the viewer.
 2. Wait for the download. The row shows progress, with **Cancel download**,
    then **On this device**.
 
@@ -68,7 +74,7 @@ app to the Home Screen so Safari keeps it.
 
 ## Find maintenance items
 
-On a saved manual, **Find maintenance items** searches its text for
+On a saved manual, **More → Find maintenance items** searches its text for
 inspections and life limits to add.
 
 1. Confirm the model association (aircraft model, or a component's maker,
@@ -83,5 +89,5 @@ inspections and life limits to add.
 Searching creates nothing. The search reads the PDF's text in your browser. It
 cannot prove it found every item, so always read the source.
 
-**Import maintenance CSV** on a manual is the alternative: download the
+**More → Import maintenance CSV** on a manual is the alternative: download the
 templates, fill them in, and load them into a review table.

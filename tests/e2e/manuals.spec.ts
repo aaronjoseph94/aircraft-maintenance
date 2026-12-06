@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins a manual uploaded from an aircraft: listed and kept
- *   through reloads, and an inspection's saved page reference opening that
- *   PDF page in the viewer and at its own address.
+ *   through reloads, an inspection's saved page reference opening that PDF
+ *   page in the viewer and at its own address, and a row's More menu.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:path, node:fs.
  */
@@ -115,4 +115,67 @@ test("uploads a manual from an aircraft, persists it and opens a saved inspectio
     "aria-label",
     pageLabel,
   );
+});
+
+test("keeps a manual's occasional actions behind More, by keyboard and pointer", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/manuals");
+  await page
+    .getByRole("button", { name: "Upload manual", exact: true })
+    .click();
+  const upload = page.getByRole("dialog", {
+    name: "Upload reference manual",
+    exact: true,
+  });
+  await upload.getByLabel("Manual title", { exact: true }).fill("Menu manual");
+  await upload
+    .getByLabel("Revision / temporary revisions", { exact: true })
+    .fill("R1");
+  await upload
+    .getByLabel("PDF manual", { exact: true })
+    .setInputFiles(path.resolve("tests/fixtures/icao-flight-plan.pdf"));
+  await upload
+    .getByRole("button", { name: "Save manual", exact: true })
+    .click();
+  await expect(upload).not.toBeVisible();
+
+  const more = page.getByRole("button", {
+    name: "More actions for Menu manual",
+    exact: true,
+  });
+  const menu = page.getByRole("menu", { name: "More actions for Menu manual" });
+  const item = (name: string) => menu.getByRole("menuitem", { name });
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Edit reference",
+    "Find maintenance items",
+    "Import maintenance CSV",
+  ]);
+  await expect(item("Edit reference")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(item("Find maintenance items")).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(item("Import maintenance CSV")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(item("Edit reference")).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(item("Import maintenance CSV")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(more).toBeFocused();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+
+  await more.click();
+  await item("Edit reference").click();
+  const edit = page.getByRole("dialog", { name: "Edit manual reference" });
+  await expect(edit).toBeVisible();
+  await expect(menu).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeHidden();
+  await expect(more).toBeFocused();
 });

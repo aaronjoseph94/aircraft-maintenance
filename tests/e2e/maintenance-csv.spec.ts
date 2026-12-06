@@ -19,8 +19,9 @@ test("imports reviewed inspection, component requirement and linked draft task w
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/manuals");
   await uploadSourceManual(page);
+  await page.getByRole("button", { name: /^More actions for / }).click();
   await page
-    .getByRole("button", { name: "Import maintenance CSV", exact: true })
+    .getByRole("menuitem", { name: "Import maintenance CSV", exact: true })
     .click();
   const dialog = page.getByRole("dialog", {
     name: "Import maintenance CSV",

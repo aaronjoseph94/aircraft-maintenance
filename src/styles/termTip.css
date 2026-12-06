@@ -2,15 +2,28 @@
  * Responsibility: The term tip's look: a dotted-underlined term and its
  *   definition popover.
  * Layer: UI. Styles for src/components/TermTip.tsx.
- * Dependencies: src/styles/tokens.css (colours, radii, shadow).
+ * Dependencies: src/styles/tokens.css (colours, radii, shadow, motion).
  *
  * The popover is placed by script in the top layer, so the browser's default
  * centred popover position is cleared here.
  */
+/* The padding makes a touch target at least 44px high for text of 13px and
+ * up, the smallest a term tip is set in: an inline box is as tall as its
+ * font's content area, at least 1.15em, so 13px of text plus 15px of padding
+ * above and below it is 45px. A short word is still narrower than 44px, like
+ * any link in a sentence. The equal negative margin hands the space back, so
+ * the term keeps the line's height and spacing; the z-index keeps the next
+ * words and lines from covering that target. The reach is the same on every
+ * side and the ring's offset is 2px less than it, so the ring lies 2px from
+ * the text all round and never more than 4px from it, the room a tile's clip
+ * box leaves it. */
 .term-tip-term {
+  --term-tip-reach: 15px;
   display: inline;
-  padding: 0;
-  margin: 0;
+  position: relative;
+  z-index: 1;
+  padding: var(--term-tip-reach);
+  margin: calc(-1 * var(--term-tip-reach));
   border: 0;
   background: none;
   font: inherit;
@@ -24,7 +37,7 @@
 }
 .term-tip-term:focus-visible {
   outline: 2px solid var(--blue);
-  outline-offset: 2px;
+  outline-offset: calc(2px - var(--term-tip-reach));
   border-radius: 3px;
 }
 .term-tip-pop {
@@ -36,10 +49,10 @@
   max-width: min(300px, calc(100vw / var(--text-zoom, 1) - 16px));
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-tile);
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--shadow-lift);
+  box-shadow: var(--shadow-overlay);
   font-size: 14.5px;
   font-weight: 400;
   line-height: 1.45;
@@ -51,6 +64,13 @@
 .term-tip-pop:popover-open {
   display: grid;
   gap: 6px;
+  animation: term-tip-in var(--dur-fast) var(--ease) both;
+}
+@keyframes term-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 .term-tip-title {
   font-weight: 600;
@@ -60,10 +80,13 @@
   color: var(--muted);
 }
 .term-tip-more {
+  display: inline-flex;
+  align-items: center;
   justify-self: start;
+  min-height: 44px;
+  margin-bottom: -8px;
   color: var(--blue-ink);
   font-weight: 500;
-  padding: 4px 0;
 }
 .term-tip-line {
   margin: 0 0 10px;

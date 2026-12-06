@@ -490,8 +490,7 @@ function SetupWelcome({ onDemo }: { onDemo: () => void }) {
         </p>
       </div>
       <button className="button primary" onClick={onDemo}>
-        Explore the local demo{" "}
-        <ArrowRight size={18} weight="bold" aria-hidden="true" />
+        Explore the local demo <ArrowRight size={18} aria-hidden="true" />
       </button>
       <p className="welcome-footnote">
         Fictional data · Saved only in this browser
@@ -1122,7 +1121,7 @@ function noop() {}
 function Loading() {
   return (
     <div className="loading" role="status">
-      <AirplaneTilt size={32} weight="duotone" aria-hidden="true" />
+      <AirplaneTilt size={32} aria-hidden="true" />
       <p>Opening your workspace…</p>
     </div>
   );

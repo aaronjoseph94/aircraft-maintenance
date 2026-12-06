@@ -7,7 +7,7 @@
  * Dependencies: react, react-dom, src/data/store.ts, src/domain
  *   (inspectionTemplates, programs, model, manuals, manualDiscovery,
  *   maintenanceCsv, taskCards), ./TaskCsvImport, ./InspectionTemplates,
- *   ./ManualDiscovery, ./Manuals, ./ui.
+ *   ./ManualDiscovery, ./Manuals, ./MoreMenu, ./ui.
  */
 import { TaskCsvImportButton } from "./TaskCsvImport";
 import { TemplateEditor } from "./InspectionTemplates";
@@ -54,6 +54,7 @@ import {
   downloadBlankCsv,
   value,
 } from "./ui";
+import { MENU_ITEM } from "./MoreMenu";
 
 const IMPORT_KINDS = Object.keys(importHeaders) as ImportKind[];
 // Rows of each table, and errors, shown at once.
@@ -79,17 +80,25 @@ type TaskParent = {
  * dialog. Loading files creates nothing; each record is saved from its row.
  *
  * @param props.manual - The manual the CSV files were extracted from.
+ * @param props.menuItem - Render as an item of a MoreMenu rather than a
+ *   button.
  * @returns The button, disabled without a connection or maintenance access
  *   to the manual's aircraft, and the dialog.
  */
-export function MaintenanceCsvImportButton({ manual }: { manual: Manual }) {
+export function MaintenanceCsvImportButton({
+  manual,
+  menuItem = false,
+}: {
+  manual: Manual;
+  menuItem?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const { snapshot: s, online, connected } = useWorkspace();
   return (
     <>
       <button
         type="button"
-        className="button"
+        {...(menuItem ? MENU_ITEM : { className: "button" })}
         disabled={
           !online || !connected || !can(s!, manual.aircraftUuid, "maintenance")
         }

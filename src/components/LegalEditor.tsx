@@ -3,15 +3,16 @@
  *   version, from a draft kept on the device per administrator.
  * Layer: UI. React components; system administrators only (Settings checks,
  *   and the server refuses everyone else).
- * Dependencies: react, src/data (errors, legalDrafts, store), src/domain
- *   (legalTemplates, legalTexts, lineDiff, organization), ./installBranding,
- *   ./LegalTextView, ./ui.
+ * Dependencies: react, @phosphor-icons/react, src/data (errors,
+ *   legalDrafts, store), src/domain (legalTemplates, legalTexts, lineDiff,
+ *   organization), ./design, ./installBranding, ./LegalTextView, ./ui.
  *
  * A draft lives only on this device until it is published, so nothing the
  * administrator has not published reaches the server or any reader. It names
  * the version it started from, so it is never published over a different
  * version unseen.
  */
+import { Info, WarningCircle, WifiSlash } from "@phosphor-icons/react";
 import {
   useEffect,
   useRef,
@@ -48,6 +49,7 @@ import {
 } from "../domain/legalTexts";
 import { diffLines, type DiffLine } from "../domain/lineDiff";
 import { organizationOf } from "../domain/organization";
+import { NoticeBar } from "./design";
 import { useInstallAppName } from "./installBranding";
 import { LegalTextView } from "./LegalTextView";
 import { Field, Modal, useRevealError } from "./ui";
@@ -126,7 +128,8 @@ function DraftLoading(props: { error: string; reachable: boolean }) {
         {props.error}
       </p>
     );
-  if (!props.reachable) return <p className="callout">{OFFLINE_NO_DRAFT}</p>;
+  if (!props.reachable)
+    return <NoticeBar icon={WifiSlash}>{OFFLINE_NO_DRAFT}</NoticeBar>;
   return <p role="status">Loading the current version…</p>;
 }
 
@@ -179,7 +182,7 @@ function BehindNotice(props: NoticeProps) {
   const { draft, latest, edit } = props;
   const [comparing, setComparing] = useState(false);
   return (
-    <div className="callout">
+    <NoticeBar tone="warn" icon={WarningCircle}>
       <p role="alert">
         This draft started from version {draft.version};{" "}
         {latest
@@ -198,7 +201,7 @@ function BehindNotice(props: NoticeProps) {
         </p>
       )}
       {comparing && <Differences kind={props.kind} text={draft.text} />}
-    </div>
+    </NoticeBar>
   );
 }
 
@@ -457,7 +460,9 @@ function PublishMessages(props: {
   const reason = demo ? LEGAL_PUBLISH_NEEDS_SERVER : RECONNECT;
   return (
     <>
-      {(demo || !online || !connected) && <p className="callout">{reason}</p>}
+      {(demo || !online || !connected) && (
+        <NoticeBar icon={Info}>{reason}</NoticeBar>
+      )}
       {props.error && (
         <p ref={props.alertRef} role="alert" className="error">
           {props.error}

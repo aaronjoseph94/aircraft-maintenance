@@ -18,7 +18,7 @@ import {
   OFFSITE_STALE_AFTER_MS,
   type OffsiteCopy,
 } from "../domain/offsiteBackups";
-import { StatusPill, type Tone } from "./design";
+import { Facts, StatusPill, type Tone } from "./design";
 import { Block, settingsDateTime } from "./SettingsBlock";
 import type { DeploymentFeatures } from "./useDeploymentFeatures";
 
@@ -185,24 +185,20 @@ function BackupStatus({
 
 function BackupFacts({ copy }: { copy: OffsiteCopy }) {
   return (
-    <dl className="set-facts">
-      <div>
-        <dt>Last copy</dt>
-        <dd>{settingsDateTime(copy.completedAt)}</dd>
-      </div>
-      <div>
-        <dt>Size</dt>
-        <dd>{formatBytes(copy.bytes)}</dd>
-      </div>
-      <div>
-        <dt>Last monthly copy</dt>
-        <dd>
-          {copy.monthlyCompletedAt
+    <Facts
+      bare
+      className="set-facts"
+      facts={[
+        { label: "Last copy", value: settingsDateTime(copy.completedAt) },
+        { label: "Size", value: formatBytes(copy.bytes) },
+        {
+          label: "Last monthly copy",
+          value: copy.monthlyCompletedAt
             ? settingsDateTime(copy.monthlyCompletedAt)
-            : "None yet"}
-        </dd>
-      </div>
-    </dl>
+            : "None yet",
+        },
+      ]}
+    />
   );
 }
 

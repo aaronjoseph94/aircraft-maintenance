@@ -56,7 +56,7 @@ function OrganizationSection() {
   if (!organization) return null;
   const lines = organizationAddressLines(organization);
   return (
-    <section aria-labelledby="about-organization">
+    <section className="panel" aria-labelledby="about-organization">
       <h2 id="about-organization">Organization</h2>
       <p>{organizationLine(organization)}</p>
       {lines.length > 0 && (
@@ -80,7 +80,7 @@ function PrivacyAndTermsSection() {
   const s = useWorkspace((x) => x.snapshot);
   const stamps = s ? legalOf(s) : undefined;
   return (
-    <section aria-labelledby="about-privacy-and-terms">
+    <section className="panel" aria-labelledby="about-privacy-and-terms">
       <h2 id="about-privacy-and-terms">Privacy and terms</h2>
       {LEGAL_KINDS.map((kind) => {
         const stamp = stamps?.[kind];

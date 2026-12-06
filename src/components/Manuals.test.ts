@@ -374,6 +374,42 @@ describe("ReferenceLibrary", () => {
     ).not.toContain("Caravan IPC");
   });
 
+  it("pages the table 10 manuals at a time and sorts by title", () => {
+    s.manuals = Array.from({ length: 12 }, (_, i) => ({
+      ...MANUAL,
+      uuid: `m${i}`,
+      title: `Manual ${String(12 - i).padStart(2, "0")}`,
+    }));
+    const html = render(h(ReferenceLibrary, {}));
+    expect(html.match(/Open manual/g)).toHaveLength(10);
+    expect(html).toContain("Showing 1–10 of 12");
+    expect(html).not.toContain("Manual 02");
+    expect(html.match(/aria-sort="none"/g)).toHaveLength(2);
+    const sorted = click("Manual / revision");
+    expect(sorted).toContain('aria-sort="ascending"');
+    expect(sorted.indexOf("Manual 01")).toBeLessThan(
+      sorted.indexOf("Manual 02"),
+    );
+    expect(sorted).toContain("Manual 10");
+    expect(sorted).not.toContain("Manual 11");
+  });
+
+  it("keeps Open manual in view and the occasional actions in More", () => {
+    ui.workspace.keeping = true;
+    const html = render(h(ReferenceLibrary, {}));
+    expect(html).toContain(
+      'aria-label="More actions for 206 Maintenance Manual"',
+    );
+    expect(ui.stubs.get("KeepManualButton")).toMatchObject({ compact: true });
+    expect(ui.stubs.get("ManualDiscoveryButton")).toMatchObject({
+      menuItem: true,
+    });
+    expect(ui.stubs.get("MaintenanceCsvImportButton")).toMatchObject({
+      menuItem: true,
+    });
+    expect(html).toContain('role="menuitem"');
+  });
+
   it("uploads a manual for the chosen aircraft with its applicability", async () => {
     render(h(ReferenceLibrary, {}));
     const html = click("Upload manual");

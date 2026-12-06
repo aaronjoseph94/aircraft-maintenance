@@ -301,6 +301,17 @@ describe("maintenance CSV import", () => {
     expect(open()).toContain('aria-label="Import maintenance CSV"');
   });
 
+  it("renders as a menu item when the library's More menu holds it", () => {
+    const item = render(
+      h(MaintenanceCsvImportButton, { manual: MANUAL, menuItem: true }),
+    );
+    expect(item).toContain('role="menuitem"');
+    expect(item).toContain('class="more-menu-item"');
+    const plain = render(h(MaintenanceCsvImportButton, { manual: MANUAL }));
+    expect(plain).toContain('class="button"');
+    expect(plain).not.toContain("menuitem");
+  });
+
   it("downloads a header-only template per file and the instructions", async () => {
     open();
     click("Download tasks template");

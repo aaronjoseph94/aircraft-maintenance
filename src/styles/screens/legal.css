@@ -1,9 +1,10 @@
 /*
  * Responsibility: Styles for reading a privacy notice or terms of use, the
- *   links to them under sign-in and setup, and their editor in Settings.
+ *   links to them under sign-in and setup, their editor in Settings and the
+ *   About these records page.
  * Layer: UI. Styles for src/components/LegalTextView.tsx,
- *   LegalEditor.tsx and PrivacyAndTermsSettings.tsx; every selector is
- *   scoped by a `legal-` class.
+ *   LegalEditor.tsx, PrivacyAndTermsSettings.tsx and AboutRecords.tsx; every
+ *   selector is scoped by a `legal-` or `about-` class.
  * Dependencies: src/styles/tokens.css (colours, type sizes).
  *
  * A paragraph keeps the line breaks the publisher typed (an address, a list
@@ -33,6 +34,17 @@
   font-size: var(--fs-meta);
   color: var(--muted);
 }
+/* The in-app page sets the text on one card, as wide as its reading measure
+ * plus the card's padding; a notice keeps clear of the text around it. */
+.legal-page > .panel {
+  max-width: calc(72ch + 2 * var(--card-pad));
+}
+.legal-text .ds-notice {
+  margin: var(--space-4) 0;
+}
+.legal-text > :first-child {
+  margin-top: 0;
+}
 .legal-links {
   display: flex;
   flex-wrap: wrap;
@@ -40,20 +52,53 @@
   gap: 4px 16px;
 }
 
-/* Settings: one row per text, its button under the line on a phone. */
+/* About these records: each section is a card, its lines set close. */
+.about-records > .panel > :last-child {
+  margin-bottom: 0;
+}
+.about-records .panel p {
+  margin: 0 0 var(--space-2);
+}
+.about-changes {
+  margin: var(--space-3) 0 var(--space-2);
+  padding-left: 1.4em;
+}
+.about-changes li {
+  margin-bottom: var(--space-2);
+}
+
+/* Settings: one row per text, its title over the version line and its
+ * button at the right; on a phone the button sits under them. */
 .legal-setting {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-  margin-block: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px var(--space-4);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--border);
 }
 .legal-setting h4 {
   margin: 0;
+  font-weight: var(--fw-medium);
 }
 .legal-setting .set-hint {
-  flex: 1 1 16rem;
+  grid-column: 1;
   margin: 0;
+}
+.legal-setting > .button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+@media (max-width: 759px) {
+  .legal-setting {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .legal-setting > .button {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin-top: var(--space-2);
+  }
 }
 /* The editor: a tall text box, then the reader's page as a preview. */
 .legal-editor textarea {

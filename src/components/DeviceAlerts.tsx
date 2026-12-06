@@ -87,8 +87,7 @@ function usePushDevice(backend: Backend | null, demo: boolean) {
   const [key, setKey] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [enabled, setEnabled] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, toggle } = usePushToggle(backend, key, setEnabled);
   useEffect(() => {
     if (!supported) return;
     let active = true;
@@ -105,6 +104,24 @@ function usePushDevice(backend: Backend | null, demo: boolean) {
       active = false;
     };
   }, [backend, supported]);
+  return {
+    available: supported && !!key,
+    key,
+    failed,
+    enabled,
+    busy,
+    error,
+    toggle,
+  };
+}
+
+function usePushToggle(
+  backend: Backend | null,
+  key: string | undefined,
+  setEnabled: (enabled: boolean) => void,
+) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   async function toggle(next: boolean) {
     if (!backend || !key) return;
     setBusy(true);
@@ -119,15 +136,7 @@ function usePushDevice(backend: Backend | null, demo: boolean) {
       setBusy(false);
     }
   }
-  return {
-    available: supported && !!key,
-    key,
-    failed,
-    enabled,
-    busy,
-    error,
-    toggle,
-  };
+  return { busy, error, toggle };
 }
 
 async function loadDeviceState(backend: Backend) {

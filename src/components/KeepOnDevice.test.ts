@@ -277,6 +277,19 @@ describe("controls", () => {
     expect(render(h(KeepManualStatus, { manual }))).toContain("On this device");
   });
 
+  it("names the compact icon button with the action's wording", () => {
+    const compact = () =>
+      render(h(KeepManualButton, { manual, compact: true }));
+    expect(compact()).toContain('aria-label="Keep on this device"');
+    expect(compact()).toContain('title="Keep on this device"');
+    expect(compact()).not.toContain("Keep on this device</button>");
+    workspace.state.online = false;
+    expect(compact()).toContain('disabled=""');
+    device.store.setState({ kept: { m1: { uuid: "m1", size: 2_000_000 } } });
+    expect(compact()).toContain('aria-label="Remove from this device"');
+    expect(compact()).not.toContain('disabled=""');
+  });
+
   it("hides another user's state while the lists are re-read", () => {
     device.store.setState({
       scope: "ns\nu2",

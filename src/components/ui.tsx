@@ -359,14 +359,7 @@ function FormFooter({
   return (
     <div className="form-footer">
       <button className="button primary" disabled={busy || disabled}>
-        {busy && (
-          <CircleNotch
-            className="spin"
-            size={16}
-            weight="bold"
-            aria-hidden="true"
-          />
-        )}{" "}
+        {busy && <CircleNotch className="spin" size={16} aria-hidden="true" />}{" "}
         {submitLabel}
       </button>
       {onClose && (

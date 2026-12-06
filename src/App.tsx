@@ -41,6 +41,9 @@ import "./styles/phoneTargets.css";
 
 const BOARD_PATH = "/board";
 const GLOSSARY_PATH = "/glossary";
+// The band shows this on one line with an ellipsis; the title holds it all.
+const DEMO_BANNER_TEXT =
+  "Demo workspace · Fictional aircraft and local browser data.";
 // Pages that hold no program's records, so every view opens them.
 const OPEN_TO_EVERY_VIEW = new Set<string>([
   GLOSSARY_PATH,
@@ -450,8 +453,8 @@ function Shell() {
       <main id={MAIN_CONTENT_ID} tabIndex={-1}>
         <StagingLabel environment={environment} />
         {demo && (
-          <div className="demo-banner">
-            Demo workspace · Fictional aircraft and local browser data.
+          <div className="demo-banner" title={DEMO_BANNER_TEXT}>
+            {DEMO_BANNER_TEXT}
           </div>
         )}
         <AppUpdateNotice />

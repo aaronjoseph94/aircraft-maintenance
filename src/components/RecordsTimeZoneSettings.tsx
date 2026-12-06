@@ -152,7 +152,7 @@ export function RecordsTimeZoneSection() {
       Intl.DateTimeFormat().resolvedOptions().timeZone,
     );
   return (
-    <section aria-labelledby="about-records-time-zone">
+    <section className="panel" aria-labelledby="about-records-time-zone">
       <h2 id="about-records-time-zone">Records time zone</h2>
       {view ? (
         <>
