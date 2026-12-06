@@ -763,7 +763,7 @@ function PriorCompliance({ record: r }: { record: AD }) {
 
 function ADTaskRow({ ad, record: r, task: t }: RecordProps & { task: ADTask }) {
   return (
-    <div className="list-row">
+    <div className="list-row ad-detail-task">
       <div className="grow">
         <strong>{t.description}</strong>
         {adRemaining(ad.state, r, t).map(({ label, value }) => (

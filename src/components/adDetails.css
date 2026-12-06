@@ -1,6 +1,6 @@
 /*
  * Responsibility: Spaces the AD details dialog's summary card: the meta
- *   lines, the Review / edit AD button and the history fold.
+ *   lines, the Review / edit AD button, the task rows and the history fold.
  * Layer: UI. Every selector is scoped by an `ad-detail` class.
  * Dependencies: src/styles/tokens.css (type, colour and spacing tokens).
  */
@@ -31,4 +31,15 @@
   min-height: var(--control-h-touch);
   padding-block: var(--space-3);
   line-height: 20px;
+}
+/* On a phone the two buttons alone fill the dialog's width, which left the
+ * task's text no width at all and broke it a letter to the line. The text
+ * takes the first line and the buttons wrap beneath it. */
+@media (max-width: 759px) {
+  .ad-detail-task {
+    flex-wrap: wrap;
+  }
+  .ad-detail-task > .grow {
+    flex-basis: 100%;
+  }
 }
