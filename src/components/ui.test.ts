@@ -91,6 +91,14 @@ describe("AsyncForm", () => {
 });
 
 describe("Field", () => {
+  it("hides the group from sight but names it for screen readers", () => {
+    expect(
+      render(
+        h(Field, { label: "City", group: "Ship to", children: h("input") }),
+      ),
+    ).toContain('<span class="sr-only">Ship to — </span>City</label>');
+  });
+
   it("ties a single element child to its label and hint", () => {
     const html = render(
       h(Field, { label: "Serial", hint: "As stamped", children: h("input") }),
