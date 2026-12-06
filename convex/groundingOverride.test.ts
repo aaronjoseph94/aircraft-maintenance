@@ -1,14 +1,16 @@
 /**
  * Responsibility: Pins who may override a grounded aircraft at submission
- *   (ADR-0019), that the server agrees with the device's rule, and what the
- *   flight and the change log record.
- * Layer: Test. convex-test suite; never shipped in the build.
- * Dependencies: convex/operations.ts (submit, snapshot), convex/memberships.ts,
- *   convex/schema.ts, src/domain/aircraftStatus.ts, src/data/demo.ts.
+ *   (ADR-0019), that the server agrees with the device's rule, what the
+ *   flight and the change log record, and who is told in the daily digest.
+ * Layer: Test. convex-test suite with a stubbed email provider; never
+ *   shipped in the build.
+ * Dependencies: convex/operations.ts (submit, snapshot), convex/alerts.ts
+ *   (sendDigests), convex/memberships.ts, convex/schema.ts,
+ *   src/domain/aircraftStatus.ts, src/data/demo.ts.
  */
 import { convexTest } from "convex-test";
 import { ConvexError } from "convex/values";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -30,6 +32,13 @@ const HOUR_MS = 3_600_000;
 const HOUR_SECONDS = 3600;
 const REASON = "Inspected the alternator myself";
 const SESSION_REFUSAL = "An active account and session are required.";
+const OVERRIDE_TITLE = "N206DF grounding overridden by Mechanic Pilot";
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 interface MemberOptions {
   programUuid?: string;
@@ -46,8 +55,9 @@ interface MemberOptions {
  * and a second program. Members: a flight-only pilot, a pilot who also holds
  * maintenance, a maintenance-only member, a program administrator, a pilot
  * of every aircraft with maintenance on another aircraft only, a maintenance
- * pilot of the other program, a disabled maintenance pilot and one whose
- * session has expired.
+ * pilot of the other program, a disabled maintenance pilot, one whose
+ * session has expired, and an administrator who also holds maintenance.
+ * Everyone opts in to the digest.
  */
 async function fixture() {
   const t = convexTest(schema, modules);
@@ -98,6 +108,7 @@ async function fixture() {
         email: name.replaceAll(" ", ".").toLowerCase() + "@example.test",
         active,
         isAdmin: false,
+        emailAlerts: true,
         groupIds,
         activeProgramUuid: programUuid,
       });
@@ -123,6 +134,9 @@ async function fixture() {
       disabled: await member("Disabled Mechanic", mx, { active: false }),
       expired: await member("Expired Mechanic", mx, {
         sessionEnds: Date.now() - HOUR_MS,
+      }),
+      adminMechanic: await member("Admin Mechanic", ["maintenance"], {
+        programAdmin: true,
       }),
     };
   });
@@ -321,3 +335,81 @@ describe("the device and the server agree", () => {
     expect(await f.flights()).toEqual([]);
   });
 });
+
+describe("who is told of an override", () => {
+  it("emails administrators and maintenance once, never the overrider, a flight-only pilot, another aircraft's or program's people, or a disabled account", async () => {
+    const f = await fixture();
+    await submitOverride(f, "mechanicPilot");
+    const request = stubResend();
+    await f.t.action(internal.alerts.sendDigests, {});
+    // An expired session ends sign-in, not membership: that mechanic is told.
+    expect(recipientsOf(request)).toEqual([
+      "admin.mechanic@example.test",
+      "expired.mechanic@example.test",
+      "program.admin@example.test",
+      "shop.mechanic@example.test",
+    ]);
+    const emails = overrideEmails(request);
+    const both = emails.find((e) => e.to[0] === "admin.mechanic@example.test");
+    expect(both!.text.split(OVERRIDE_TITLE)).toHaveLength(2);
+    expect(emails[0].text).toContain(REASON);
+    expect(emails[0].text).toContain(
+      "Open discrepancy: Alternator inoperative",
+    );
+    // Keyed by the flight: the next digest does not list it again.
+    request.mockClear();
+    await f.t.action(internal.alerts.sendDigests, {});
+    expect(recipientsOf(request)).toEqual([]);
+  });
+
+  it("lists an override that waited offline for weeks, stamped when it synced", async () => {
+    const f = await fixture();
+    const operation = f.flight(f.ids.mechanicPilot.userId, REASON);
+    operation.input.startTime = new Date(
+      Date.now() - 20 * DAY_MS,
+    ).toISOString();
+    await f.as("mechanicPilot").mutation(api.operations.submit, { operation });
+    const request = stubResend();
+    await f.t.action(internal.alerts.sendDigests, {});
+    expect(recipientsOf(request)).toContain("program.admin@example.test");
+  });
+
+  it("is not urgent: submitting the override sends no immediate email", async () => {
+    const f = await fixture();
+    vi.useFakeTimers();
+    const request = stubResend();
+    await submitOverride(f, "mechanicPilot");
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    // The urgent check ran: the grounding itself went out at once.
+    expect(request.mock.calls.length).toBeGreaterThan(0);
+    expect(recipientsOf(request)).toEqual([]);
+  });
+});
+
+function stubResend() {
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.stubEnv("RESEND_FROM", "Maintenance Records <alerts@example.test>");
+  vi.stubEnv("SITE_URL", "https://app.example.test");
+  const request = vi
+    .fn<typeof fetch>()
+    .mockImplementation(
+      async () => new Response(JSON.stringify({ id: "1" }), { status: 200 }),
+    );
+  vi.stubGlobal("fetch", request);
+  return request;
+}
+
+function overrideEmails(
+  request: ReturnType<typeof stubResend>,
+): { to: string[]; text: string }[] {
+  return request.mock.calls
+    .map(([, init]) => JSON.parse(String(init?.body)))
+    .filter((body) => String(body.text).includes(OVERRIDE_TITLE));
+}
+
+// Who was emailed the override alert, sorted.
+function recipientsOf(request: ReturnType<typeof stubResend>) {
+  return overrideEmails(request)
+    .map((body) => body.to[0])
+    .sort();
+}

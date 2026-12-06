@@ -46,9 +46,11 @@ import {
   faaMonitorDocs,
   expiringItemDocs,
   discrepancyDocs,
+  overriddenFlightDocs,
 } from "./programContext";
 import {
   computeAlerts,
+  GROUNDING_OVERRIDE_ALERT_DAYS,
   systemDateAlerts,
   wantsAlertEmails,
 } from "../src/domain/alerts";
@@ -69,6 +71,7 @@ import {
 
 const MAX_KEYS = 500;
 const MAX_KEY_LENGTH = 300;
+const DAY_MS = 86_400_000;
 
 /**
  * The scope the deployment's own expiring dates are checked and delivered
@@ -565,12 +568,12 @@ export function emailChoice(
 /**
  * Loads one program's alert sources: its aircraft, maintenance records,
  * inspections, ADs, FAA monitors, open problem reports, expiring dates (with
- * the deployment's), the FAA key status, and its members, whom a
- * problem-report backlog alert names.
+ * the deployment's), the FAA key status, its members, whom a
+ * problem-report backlog alert names, and its recent grounding overrides.
  *
  * @param groups - The program's permission groups, already loaded.
- * @returns The sources; flights, closed problem reports and the change log
- *   stay empty, since no alert reads them.
+ * @returns The sources; other flights, closed problem reports and the change
+ *   log stay empty, since no alert reads them.
  */
 async function loadAlertSources(
   ctx: QueryCtx,
@@ -603,12 +606,18 @@ async function loadAlertSources(
       faaMonitorSchema.parse(JSON.parse(d.payload)),
     ),
     members: (await programUsers(ctx, programUuid)).map(member),
-    flights: [],
+    flights: await overriddenFlightDocs(ctx, aircraft, overridesSince()),
     discrepancies: await openDiscrepancies(ctx, aircraft),
     audit: [],
     syncedAt: 0,
     authenticatedAt: 0,
   };
+}
+
+// A day past the alert's window: the domain judges the window on the records
+// date, which can trail the server's UTC clock by up to a day.
+function overridesSince() {
+  return Date.now() - (GROUNDING_OVERRIDE_ALERT_DAYS + 1) * DAY_MS;
 }
 
 // Aircraft status grounds on open grounding reports and expired deferrals,
