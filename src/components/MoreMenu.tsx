@@ -104,7 +104,7 @@ function MoreButton({
       aria-label={label}
       title="More actions"
     >
-      <DotsThree size={20} weight="regular" aria-hidden="true" />
+      <DotsThree size={20} aria-hidden="true" />
     </button>
   );
 }
