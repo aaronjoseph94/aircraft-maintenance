@@ -1,0 +1,198 @@
+/*
+ * Responsibility: The Flight tracking screen's layout: the toolbar, one
+ *   board card holding the counts and the aircraft list, the list's rows,
+ *   and the chosen aircraft's card.
+ * Layer: UI. Styles for src/components/FlightTracking.tsx.
+ * Dependencies: src/styles/tokens.css (colours, spacing, radii, type).
+ *
+ * One board in every theme, from the app's tokens. Rows wrap and the table
+ * scrolls inside its own frame, so the screen fits a 390 px phone.
+ */
+.flight-tracking {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  /* One stripe colour per Flight Program, by the list's order
+   * (PROGRAM_TONES). The category series, not a status colour, so a program
+   * never reads as good or bad; the series tokens switch with the theme. */
+  --tone-0: var(--series-1);
+  --tone-1: var(--series-2);
+  --tone-2: var(--series-3);
+  --tone-3: var(--series-4);
+}
+.tracking-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  min-width: 0;
+}
+.tracking-toolbar > .ds-notice {
+  flex: 1 1 100%;
+}
+.tracking-toolbar-notes {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--muted);
+}
+.tracking-toolbar-notes p {
+  margin: 0;
+}
+/* Opposite the notes; it stays at the row's end when they wrap. */
+.tracking-all-switch {
+  min-height: 44px;
+  margin-inline-start: auto;
+}
+
+/* The board: the counts, then the list and the chosen aircraft. */
+.tracking-board {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.tracking-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+.tracking-counts > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-tile);
+  background: var(--surface2);
+}
+.tracking-counts dt {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.tracking-counts dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: var(--fw-light);
+  font-variant-numeric: tabular-nums;
+}
+.tracking-counts dd span {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.tracking-list {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* A row: the Flight Program's stripe, then its facts. */
+.tracking-row > td:first-child {
+  position: relative;
+  padding-inline-start: calc(var(--space-3) + 6px);
+}
+.tracking-row > td:first-child::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 4px;
+  width: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--stripe, var(--tone-0));
+}
+.tracking-row[data-tone="1"] {
+  --stripe: var(--tone-1);
+}
+.tracking-row[data-tone="2"] {
+  --stripe: var(--tone-2);
+}
+.tracking-row[data-tone="3"] {
+  --stripe: var(--tone-3);
+}
+.tracking-row[data-recent="false"] > td:first-child::before {
+  opacity: 0.45;
+}
+.tracking-pick {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-2));
+  border: 1px solid transparent;
+  border-radius: var(--radius-tile);
+  background: none;
+  color: var(--blue-ink);
+  font: inherit;
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+.tracking-pick[aria-pressed="true"] {
+  border-color: var(--blue);
+  background: var(--selected);
+}
+.tracking-pick:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.tracking-row-sub,
+.tracking-row-note {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.tracking-facts {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The chosen aircraft's card, under the list. */
+.tracking-card {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 420px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tile);
+  background: var(--surface2);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.tracking-card p {
+  margin: 0;
+}
+.tracking-card .button {
+  justify-self: start;
+  margin-top: var(--space-1);
+}
+.tracking-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.tracking-card-head h3 {
+  margin: 0;
+  font-size: var(--fs-h2);
+}
+.tracking-card-sub {
+  color: var(--muted);
+}
+
+@media (max-width: 759px) {
+  .tracking-board {
+    padding: var(--space-2);
+  }
+  .tracking-counts > div {
+    padding: var(--space-2) var(--space-3);
+  }
+  .tracking-counts dd {
+    font-size: 1.2rem;
+  }
+  .tracking-card {
+    max-width: none;
+  }
+}

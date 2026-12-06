@@ -1,0 +1,131 @@
+/**
+ * Responsibility: Pins what the Flight tracking screen shows: off, offline
+ *   and on; the list's sortable headers and 10-row pages; the focused
+ *   aircraft's card; and that it never names a map.
+ * Layer: Test. Vitest suite over server-rendered markup; never shipped.
+ * Dependencies: src/components/FlightTracking.tsx, react-dom/server,
+ *   src/data/demo.ts (seed), src/domain (model, trackingTypes: types).
+ */
+// @vitest-environment node
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { demoSnapshot } from "../data/demo";
+import type { Aircraft, Snapshot } from "../domain/model";
+import type { TrackingPosition } from "../domain/trackingTypes";
+import { FlightTracking } from "./FlightTracking";
+
+const workspace = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
+vi.mock("../data/store", () => ({
+  useWorkspace: (select?: (state: unknown) => unknown) =>
+    select ? select(workspace.state) : workspace.state,
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: (props: { children?: unknown; className?: string }) =>
+    h("a", { className: props.className }, props.children as never),
+}));
+
+const SEEN = "2026-12-04T10:00:00Z";
+const EXTRA_AIRCRAFT = 11;
+
+function position(aircraftUuid: string): TrackingPosition {
+  return {
+    aircraftUuid,
+    latitude: 38.29,
+    longitude: -104.5,
+    altitudeFt: 8500,
+    groundSpeedKt: 142,
+    headingDeg: 174,
+    reportedAt: SEEN,
+    provider: "flightaware",
+    fetchedAt: Date.parse(SEEN),
+  };
+}
+
+// The demo's system administrator, carrying `tracking`.
+function adminWith(tracking: Snapshot["tracking"]): Snapshot {
+  return { ...demoSnapshot(), tracking };
+}
+
+function trackingOn(s: Snapshot = demoSnapshot()): Snapshot {
+  return {
+    ...s,
+    tracking: { positions: s.aircraft.map((a) => position(a.uuid)) },
+  };
+}
+
+function render(snapshot: Snapshot, focus?: string, online = true) {
+  workspace.state = { snapshot, online, connected: online, backend: null };
+  return renderToStaticMarkup(h(FlightTracking, { focus }));
+}
+
+beforeEach(() => {
+  workspace.state = {};
+});
+
+describe("while tracking is off", () => {
+  it("tells a member who can switch it on", () => {
+    const s = demoSnapshot();
+    const member = { ...s, user: s.members.find((m) => !m.isAdmin)! };
+    const html = render(member);
+    expect(html).toContain("Flight tracking is off");
+    expect(html).toContain("A system administrator can switch it on.");
+    expect(html).not.toContain("Open Flight tracking settings");
+  });
+
+  it("links a system administrator to its settings", () => {
+    const status = { enabled: false, configured: false } as never;
+    const html = render(adminWith({ status, positions: [] }));
+    expect(html).toContain("Open Flight tracking settings");
+    expect(html).toContain("Settings → System → Flight tracking");
+  });
+});
+
+describe("while tracking is on", () => {
+  it("says it needs a connection offline, and lists no position", () => {
+    const s = trackingOn();
+    const html = render(s, undefined, false);
+    expect(html).toContain("Flight tracking needs a connection");
+    expect(html).not.toContain(s.aircraft[0].registration);
+    expect(html).not.toContain("Refresh positions");
+  });
+
+  it("lists each aircraft with sortable headers, as text and never a map", () => {
+    const s = trackingOn();
+    const html = render(s);
+    for (const a of s.aircraft) expect(html).toContain(a.registration);
+    expect(html).toContain("8,500 ft · 142 kt · Heading 174°");
+    expect(html.match(/aria-sort=/g)).toHaveLength(3);
+    expect(html).toContain("Refresh positions");
+    expect(html).toContain("All aircraft");
+    expect(html).not.toMatch(/map/i);
+  });
+
+  it("shows 10 aircraft a page", () => {
+    const base = demoSnapshot();
+    const extra: Aircraft[] = Array.from(
+      { length: EXTRA_AIRCRAFT },
+      (_, i) => ({
+        ...base.aircraft[0],
+        uuid: `extra-${i}`,
+        registration: `N${100 + i}XT`,
+      }),
+    );
+    const s = trackingOn({ ...base, aircraft: [...base.aircraft, ...extra] });
+    const html = render(s);
+    const shown = s.aircraft.filter((a) =>
+      html.includes(`>${a.registration}<`),
+    );
+    expect(shown).toHaveLength(10);
+    expect(html).toContain(`Showing 1–10 of ${s.aircraft.length}`);
+  });
+
+  it("opens on the aircraft the address names, with its coordinates", () => {
+    const s = trackingOn();
+    const registration = s.aircraft[0].registration;
+    const html = render(s, registration.toUpperCase());
+    expect(html).toContain(`aria-label="${registration} details"`);
+    expect(html).toContain("38.2900° N, 104.5000° W");
+    expect(render(s, "N0NE")).not.toContain("details");
+  });
+});
