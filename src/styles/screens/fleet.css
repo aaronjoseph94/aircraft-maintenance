@@ -1,9 +1,10 @@
 /*
  * Responsibility: The Aircraft page (route "/aircraft"): its status summary,
  *   the picture, setup chips and touch-sized actions in each row, and the
- *   total-time note and option checkboxes in the aircraft form.
- * Layer: UI. Screen styles; every selector is scoped by a `fleet-` or
- *   `setup-chip` class.
+ *   total-time note and option checkboxes in the aircraft form; and the
+ *   Flight Programs page's folded record transfer.
+ * Layer: UI. Screen styles; every selector is scoped by a `fleet-`,
+ *   `setup-chip` or `ops-transfer` class.
  * Dependencies: src/styles/tokens.css, src/styles/design.css; the rows
  *   themselves are styled by src/styles/screens/operations.css.
  */
@@ -132,4 +133,51 @@
   .fleet-row .ops-row-actions .button {
     min-height: var(--control-h-touch);
   }
+}
+
+/* Record transfers are rare: a quiet bordered row that opens the form. */
+.ops-transfer {
+  margin-top: var(--page-gap);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.ops-transfer summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 16px;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  list-style: none;
+}
+.ops-transfer summary::-webkit-details-marker {
+  display: none;
+}
+.ops-transfer summary:hover {
+  color: var(--blue-ink);
+}
+.ops-transfer summary > svg:last-child {
+  margin-left: auto;
+  transition: transform var(--dur-fast) var(--ease);
+}
+.ops-transfer details[open] > summary > svg:last-child {
+  transform: rotate(180deg);
+}
+.ops-transfer-body {
+  padding: 4px 16px 16px;
+  border-top: 1px solid var(--border);
+}
+.ops-transfer-body > p,
+.ops-transfer-rules {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+}
+.ops-transfer-rules {
+  padding-left: 20px;
 }
