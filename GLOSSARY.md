@@ -115,6 +115,10 @@ The screen that lists the signed-in user's pending entries, oldest first, with *
 **Total time**:
 Aircraft time in service: the selected meter (Hobbs or tach) plus the total time adjustment.
 
+**Tracking budget**:
+The most flight tracking may spend in a month on the customer's provider account, set by a system administrator in the provider's unit (US dollars for FlightAware, credits for AirNav and Flightradar24) and worth at most $50. Each Flight Program with aircraft gets an equal share; a lookup that would pass the budget or its program's share is refused before any call, and both reset on the 1st of the month.
+_Avoid_: tracking allowance, quota
+
 ## Maintenance
 
 **Airworthiness directive (AD)**:
