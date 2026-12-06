@@ -395,18 +395,26 @@ describe("serving a link in parts", () => {
     expect(asked).toEqual([]);
   });
 
-  it("refuses storage that ignores the range, or answers for another size", async () => {
+  it("refuses storage that answers anything but exactly the range", async () => {
     const { t, url } = await issued();
-    for (const answer of [
-      new Response(CONTENT),
-      new Response("337 ", {
-        status: 206,
-        headers: { "Content-Range": "bytes 0-3/999" },
-      }),
-    ]) {
-      vi.stubGlobal("fetch", async () => answer);
+    const size = CONTENT.length;
+    const answers: [string, number, string | null][] = [
+      ["ignores the range", 200, null],
+      ["whole, with a Content-Range", 200, `bytes 0-3/${size}`],
+      ["another start", 206, `bytes 1-3/${size}`],
+      ["another end", 206, `bytes 0-2/${size}`],
+      ["another file size", 206, "bytes 0-3/999"],
+    ];
+    for (const [label, status, contentRange] of answers) {
+      const headers: Record<string, string> = contentRange
+        ? { "Content-Range": contentRange }
+        : {};
+      vi.stubGlobal(
+        "fetch",
+        async () => new Response("337 ", { status, headers }),
+      );
       const response = await t.fetch(url, ranged("bytes=0-3"));
-      expect(response.status).toBe(502);
+      expect(response.status, label).toBe(502);
       expect(await response.text()).toBe(
         "This file could not be read. Try again.",
       );
@@ -450,6 +458,35 @@ describe("serving a link in parts", () => {
     const whole = await t.fetch(path(link.url), { method: "GET" });
     expect(whole.status).toBe(413);
     expect(whole.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await whole.text()).toBe(
+      "This file is too large to send whole; the app downloads it in parts.",
+    );
+    const unsized = await issueFileLink(
+      { storageId, type: "application/pdf", name: "big.pdf" },
+      Date.now(),
+    );
+    expect((await t.fetch(path(unsized.url), { method: "GET" })).status).toBe(
+      413,
+    );
+  });
+
+  it("refuses a whole file by its signed size, before reading it", async () => {
+    const { t, files } = await fixture();
+    const storageId = await t.run(
+      async (ctx) => (await ctx.db.get(files.current))!.storageId,
+    );
+    // The stored file is small; only the signed size says it is too large.
+    const link = await issueFileLink(
+      {
+        storageId,
+        type: "application/pdf",
+        name: "a.pdf",
+        size: 100 * MIB + 1,
+      },
+      Date.now(),
+    );
+    const whole = await t.fetch(path(link.url), { method: "GET" });
+    expect(whole.status).toBe(413);
   });
 
   it("serves a link signed without a size whole, ignoring its range", async () => {

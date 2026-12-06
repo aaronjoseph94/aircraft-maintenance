@@ -29,12 +29,12 @@ const TOKEN_VERSION = "v1";
 const EXPIRED = "This link has expired. Open the file again from the app.";
 const GONE = "This file is no longer available.";
 const TOO_LARGE =
-  "This file is too large to send whole. Open it from the app, which downloads it in parts.";
+  "This file is too large to send whole; the app downloads it in parts.";
 const UNSATISFIABLE = "The requested part of this file does not exist.";
 const UNREADABLE = "This file could not be read. Try again.";
-// Convex sends at most 100 MiB of an HTTP action's response and silently
-// drops the rest after the headers have gone, so the browser sees a broken
-// body ("Failed to fetch"). A ranged part is capped at this size.
+// Convex caps an HTTP action's response at 100 MiB (docs.convex.dev, limits
+// and HTTP actions pages, checked 2026-12-06); past it the body breaks off
+// after the headers, which the browser reports only as "Failed to fetch".
 const MAX_RESPONSE_BYTES = 100 * 1024 * 1024;
 // Types a browser shows without running anything; others are downloads, so
 // nothing uploaded can run as a page on the deployment's origin.
@@ -93,20 +93,16 @@ export async function issueFileLink(
 }
 
 /**
- * Serves the file a link names, or one byte range of it, while its signature
- * holds and it has not expired. Registered in convex/http.ts.
+ * Serves a link's file, or one byte range of it, while the link's signature
+ * holds and it is unexpired; the token is checked before any Range.
  *
- * @returns 200 with the whole file, or 206 with the one range a Range header
- *   asks for (at most 100 MiB, Content-Range readable by the page); several
- *   ranges or a malformed header get the whole file (RFC 9110 §14.2). Never
- *   cached and readable from any origin: inline under its name for PDF,
- *   JPEG, PNG and WebP, otherwise as a download. Refusals are plain text:
- *   403 "This link has expired. Open the file again from the app." for an
- *   expired, altered or foreign link (checked before any Range); 404 "This
- *   file is no longer available." for a deleted file; 413 for a whole file
- *   over 100 MiB; 416, with a Content-Range naming the file's size, for a
- *   range that starts past the end; 502 "This file could not be read. Try again." when
- *   storage does not return exactly the range asked for.
+ * @returns 200 with the whole file, or 206 with one range of at most 100 MiB
+ *   (several or malformed ranges get the whole file). Plain-text refusals:
+ *   403 "This link has expired. Open the file again from the app.";
+ *   404 "This file is no longer available."; 416 "The requested part of
+ *   this file does not exist."; 413 "This file is too large to send whole;
+ *   the app downloads it in parts."; 502 "This file could not be read. Try
+ *   again." when storage does not return exactly the range asked for.
  */
 export const serve = httpAction(async (ctx, request) => {
   const token = new URL(request.url).pathname.slice(FILE_LINK_PATH.length);
@@ -143,7 +139,10 @@ export const preflight = httpAction(
     }),
 );
 
+// A signed size is refused before the blob is read: an HTTP action has 64 MiB
+// of memory, less than a large manual. A link without one is checked after.
 async function serveWhole(ctx: ActionCtx, file: LinkedFile) {
+  if ((file.size ?? 0) > MAX_RESPONSE_BYTES) return refusal(413, TOO_LARGE);
   const blob = await ctx.storage.get(file.storageId);
   if (!blob) return refusal(404, GONE);
   if (blob.size > MAX_RESPONSE_BYTES) return refusal(413, TOO_LARGE);
