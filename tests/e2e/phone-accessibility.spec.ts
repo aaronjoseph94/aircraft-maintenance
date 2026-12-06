@@ -427,11 +427,6 @@ for (const width of [320, 768])
     for (const route of LEVEL_FIGURE_ROUTES) {
       await visit(page, route);
       await expectLargeText(page, false);
-      // Maintenance tiles rise in turn on hover devices; measure once they
-      // have settled, not part-way through the stagger.
-      await page.evaluate(() =>
-        Promise.all(document.getAnimations().map((a) => a.finished)),
-      );
       const tops = await page.evaluate(valueTopsByRow);
       for (const row of tops)
         if (new Set(row).size > 1) uneven.push(`${route}: ${row.join(", ")}`);

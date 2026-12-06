@@ -1096,14 +1096,3 @@
     min-height: 240px;
   }
 }
-
-/* ─────────────────────────────── Motion ──────────────────────────────── */
-
-/* Entry and hover motion only where there is a pointer to hover with
- * (SPEC rule 11); tokens.css stops it under prefers-reduced-motion. Rows
- * inside a list card ride in with the card, which already rises. */
-@media (hover: hover) and (pointer: fine) {
-  .ops-scan {
-    animation: rise 0.5s 0.1s var(--ease) both;
-  }
-}

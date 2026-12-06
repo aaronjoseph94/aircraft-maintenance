@@ -3,8 +3,8 @@
  *   Components, Inventory and Alerts.
  * Layer: UI. Every selector is scoped by an `mx-` class, so nothing here
  *   restyles another screen.
- * Dependencies: src/styles/tokens.css (colours, radii, motion, `rise`,
- *   `grow`), src/styles/design.css (ds-* building blocks).
+ * Dependencies: src/styles/tokens.css (colours, radii, motion, `grow`),
+ *   src/styles/design.css (ds-* building blocks).
  *
  * Record lists keep real <table> markup for assistive technology and the
  * existing tests, and lay each row out with CSS grid. Inspections show their
@@ -54,20 +54,6 @@
    * label's line and the tiles' values stay level with an undotted tile. */
   position: relative;
   top: -1px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .mx-stats > .ds-stat-tile {
-    animation: rise 0.5s var(--ease) both;
-  }
-  .mx-stats > .ds-stat-tile:nth-child(2) {
-    animation-delay: var(--stagger);
-  }
-  .mx-stats > .ds-stat-tile:nth-child(3) {
-    animation-delay: calc(2 * var(--stagger));
-  }
-  .mx-stats > .ds-stat-tile:nth-child(n + 4) {
-    animation-delay: calc(3 * var(--stagger));
-  }
 }
 
 /* ---------- Filter row ---------- */
@@ -187,11 +173,6 @@
 }
 
 /* ---------- Inspections: one row per schedule, in one card ---------- */
-@media (hover: hover) and (pointer: fine) {
-  .mx-insp-card {
-    animation: rise 0.5s 0.12s var(--ease) both;
-  }
-}
 table.mx-insp-table {
   --cols: minmax(0, 1.6fr) minmax(0, 1fr);
   display: block;
@@ -1201,9 +1182,6 @@ table.mx-table tbody tr:last-child td {
 
 /* ---------- Motion (mouse-and-keyboard screens only) ---------- */
 @media (hover: hover) and (pointer: fine) {
-  .mx-comp-group.component-group {
-    animation: rise 0.5s 0.1s var(--ease) both;
-  }
   .mx-location-card {
     transition:
       transform var(--dur-slow) var(--ease),
