@@ -263,7 +263,6 @@ test("a job card names the older problem report it links to", async ({
   ).toContainText("OLD-REPORT");
 });
 
-/** Opens the demo. */
 test("Work orders keep their page when older orders load", async ({ page }) => {
   await openDemo(page, "/work-orders");
   const recent = Array.from({ length: 12 }, (_, i) =>
@@ -283,6 +282,7 @@ test("Work orders keep their page when older orders load", async ({ page }) => {
   await expect(orderRow(page, "WO-OLD-0001")).toBeVisible();
 });
 
+/** Opens the demo. */
 async function openDemo(page: Page, route: string) {
   await page.addInitScript(() => {
     sessionStorage.setItem("mr-demo", "true");
