@@ -6,7 +6,7 @@
  *   src/domain/aircraftSetup, the commit in src/data/aircraftSetupSession.
  * Dependencies: react, @tanstack/react-router,
  *   src/data/aircraftSetupSession.ts (types), src/domain (aircraftSetup,
- *   maintenanceCsv, model), ./design, ./ui.
+ *   maintenanceCsv, model), ./DataTable, ./design, ./ui.
  */
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
@@ -26,6 +26,13 @@ import {
 } from "../domain/aircraftSetup";
 import { CSV_MAX_BYTES, decodeCsvFile } from "../domain/maintenanceCsv";
 import { hours, type Aircraft, type Snapshot } from "../domain/model";
+import {
+  Pager,
+  SortableTh,
+  usePagedList,
+  useTableView,
+  type TableSorts,
+} from "./DataTable";
 import { NoticeBar } from "./design";
 import { Field, downloadBlankCsv, errorText } from "./ui";
 
@@ -449,30 +456,46 @@ function outcomeText(plan: SetupPlan) {
     : `Save will write nothing.${left}`;
 }
 
+const STEP_SORTS = {
+  step: { type: "text", value: (r) => stepName(r.step) },
+  record: { type: "text", value: (r) => r.label },
+} satisfies TableSorts<{ step: string; label: string }>;
+
+type StepSort = keyof typeof STEP_SORTS;
+
+const stepName = (step: string) => (step === "ads" ? "AD" : "Inspection");
+
 function SkippedTable({ skipped }: { skipped: SetupPlan["skipped"] }) {
+  const view = useTableView<SetupPlan["skipped"][number], StepSort>(
+    skipped,
+    STEP_SORTS,
+  );
   if (!skipped.length) return null;
   return (
-    <div className="table-wrap">
-      <h3>Rows that will not be saved ({skipped.length})</h3>
-      <table aria-label="Rows not saved">
-        <thead>
-          <tr>
-            <th>Step</th>
-            <th>Record</th>
-            <th>Why</th>
-          </tr>
-        </thead>
-        <tbody>
-          {skipped.map((r) => (
-            <tr key={r.key}>
-              <td>{r.step === "ads" ? "AD" : "Inspection"}</td>
-              <td>{r.label}</td>
-              <td>{r.reason}</td>
+    <>
+      <div className="table-wrap">
+        <h3>Rows that will not be saved ({skipped.length})</h3>
+        <table className="data-table" aria-label="Rows not saved">
+          <thead>
+            <tr>
+              <SortableTh {...view.th("step")}>Step</SortableTh>
+              <SortableTh {...view.th("record")}>Record</SortableTh>
+              <SortableTh>Why</SortableTh>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody key={view.motionKey} className="dt-body">
+            {view.rows.map((r) => (
+              <tr key={r.key}>
+                <td>{stepName(r.step)}</td>
+                <td>{r.label}</td>
+                <td>{r.reason}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager {...view.pager} label="Rows not saved pages" />
+    </>
   );
 }
 
@@ -542,28 +565,32 @@ function MessageList({
 }
 
 function ActionTable({ actions }: { actions: SetupAction[] }) {
+  const view = useTableView<SetupAction, StepSort>(actions, STEP_SORTS);
   if (!actions.length) return <p className="muted">Nothing to save.</p>;
   return (
-    <div className="table-wrap">
-      <table aria-label="Records to save">
-        <thead>
-          <tr>
-            <th>Step</th>
-            <th>Record</th>
-            <th>What is saved</th>
-          </tr>
-        </thead>
-        <tbody>
-          {actions.map((a) => (
-            <tr key={a.key}>
-              <td>{a.step === "ads" ? "AD" : "Inspection"}</td>
-              <td>{a.label}</td>
-              <td>{a.detail}</td>
+    <>
+      <div className="table-wrap">
+        <table className="data-table" aria-label="Records to save">
+          <thead>
+            <tr>
+              <SortableTh {...view.th("step")}>Step</SortableTh>
+              <SortableTh {...view.th("record")}>Record</SortableTh>
+              <SortableTh>What is saved</SortableTh>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody key={view.motionKey} className="dt-body">
+            {view.rows.map((a) => (
+              <tr key={a.key}>
+                <td>{stepName(a.step)}</td>
+                <td>{a.label}</td>
+                <td>{a.detail}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager {...view.pager} label="Records to save pages" />
+    </>
   );
 }
 
@@ -633,6 +660,11 @@ function CsvTextField({
   );
 }
 
+const PARSED_COLUMNS: Record<CsvKind, string[]> = {
+  ads: ["Row", "AD", "Applies", "Compliance", "Next due"],
+  inspections: ["Row", "Name", "Intervals", "Last done", "Manual reference"],
+};
+
 function ParsedRows({
   kind,
   rows,
@@ -640,29 +672,36 @@ function ParsedRows({
   kind: CsvKind;
   rows: InspectionSetupRow[] | AdSetupRow[];
 }) {
+  // The file's own row order is kept: the Row column matches the CSV.
+  const list = usePagedList<InspectionSetupRow | AdSetupRow>(rows);
   if (!rows.length)
     return <p className="muted">No rows yet. Paste or upload the file.</p>;
-  const columns =
-    kind === "ads"
-      ? ["Row", "AD", "Applies", "Compliance", "Next due"]
-      : ["Row", "Name", "Intervals", "Last done", "Manual reference"];
+  const columns = PARSED_COLUMNS[kind];
   return (
-    <div className="table-wrap">
-      <table aria-label={`${CSV_STEPS[kind].title} rows`}>
-        <thead>
-          <tr>
-            {columns.map((c) => (
-              <th key={c}>{c}</th>
+    <>
+      <div className="table-wrap">
+        <table
+          className="data-table"
+          aria-label={`${CSV_STEPS[kind].title} rows`}
+        >
+          <thead>
+            <tr>
+              {columns.map((c) => (
+                <SortableTh key={c}>{c}</SortableTh>
+              ))}
+            </tr>
+          </thead>
+          <tbody key={list.motionKey} className="dt-body">
+            {list.items.map((r) => (
+              <tr key={r.row}>
+                {"name" in r ? inspectionCells(r) : adCells(r)}
+              </tr>
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.row}>{"name" in r ? inspectionCells(r) : adCells(r)}</tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </tbody>
+        </table>
+      </div>
+      <Pager {...list.pager} label={`${CSV_STEPS[kind].title} row pages`} />
+    </>
   );
 }
 
