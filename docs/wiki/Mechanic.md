@@ -159,6 +159,13 @@ order does not resolve the report; step 7 does. Steps:
 [Work orders](Work-Orders.md#close-out), [Logbook entries](Logbook-Entries.md)
 and [Discrepancies](Discrepancies.md#resolve-a-problem).
 
+## Fly an aircraft you maintain
+
+If you fly an aircraft you maintain and it is grounded, you can override the
+grounding with a reason in the flight form. The items stay open, and the
+program's administrators and maintenance are told
+([the dispatch gate](Flight-Log.md#the-dispatch-gate)).
+
 ## Your certificate
 
 You need an approved, numbered mechanic certificate to sign as inspector.
