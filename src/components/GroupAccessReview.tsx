@@ -93,14 +93,14 @@ export function GroupAccessNotice({
 }) {
   if (error)
     return (
-      <NoticeBar tone="neutral" icon={Warning} className="rise">
+      <NoticeBar tone="neutral" icon={Warning}>
         Aircraft access could not be checked: {error}
       </NoticeBar>
     );
   if (!reports.length) return null;
   const elsewhere = reports.some((r) => r.programUuid !== activeProgramUuid);
   return (
-    <section className="adm-review rise" aria-labelledby="adm-review-title">
+    <section className="adm-review" aria-labelledby="adm-review-title">
       <NoticeBar tone="warn" icon={Warning}>
         <ReviewExplanation count={reports.length} elsewhere={elsewhere} />
         <ul className="adm-review-list">

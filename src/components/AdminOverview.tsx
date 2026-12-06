@@ -91,7 +91,7 @@ function attentionItems(
 
 function AttentionList({ items }: { items: Item[] }) {
   return (
-    <ul className="adm-attention rise" aria-label="Needs attention">
+    <ul className="adm-attention" aria-label="Needs attention">
       {items.map((item) => (
         <li key={item.key} className="adm-attention-item">
           <Warning size={20} aria-hidden="true" />
