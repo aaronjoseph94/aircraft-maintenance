@@ -54,6 +54,11 @@ requirement or job card. The viewer opens at the referenced page. If your
 browser ignores the page number, the number is shown above the viewer.
 **Open PDF in browser** and **Download PDF** are there too.
 
+Large manuals download in parts, so even a 200 MiB manual opens; on a slow
+connection the app renews its link and carries on. If the download fails, the
+viewer says why, for example that the connection was lost. Closing the viewer
+stops the download.
+
 ## Keep on this device
 
 **What this is for.** A kept manual opens in the hangar with no signal.
@@ -61,7 +66,8 @@ browser ignores the page number, the number is shown above the viewer.
 1. Choose the cloud button (**Keep on this device**) on the manual's row, or
    **Keep on this device** in the viewer.
 2. Wait for the download. The row shows progress, with **Cancel download**,
-   then **On this device**.
+   then **On this device**. Only a complete copy is kept; if the download
+   fails, the row says why and nothing is kept.
 
 **What you'll see.** The manual opens offline from the library, the viewer
 and every reference. The library shows how many manuals are kept and the

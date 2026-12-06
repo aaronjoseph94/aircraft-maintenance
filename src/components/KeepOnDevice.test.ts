@@ -2,14 +2,16 @@
  * Responsibility: Pins the keep, cancel and remove flows, the device-first
  *   file opening and the controls of "Keep on this device".
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/components/KeepOnDevice.tsx, react-dom/server, zustand
- *   (wrapped so server rendering reads the live store).
+ * Dependencies: src/components/KeepOnDevice.tsx, src/data/errors.ts,
+ *   react-dom/server, zustand (wrapped so server rendering reads the live
+ *   store).
  */
 // @vitest-environment node
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Manual } from "../domain/manuals";
+import { errorText } from "../data/errors";
 import { DeviceStorageError, type KeepOptions } from "../data/deviceManuals";
 import {
   cancelKeep,
@@ -186,8 +188,9 @@ describe("keepOnDevice", () => {
     vi.stubGlobal("fetch", async () => new Response("pdf"));
     storage.keepManual.mockImplementation(async ({ download }) => {
       openManual.mockResolvedValueOnce("blob:demo-1");
-      await download(new AbortController().signal);
-      await download(new AbortController().signal);
+      const { signal } = new AbortController();
+      await (await download(signal)).arrayBuffer();
+      await (await download(signal)).arrayBuffer();
     });
     await keepOnDevice(manual);
     expect(revoke.mock.calls).toEqual([["blob:demo-1"]]);
@@ -233,9 +236,37 @@ describe("openManualFile", () => {
       fromDevice: false,
     });
     expect(fetched).toEqual(["https://files.example/m1"]);
-    vi.stubGlobal("fetch", async () => new Response(null, { status: 403 }));
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("Failed to fetch");
+    });
     await expect(openManualFile("m1", { useDevice: false })).rejects.toThrow(
-      "Manual file is unavailable.",
+      "The manual could not be downloaded because the connection to the file server was lost.",
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it("says access ended when the link renewal is refused part-way", async () => {
+    openManual
+      .mockResolvedValueOnce("https://files.example/m1")
+      .mockRejectedValueOnce(
+        new Error("Manual is not available in this workspace."),
+      );
+    let call = 0;
+    vi.stubGlobal("fetch", async () =>
+      call++ === 0
+        ? new Response("pdf", {
+            status: 206,
+            headers: { "Content-Range": "bytes 0-2/6" },
+          })
+        : new Response(null, { status: 403 }),
+    );
+    const error: unknown = await openManualFile("m1", {
+      useDevice: false,
+    }).catch((e: unknown) => e);
+    vi.unstubAllGlobals();
+    // The viewer shows errorText(error), which keeps this message as is.
+    expect(errorText(error, "Unable to open manual.")).toBe(
+      "You no longer have access to this manual, so the download stopped.",
     );
   });
 

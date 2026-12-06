@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins manual uploads and edits: the ticket handshake, which
- *   blobs a ticket may claim or the hourly clean-up may delete, access and
- *   rate limits.
+ *   blobs a ticket may claim or the hourly clean-up may delete, access,
+ *   rate limits, and ranged parts served only through a reader's link.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/manuals, convex/schema, src/data/demo,
  *   tests/fixtures/taskCards.
@@ -608,4 +608,56 @@ it("audits each manual change with what it changed, and refuses as ConvexError, 
       after: JSON.stringify(component),
     },
   ]);
+});
+it("serves a manual in parts only through links its reader may still get", async () => {
+  const { t, tech, reader } = await fixture();
+  const content = "%PDF-1.4 ranged manual";
+  const storageId = await t.run((ctx) => storePdf(ctx, new Blob([content])));
+  await t.run(async (ctx) => {
+    for (const [uuid, aircraft] of [
+      ["visible", demoSnapshot().aircraft[0]],
+      ["hidden", demoSnapshot().aircraft[1]],
+    ] as const)
+      await ctx.db.insert("manuals", {
+        ...input,
+        size: content.length,
+        aircraftUuid: aircraft.uuid,
+        uuid,
+        storageId,
+        uploadedBy: "other",
+        uploadedAt: Date.now(),
+      });
+  });
+  vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+    const range = new Headers(init?.headers).get("Range") ?? "";
+    const [start, end] = range.slice("bytes=".length).split("-").map(Number);
+    return new Response(content.slice(start, end + 1), {
+      status: 206,
+      headers: { "Content-Range": `bytes ${start}-${end}/${content.length}` },
+    });
+  });
+  try {
+    const link = await openFile(reader, { kind: "manual", id: "visible" });
+    const part = await t.fetch(new URL(link!.url).pathname, {
+      headers: { Range: "bytes=0-7" },
+    });
+    expect(part.status).toBe(206);
+    expect(await part.text()).toBe("%PDF-1.4");
+    // Another aircraft's manual: no link, so no part of it either.
+    expect(await openFile(reader, { kind: "manual", id: "hidden" })).toBeNull();
+    // A renewed link is judged afresh: once the reader's account is
+    // disabled none is issued, so a download stops at the next renewal.
+    const readerId = (await reader.query(api.operations.snapshot))!.user
+      .id as Id<"users">;
+    await t.run((ctx) => ctx.db.patch(readerId, { active: false }));
+    await expect(
+      openFile(reader, { kind: "manual", id: "visible" }, "demo-program"),
+    ).rejects.toThrow("An active account and session are required.");
+    // Only that person: a colleague on the same aircraft still gets a link.
+    expect(
+      await openFile(tech, { kind: "manual", id: "visible" }),
+    ).not.toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

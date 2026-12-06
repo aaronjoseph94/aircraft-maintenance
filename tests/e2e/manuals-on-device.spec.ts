@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins manuals kept on this device: kept per deployment and
  *   user, opened offline from the library and an inspection reference,
- *   removed from the viewer, and cleared on sign-out.
+ *   removed from the viewer, cleared on sign-out, and a failed download
+ *   explained in words the user can act on.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, jspdf.
  */
@@ -140,6 +141,28 @@ test("keeps a manual from the viewer and removes kept manuals on sign-out", asyn
       .filter({ hasText: "Sign-out manual" })
       .getByRole("button", { name: "Keep on this device" }),
   ).toBeVisible();
+});
+
+test("says why an online manual did not download, not the browser's error", async ({
+  page,
+}) => {
+  await openDemo(page);
+  const { row } = await uploadManual(page, "Unreachable manual");
+  // The browser's own wording when a file server drops a download.
+  await page.evaluate(() => {
+    window.fetch = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+  });
+  const lost =
+    "The manual could not be downloaded because the connection to the file server was lost. Check the connection and try again.";
+  await row.getByRole("link", { name: "Open manual", exact: true }).click();
+  await expect(page.getByText(lost)).toBeVisible();
+  await expect(page.getByText("Failed to fetch")).toHaveCount(0);
+  const panel = page.getByRole("region", { name: "This device" });
+  await panel.getByRole("button", { name: "Keep on this device" }).click();
+  await expect(panel.getByRole("alert")).toHaveText(lost);
+  expect(await keptEntries(page)).toEqual([]);
 });
 
 /** Opens the demo with the service worker controlling the page. */
