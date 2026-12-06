@@ -18,6 +18,8 @@ import { v } from "convex/values";
 import { authTables } from "@convex-dev/auth/server";
 import {
   aircraftFields,
+  assistantProvider,
+  assistantSettingsValidator,
   deferralValidator,
   dispatchOverrideValidator,
   flightFields,
@@ -994,6 +996,29 @@ export default defineSchema({
     spent: v.number(),
     spentUsd: v.number(),
   }).index("month", ["month", "provider", "programUuid"]),
+  // The one Ask AI row (convex/assistantSettings.ts): the settings and the
+  // provider key, sealed (convex/secrets.ts). The key is used only while the
+  // provider and API root still match the ones it was saved for, so changing
+  // either never sends it to another host.
+  assistantSettings: defineTable({
+    settings: assistantSettingsValidator,
+    key: v.optional(v.string()),
+    keyProvider: v.optional(assistantProvider),
+    keyBaseUrl: v.optional(v.string()),
+    updatedAt: v.number(),
+  }),
+  // Ask AI spend per UTC month, Flight Program and person, in integer
+  // micro-dollars at each call's price when it was made, so later price
+  // edits never rewrite past spend. Never holds question or answer text.
+  assistantUsage: defineTable({
+    month: v.string(),
+    programUuid: v.string(),
+    userId: v.string(),
+    calls: v.number(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    costMicros: v.number(),
+  }).index("month", ["month", "programUuid", "userId"]),
 });
 
 /** A table of one setting's versions, read newest first by `version`. */
