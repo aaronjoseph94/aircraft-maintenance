@@ -1,6 +1,6 @@
 /**
- * Responsibility: Pins the monthly dollar cap rules: the cap's range, a
- *   budget kept within it, and how messages write the cap.
+ * Responsibility: Pins the monthly dollar cap rules: the cap's range and
+ *   whole cents, a budget kept within it, and how messages write the cap.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/monthlyCap.ts, src/domain/rejection.ts.
  */
@@ -10,11 +10,15 @@ import {
   assertMonthlyCap,
   assertWithinMonthlyCap,
   formatCapUsd,
+  isWholeCents,
 } from "./monthlyCap";
 import { Rejection } from "./rejection";
 
 const OUT_OF_RANGE = new Rejection(
   "The monthly tracking cap must be more than $0 and at most $200.",
+);
+const WHOLE_CENTS = new Rejection(
+  "The monthly tracking cap must be in whole cents, such as $12.34.",
 );
 
 describe("assertMonthlyCap", () => {
@@ -46,6 +50,37 @@ describe("assertMonthlyCap", () => {
     expect(() => assertMonthlyCap(0, "Ask AI")).toThrow(
       "The monthly Ask AI cap must be more than $0 and at most $200.",
     );
+    expect(() => assertMonthlyCap(0.001, "Ask AI")).toThrow(
+      "The monthly Ask AI cap must be in whole cents, such as $12.34.",
+    );
+  });
+
+  it("accepts a cap of exactly one cent, and any cap in whole cents", () => {
+    for (const cap of [0.01, 1.14, 12.3, 75.55, 199.99])
+      expect(() => assertMonthlyCap(cap, "tracking")).not.toThrow();
+  });
+
+  it("refuses a cap with a fraction of a cent, however small", () => {
+    const refused = [0.001, 0.005, 75.555, 75.5500000001, 1e-7, 1e-9];
+    for (const cap of refused)
+      expect(() => assertMonthlyCap(cap, "tracking")).toThrow(WHOLE_CENTS);
+  });
+
+  it("words a cap out of range before one with fractions of a cent", () => {
+    expect(() => assertMonthlyCap(200.005, "tracking")).toThrow(OUT_OF_RANGE);
+    expect(() => assertMonthlyCap(-0.001, "tracking")).toThrow(OUT_OF_RANGE);
+  });
+});
+
+describe("isWholeCents", () => {
+  it("is true for every cent from $0.01 to $200 as it is typed", () => {
+    for (let cents = 1; cents <= 20_000; cents += 1)
+      expect(isWholeCents(Number((cents / 100).toFixed(2)))).toBe(true);
+  });
+
+  it("is false below a cent, for fractions of one, and for NaN", () => {
+    for (const amount of [0, 0.004, 0.015, 1.005, 1e-7, Number.NaN])
+      expect(isWholeCents(amount)).toBe(false);
   });
 });
 
