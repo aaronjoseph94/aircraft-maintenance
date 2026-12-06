@@ -53,12 +53,14 @@ export function Block({
 
 /**
  * The opening row of an outside-service panel (FAA, Geoapify, Aircraft
- * Spruce): its name, a status pill, one short line, and its Update… button,
- * with the panel's notes and dialogs below.
+ * Spruce, flight tracking): its name with a status pill beside it, one short
+ * line, and its Update… button, with the panel's notes and dialogs below.
+ * The panel is a region named `name`.
  *
  * @param props.heading - h3 by default; h2 where the panel stands alone.
  * @param props.action - Usually an {@link UpdateButton}; none for readers
  *   who cannot change the integration.
+ * @returns The panel's section.
  */
 export function IntegrationRow({
   name,
@@ -76,13 +78,15 @@ export function IntegrationRow({
   children?: ReactNode;
 }) {
   return (
-    <section className="panel set-integration">
+    <section className="panel set-integration" aria-label={name}>
       <div className="set-integration-row">
         <div className="set-integration-text">
-          <Heading>{name}</Heading>
+          <div className="set-integration-title">
+            <Heading>{name}</Heading>
+            <StatusPill tone={status.tone}>{status.label}</StatusPill>
+          </div>
           <p className="set-integration-summary">{summary}</p>
         </div>
-        <StatusPill tone={status.tone}>{status.label}</StatusPill>
         {action}
       </div>
       {children}
