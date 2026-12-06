@@ -1,12 +1,14 @@
 /**
  * Responsibility: Fills the history window's derived columns and the
  *   purchasing lookup keys on rows written before they existed, rebuilds
- *   the recordNumbers and costLedger tables, and checks the ledger against
- *   its records each night.
+ *   the recordNumbers and costLedger tables, checks the ledger against its
+ *   records each night, and switches draft job cards to Ready once.
  * Layer: Server. Internal functions run by hand with `npx convex run`, and
- *   the reconcile by crons.ts; no public entry point and no change-log rows.
+ *   the reconcile by crons.ts; no public entry point. Only the switch to
+ *   Ready, which changes records, writes change-log rows.
  * Dependencies: convex/values, convex/server, ./_generated, ./collections,
- *   ./recordNumbers, ./costLedger, ./fileColumns, ./purchasingKeys.
+ *   ./recordNumbers, ./costLedger, ./fileColumns, ./purchasingKeys,
+ *   ./access, ./runCommand, src/domain (taskCards, workOrders).
  *
  * The window's indexes (ADR-0013) find only rows that carry the columns, and
  * numbering reads only the number rows, so every deployment holding data
@@ -44,6 +46,18 @@ import {
 } from "./costLedger";
 import { storedFileColumns } from "./fileColumns";
 import { syncPurchasingKeys } from "./purchasingKeys";
+import { audit } from "./access";
+import { writeChanged } from "./runCommand";
+import {
+  isTaskSigned,
+  isTaskTemplate,
+  type TaskCard,
+} from "../src/domain/taskCards";
+import { isOpenWorkOrder } from "../src/domain/workOrders";
+
+// The change log's actor for a change no person made (AuditSummary shows it
+// as "System").
+const SYSTEM_ACTOR = "system";
 
 const BACKFILL_TABLES = [
   "flights",
@@ -94,6 +108,19 @@ const RECONCILE_PAGE = makeFunctionReference<
 >("migrations:reconcileCostLedgerPage");
 // Work orders named in the reconcile's log line; the count gives the rest.
 const LOGGED_DIFFERENCES = 20;
+// Job cards per transaction when drafts are switched to Ready: fewer than a
+// backfill page, since each switched card also writes a change-log row that
+// holds the card twice.
+const READY_PAGE = 25;
+const READY_REASON =
+  "Switched from Draft to Ready with every draft job card: new job cards start as Ready.";
+const READABLE = { taskCards: "job card", workOrders: "work order" } as const;
+type DraftsPage = { drafts: number; cursor: string | null };
+const READY_DRAFTS_PAGE = makeFunctionReference<
+  "mutation",
+  { cursor: string | null; dryRun: boolean },
+  DraftsPage
+>("migrations:readyDraftJobCardsPage");
 
 /**
  * Fills the derived columns on one page of a table's rows, where any is
@@ -438,6 +465,143 @@ export const reconcileCostLedger = internalAction({
     return { differing: differing.length, logged };
   },
 });
+
+/**
+ * Switches one page of draft job cards to Ready, or only counts them: each
+ * unsigned draft that is not a template, not archived, on an aircraft on
+ * record, and not on a work order that is closed, cancelled or missing. A
+ * switched card is written as a save
+ * writes it (a new version, its derived columns and number row) and audited
+ * as `taskCard.save` by "system", under its aircraft's Flight Program, with
+ * the card before and after. Nothing else on the card changes: it keeps its
+ * blank completion date until someone saves or signs it.
+ *
+ * @param cursor - The page; null for the first.
+ * @param dryRun - True to count the page's drafts without changing them.
+ * @returns How many of the page's cards were, or would be, switched, and the
+ *   next cursor, null once the table is done.
+ * @throws {Error} "Cannot read job card <uuid>.", or "Cannot read work order
+ *   <uuid>." for a draft's work order, for a payload its schema refuses;
+ *   the page then switches nothing.
+ */
+export const readyDraftJobCardsPage = internalMutation({
+  args: { cursor: v.union(v.string(), v.null()), dryRun: v.boolean() },
+  handler: async (ctx, { cursor, dryRun }): Promise<DraftsPage> => {
+    const page = await ctx.db
+      .query("taskCards")
+      .paginate({ cursor, numItems: READY_PAGE });
+    let drafts = 0;
+    for (const row of page.page) {
+      const card = readStored("taskCards", row);
+      const programUuid = await liveDraftProgram(ctx, card);
+      if (programUuid === undefined) continue;
+      drafts++;
+      if (!dryRun) await switchToReady(ctx, row, card, programUuid);
+    }
+    return { drafts, cursor: page.isDone ? null : page.continueCursor };
+  },
+});
+
+/**
+ * Switches every draft job card on live work to Ready, one page per
+ * transaction, since new job cards start as Ready;
+ * {@link readyDraftJobCardsPage} says which cards and how. Run once, at the
+ * release that makes Ready the default: a later run also switches cards
+ * someone has since set back to Draft. Idempotent: interrupted or run again
+ * at once, it finds only the drafts still left.
+ *
+ * @param dryRun - True to count the drafts without changing them.
+ * @returns `changed`: the cards switched by this run; `remaining`: the
+ *   drafts it would still switch, counted afterwards: 0 after a full run,
+ *   all of them after a dry run.
+ * @throws {Error} {@link readyDraftJobCardsPage}'s refusal of a damaged
+ *   payload, after the pages before it are switched.
+ */
+export const readyDraftJobCards = internalAction({
+  args: { dryRun: v.optional(v.boolean()) },
+  handler: async (ctx, { dryRun }) => {
+    const changed = dryRun ? 0 : await pageDrafts(ctx, false);
+    return { changed, remaining: await pageDrafts(ctx, true) };
+  },
+});
+
+async function pageDrafts(ctx: ActionCtx, dryRun: boolean) {
+  let drafts = 0;
+  let cursor: string | null = null;
+  do {
+    const page: DraftsPage = await ctx.runMutation(READY_DRAFTS_PAGE, {
+      cursor,
+      dryRun,
+    });
+    drafts += page.drafts;
+    cursor = page.cursor;
+  } while (cursor !== null);
+  return drafts;
+}
+
+function readStored<T extends keyof typeof READABLE>(
+  table: T,
+  row: { uuid: string; payload: string },
+): StoredRecord<T> {
+  try {
+    return decode(table, [row])[0];
+  } catch (error) {
+    throw new Error(`Cannot read ${READABLE[table]} ${row.uuid}.`, {
+      cause: error,
+    });
+  }
+}
+
+// The Flight Program of a draft a person could still work, which its
+// change-log row is filed under; undefined for any other card. That is the
+// domain's taskWritable without the permission. A template stays a draft, as
+// it is never worked, and a signed draft (which saves never leave) is left
+// for a person to look at rather than moved forward unseen.
+async function liveDraftProgram(ctx: MutationCtx, card: TaskCard) {
+  if (card.status !== "draft" || isTaskTemplate(card) || isTaskSigned(card))
+    return undefined;
+  const archived = await ctx.db
+    .query("archivedTaskCards")
+    .withIndex("uuid", (q) => q.eq("uuid", card.uuid))
+    .first();
+  if (archived || !(await isOnOpenWork(ctx, card))) return undefined;
+  const aircraft = await ctx.db
+    .query("aircraft")
+    .withIndex("uuid", (q) => q.eq("uuid", card.aircraftUuid))
+    .first();
+  return aircraft?.programUuid;
+}
+
+async function isOnOpenWork(ctx: MutationCtx, card: TaskCard) {
+  if (!card.workOrderUuid) return true;
+  const order = await ctx.db
+    .query("workOrders")
+    .withIndex("uuid", (q) => q.eq("uuid", card.workOrderUuid))
+    .first();
+  return !!order && isOpenWorkOrder(readStored("workOrders", order));
+}
+
+async function switchToReady(
+  ctx: MutationCtx,
+  row: Doc<"taskCards">,
+  card: TaskCard,
+  programUuid: string,
+) {
+  const next: TaskCard = {
+    ...card,
+    status: "ready",
+    version: card.version + 1,
+    updatedAt: Date.now(),
+  };
+  await writeChanged(ctx, "taskCards", [row], [next]);
+  await audit(ctx, SYSTEM_ACTOR, "taskCard.save", card.uuid, {
+    programUuid,
+    aircraftUuid: card.aircraftUuid,
+    reason: READY_REASON,
+    before: card,
+    after: next,
+  });
+}
 
 async function pageLedger(ctx: ActionCtx, step: LedgerStep) {
   let written = 0;
