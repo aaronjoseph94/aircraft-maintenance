@@ -88,7 +88,6 @@ main :has(~ .ds-page-header) {
  * the 64px bar (32px on a phone). */
 .topbar-wordmark {
   color: var(--on-band);
-  white-space: nowrap;
 }
 .topbar-wordmark.ds-wordmark-logo img {
   max-height: 54px;

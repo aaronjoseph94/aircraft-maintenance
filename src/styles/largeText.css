@@ -94,12 +94,16 @@ html.large-text .ds-stat-label {
     text-overflow: ellipsis;
   }
 }
-/* Under 360 px the name has 99 to 132 px of room, and "Maintenance" at 20 px
-   takes about 113 px (more in some system fonts), so it keeps about its
-   normal-text size there: 17 × 1.18 ≈ 20. */
+/* Under 360 px the name has about 103 to 123 px of room beside the three
+   44 px status buttons, and "Maintenance" at 20 px takes about 113 px (more
+   in some system fonts), so it shrinks to 15 × 1.18 ≈ 18 there and the bar
+   gives it 4 px of its gap. */
 @media (max-width: 359px) {
+  html.large-text .topbar {
+    gap: 8px;
+  }
   html.large-text .topbar .ds-wordmark-sm {
-    font-size: 17px;
+    font-size: 15px;
   }
 }
 /* The tab bar's narrowest-phone labels (shell.css, 340 px and under) cover
