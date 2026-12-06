@@ -373,14 +373,8 @@ test("alert email is chosen only under Alerts, and needs a connection", async ({
 test("moved-panel notices and deep links open the right Settings section", async ({
   page,
 }) => {
-  await openDemo(page, "/admin");
-  await expect(
-    page.getByText(
-      "FAA and address keys, the deployment's expiring dates and backups: Settings → System.",
-    ),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "Open System settings" }).click();
-  await expect(page).toHaveURL(/\/settings#system$/);
+  // Administration has no notice for Settings → System; the menu reaches it.
+  await openDemo(page, "/settings#system");
   await expect(
     page.getByRole("heading", { level: 2, name: "System", exact: true }),
   ).toBeInViewport();
@@ -403,9 +397,7 @@ test("moved-panel notices and deep links open the right Settings section", async
 
   await page.goto("/vendors");
   await expect(
-    page.getByText(
-      "The Aircraft Spruce account is linked in Settings → Flight Program.",
-    ),
+    page.getByText("Link Aircraft Spruce in Settings → Flight Program."),
   ).toBeVisible();
   await page
     .getByRole("link", { name: "Open Flight Program settings" })
@@ -453,7 +445,7 @@ test("moved-panel notices and deep links open the right Settings section", async
   await becomeMember(page, PROGRAM_ADMIN);
   await expect(
     page.getByText(
-      "Program details, labor rate, expiring dates, Aircraft Spruce account and exports: Settings → Flight Program.",
+      "Program settings and exports moved to Settings → Flight Program.",
     ),
   ).toBeVisible();
   await page
