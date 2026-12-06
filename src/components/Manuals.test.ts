@@ -510,7 +510,9 @@ describe("ManualViewer", () => {
     render(h(ManualViewer, { uuid: "m1", page: 3 }));
     expect(render()).toContain("Opening manual…");
     const { html } = await runEffects();
-    expect(ui.opened).toEqual([["m1", { useDevice: true }]]);
+    expect(ui.opened).toEqual([
+      ["m1", { useDevice: true, signal: expect.any(AbortSignal) }],
+    ]);
     expect(html).toContain('href="blob:m1#page=3"');
     expect(html).toContain('download="206.pdf"');
     expect(ui.stubs.get("KeepManualPanel")).toMatchObject({ fromDevice: true });
@@ -519,7 +521,10 @@ describe("ManualViewer", () => {
     const retried = render();
     expect(retried).toContain("[DeviceCopyNotice]");
     await runEffects();
-    expect(ui.opened[1]).toEqual(["m1", { useDevice: false }]);
+    expect(ui.opened[1]).toEqual([
+      "m1",
+      { useDevice: false, signal: expect.any(AbortSignal) },
+    ]);
     expect(ui.stubs.get("PdfReader")!.onLoadError).toBeUndefined();
   });
 
@@ -541,5 +546,18 @@ describe("ManualViewer", () => {
     for (const cleanup of cleanups)
       if (typeof cleanup === "function") cleanup();
     expect(calls).toContainEqual(["revoke", "blob:m1"]);
+  });
+
+  it("stops a running download when the viewer closes", async () => {
+    render(h(ManualViewer, { uuid: "m1", page: 1 }));
+    const { cleanups } = await runEffects();
+    const [, { signal }] = ui.opened.at(-1) as [
+      string,
+      { signal: AbortSignal },
+    ];
+    expect(signal.aborted).toBe(false);
+    for (const cleanup of cleanups)
+      if (typeof cleanup === "function") cleanup();
+    expect(signal.aborted).toBe(true);
   });
 });

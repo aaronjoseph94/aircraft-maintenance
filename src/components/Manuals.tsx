@@ -900,31 +900,51 @@ function useManualFile(uuid: string, manual?: Manual) {
   // must not reopen the file.
   const hasManual = !!manual;
   useEffect(() => {
-    let canceled = false;
-    let objectUrl = "";
     setUrl("");
     setFromDevice(false);
     setError("");
     // A kept copy opens first, from this device and without waiting on the
-    // network; otherwise the online file opens as before.
-    if (hasManual && backend)
-      openManualFile(uuid, { useDevice: !deviceFailed })
-        .then((file) => {
-          objectUrl = file.url;
-          if (canceled) return revokeBlob(file.url);
-          setFromDevice(file.fromDevice);
-          setUrl(file.url);
-        })
-        .catch((e) => {
-          if (!canceled) setError(errorText(e, "Unable to open manual."));
-        });
-    return () => {
-      canceled = true;
-      revokeBlob(objectUrl);
-    };
+    // network; otherwise the online file opens.
+    if (!hasManual || !backend) return;
+    return openForViewer(uuid, !deviceFailed, {
+      setUrl,
+      setFromDevice,
+      setError,
+    });
   }, [uuid, backend, hasManual, namespace, userId, deviceFailed]);
   const onDeviceFailed = () => setFailedCopy(copyKey);
   return { url, fromDevice, deviceFailed, error, onDeviceFailed };
+}
+
+// Opens the manual into the viewer's state. The cleanup it returns stops a
+// download still running, so closing the viewer stops a large manual too.
+function openForViewer(
+  uuid: string,
+  useDevice: boolean,
+  show: {
+    setUrl: (url: string) => void;
+    setFromDevice: (fromDevice: boolean) => void;
+    setError: (error: string) => void;
+  },
+) {
+  let objectUrl = "";
+  const opening = new AbortController();
+  const { signal } = opening;
+  openManualFile(uuid, { useDevice, signal })
+    .then((file) => {
+      objectUrl = file.url;
+      if (signal.aborted) return revokeBlob(file.url);
+      show.setFromDevice(file.fromDevice);
+      show.setUrl(file.url);
+    })
+    .catch((e) => {
+      if (!signal.aborted)
+        show.setError(errorText(e, "Unable to open manual."));
+    });
+  return () => {
+    opening.abort();
+    revokeBlob(objectUrl);
+  };
 }
 
 // Every manual opens from an object URL (a kept copy or a downloaded file);
