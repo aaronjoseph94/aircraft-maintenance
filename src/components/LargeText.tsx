@@ -54,14 +54,23 @@ function useLargeText(): boolean {
   );
 }
 
-/** The Settings block with the "Larger text" switch, under This device. */
+/**
+ * The Settings block with the "Larger text" switch, under This device. The
+ * block's title shows the switch's name, so its label is for screen readers.
+ */
 export function LargeTextBlock() {
   const on = useLargeText();
   return (
     <Block
-      title="Text size"
-      description="Makes text, buttons and fields about a fifth larger on this device, for easier reading and for tapping with gloves."
-      side={<Switch checked={on} onChange={setLargeText} label="Larger text" />}
+      title="Larger text"
+      description="About a fifth larger, for reading and gloves."
+      side={
+        <Switch
+          checked={on}
+          onChange={setLargeText}
+          label={<span className="sr-only">Larger text</span>}
+        />
+      }
     />
   );
 }
