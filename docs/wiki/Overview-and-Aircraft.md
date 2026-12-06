@@ -38,9 +38,11 @@ the aircraft.
 | Hours flown         | Accepted flights over the last 8 weeks                                                      |
 
 An aircraft without its own photo shows the organization's default aircraft
-photo, which a system administrator can replace in **Settings →
-Organization → Look**. If it cannot load, for example offline on a device
-that has not fetched it yet, the app's bundled photo shows instead.
+photo, when a system administrator has set one in **Settings →
+Organization → Look**. Otherwise, or if that photo cannot load (for example
+offline on a device that has not fetched it yet), it shows a picture of its
+type where the app has one (Cessna 182, 185, 206 and 441, and Robinson
+helicopters), else the app's bundled aircraft picture.
 
 The order changes by role. The aircraft cards and the outlook show 10 at a
 time; use the page buttons under them for the rest. With more than 10

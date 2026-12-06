@@ -31,9 +31,9 @@ and tach of N208DF, then edits its photo.
 
 The strip at the top counts the aircraft by status: **Airworthy**, **Due
 soon**, **Setup incomplete** and **Grounded**. The list shows 10 aircraft a
-page; use the page buttons under it for the rest. An aircraft with no photo
-of its own shows a picture of its type where the app has one, such as a
-Cessna 182 or 206.
+page; use the page buttons under it for the rest. For the picture an aircraft
+without its own photo shows, see
+[Overview and aircraft](Overview-and-Aircraft.md#read-the-overview).
 
 Administrators see setup chips such as "Components missing" or "ADs not
 reviewed". Each opens the setup step that fills it.
