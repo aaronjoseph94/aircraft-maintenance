@@ -53,8 +53,6 @@ export const DEFAULT_FLIGHT_SPAN_MS = 6 * HOUR_MS;
 export const MAX_FLIGHT_SPAN_MS = DAY_MS;
 /** The most legs a route keeps, and so the most track calls it pays for. */
 export const MAX_ROUTE_LEGS = 6;
-/** The owner's monthly ceiling on tracking spend, in dollars (30 Nov 2026). */
-export const MONTHLY_BUDGET_CEILING_USD = 50;
 /** The monthly cap on tracking spend, in dollars, until a system
  * administrator sets another: the owner's original ceiling (30 Nov 2026). */
 export const DEFAULT_TRACKING_CAP_USD = 50;
@@ -701,22 +699,6 @@ export function usdEquivalent(
 }
 
 /**
- * The monthly budget a provider starts at when it is chosen: the $50
- * ceiling, in its unit. Settings resets the budget to it on a change of
- * provider, because the number means dollars for one and credits for
- * another.
- *
- * @param prices - The provider's price table, which fixes its unit.
- * @returns $50 for a dollar plan; for a credit plan the most whole credits
- *   worth at most $50, or 0 while the dollars a credit costs are unknown.
- */
-export function defaultMonthlyBudget(prices: TrackingPrices): number {
-  if (prices.unit === "usd") return MONTHLY_BUDGET_CEILING_USD;
-  if (!prices.usdPerCredit) return 0;
-  return Math.floor(MONTHLY_BUDGET_CEILING_USD / prices.usdPerCredit);
-}
-
-/**
  * The monthly budget in the active provider's unit that spends exactly the
  * dollar cap, so one dollar figure sets both.
  *
@@ -745,20 +727,6 @@ export function assertBudgetWithinCap(settings: TrackingSettings): void {
   assertMonthlyCap(settings.monthlyCapUsd, CAP_FEATURE);
   const usd = usdEquivalent(settings, settings.monthlyBudget);
   assertWithinMonthlyCap(usd, settings.monthlyCapUsd, CAP_FEATURE);
-}
-
-/**
- * Refuses a monthly budget worth more than `MONTHLY_BUDGET_CEILING_USD`.
- *
- * @throws {Rejection} "The monthly tracking budget can't be more than $50.",
- *   or the `usdEquivalent` rejection.
- */
-export function assertBudgetWithinCeiling(settings: TrackingSettings): void {
-  const usd = usdEquivalent(settings, settings.monthlyBudget);
-  if (toMillionths(usd) <= toMillionths(MONTHLY_BUDGET_CEILING_USD)) return;
-  throw new Rejection(
-    `The monthly tracking budget can't be more than $${MONTHLY_BUDGET_CEILING_USD}.`,
-  );
 }
 
 // Every meter runs no faster than the clock (Hobbs stops with the engine,

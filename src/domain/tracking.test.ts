@@ -2,9 +2,10 @@
  * Responsibility: Pins the flight tracking rules that stand between a paid
  *   provider and a surprise bill: the shared cache, refunds, the route
  *   window, leg matching, charges, the budget, its program shares and
- *   ceiling, and what a key and the settings must be.
+ *   dollar cap, and what a key and the settings must be.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/tracking.ts, ./trackingProviders, ./model (types).
+ * Dependencies: src/domain/tracking.ts, ./monthlyCap, ./trackingProviders,
+ *   ./model (types).
  */
 import { describe, expect, it } from "vitest";
 import type { Flight } from "./model";
@@ -18,14 +19,12 @@ import {
   POSITION_CACHE_MS,
   TRACKING_PROVIDERS,
   assertBudgetWithinCap,
-  assertBudgetWithinCeiling,
   assertUnitUnchanged,
   budgetAllows,
   budgetForCap,
   budgetNearCap,
   callCharge,
   completeTrackingSettings,
-  defaultMonthlyBudget,
   failedCallRefundable,
   flightWindow,
   lookupFresh,
@@ -209,31 +208,6 @@ describe("charges and the monthly budget", () => {
     expect(budgetNearCap(settings, budget * 0.8)).toBe(true);
     expect(budgetNearCap(settings, budget * 0.8 - 1)).toBe(false);
     expect(budgetNearCap({ ...settings, monthlyBudget: 0 }, 0)).toBe(false);
-  });
-
-  it("refuses a monthly budget worth more than $50", () => {
-    expect(() =>
-      assertBudgetWithinCeiling({ ...settings, monthlyBudget: 50 }),
-    ).not.toThrow();
-    expect(() =>
-      assertBudgetWithinCeiling({ ...settings, monthlyBudget: 50.01 }),
-    ).toThrow("The monthly tracking budget can't be more than $50.");
-  });
-
-  it("starts each provider at the $50 ceiling in its own unit", () => {
-    const { prices } = settings;
-    expect(defaultMonthlyBudget(prices.flightaware)).toBe(50);
-    expect(defaultMonthlyBudget(prices.airnav)).toBe(4166);
-    expect(defaultMonthlyBudget(prices.flightradar24)).toBe(166_666);
-    expect(
-      defaultMonthlyBudget({ ...prices.airnav, usdPerCredit: undefined }),
-    ).toBe(0);
-    for (const provider of TRACKING_PROVIDERS) {
-      const monthlyBudget = defaultMonthlyBudget(prices[provider]);
-      const chosen = { ...settings, provider, monthlyBudget };
-      expect(() => assertBudgetWithinCeiling(chosen)).not.toThrow();
-      expect(trackingSettingsSchema.safeParse(chosen).success).toBe(true);
-    }
   });
 
   it("refuses changing a provider's unit while it has spend this month", () => {
