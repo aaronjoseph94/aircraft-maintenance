@@ -7,7 +7,7 @@
  *   read-only offline; the saved name titles the page; a saved accent
  *   recolors the app at once, and on reload before first paint and with no
  *   other accent in between; its stale save opens the review; focus returns
- *   to the saved choice; an uploaded logo shows in the sidebar at once and
+ *   to the saved choice; an uploaded logo shows on the top bar at once and
  *   on reload, Remove returns to the name, and a logo that fails to load
  *   shows the name, never a broken image; a replaced logo is removed with a
  *   reason and listed as removed; a replaced default aircraft photo
@@ -21,6 +21,7 @@
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { fileURLToPath } from "node:url";
+import { openAccount } from "../fixtures/shell";
 
 const SETTINGS = "/settings#organization-details";
 const LOOK = "/settings#organization-look";
@@ -81,14 +82,22 @@ test("About these records shows the owner and board previews the organization's 
   await openDemo(page, SETTINGS);
   await saveSkyline(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Preview owner portal" }).click();
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview owner portal" })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Your aircraft", exact: true }),
   ).toBeVisible();
   await expectAboutOrganization(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Exit owner preview" }).click();
-  await page.getByRole("button", { name: "Preview board view" }).click();
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview board view" })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Fleet summary" }),
   ).toBeVisible();
@@ -278,17 +287,17 @@ async function uploadLogo(page: Page, file = LOGO_FILE) {
   await expect(imageStatus(block)).toHaveText("Logo saved.");
 }
 
-// The sidebar's logo, checked to have loaded: a broken image has no width.
-async function expectSidebarLogo(page: Page) {
-  const logo = page.locator(".sidebar .brand img");
+// The top bar's logo, checked to have loaded: a broken image has no width.
+async function expectTopBarLogo(page: Page) {
+  const logo = page.locator(".topbar-brand img");
   await expect(logo).toHaveAttribute("alt", DEMO_NAME);
   await expect
     .poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
 }
 
-async function expectSidebarName(page: Page) {
-  const brand = page.locator(".sidebar .brand .ds-wordmark");
+async function expectTopBarName(page: Page) {
+  const brand = page.locator(".topbar-brand .ds-wordmark");
   await expect(brand).toHaveText(DEMO_NAME);
   await expect(brand.locator("img")).toHaveCount(0);
 }
@@ -346,22 +355,22 @@ async function expectAboutOrganization(page: Page) {
     await expect(page.getByRole("main")).not.toContainText(text);
 }
 
-test("uploading a logo shows it in the sidebar at once and on reload; Remove returns to the wordmark", async ({
+test("uploading a logo shows it on the top bar at once and on reload; Remove returns to the wordmark", async ({
   page,
 }) => {
   await openDemo(page, LOOK);
-  await expectSidebarName(page);
+  await expectTopBarName(page);
   await uploadLogo(page);
-  await expectSidebarLogo(page);
+  await expectTopBarLogo(page);
   const block = lookBlock(page);
   await expect(block.getByRole("img", { name: DEMO_NAME })).toBeVisible();
 
   await page.reload();
-  await expectSidebarLogo(page);
+  await expectTopBarLogo(page);
 
   await block.getByRole("button", { name: "Remove logo" }).click();
   await expect(imageStatus(block)).toHaveText("Logo removed.");
-  await expectSidebarName(page);
+  await expectTopBarName(page);
 });
 
 test("replace a logo, remove the old one with a reason, and see it listed as removed with the warning text", async ({
@@ -385,7 +394,7 @@ test("replace a logo, remove the old one with a reason, and see it listed as rem
     replaced.getByText(new RegExp(`^Logo removed .*: ${REMOVAL_REASON}$`)),
   ).toBeVisible();
   // The logo in use stays.
-  await expectSidebarLogo(page);
+  await expectTopBarLogo(page);
   await page.reload();
   await expect(
     replaced.getByText(new RegExp(`^Logo removed .*: ${REMOVAL_REASON}$`)),
@@ -397,13 +406,13 @@ test("a logo that fails to load shows the install's name, never a broken image",
 }) => {
   await openDemo(page, LOOK);
   await uploadLogo(page);
-  await expectSidebarLogo(page);
+  await expectTopBarLogo(page);
   await breakStoredImages(page);
   await page.reload();
   await expect(
     lookBlock(page).getByRole("button", { name: "Remove logo" }),
   ).toBeVisible();
-  await expectSidebarName(page);
+  await expectTopBarName(page);
 });
 
 test("icons upload on the chosen background, and the demo says it keeps the standard ones", async ({
@@ -462,7 +471,11 @@ test("replacing the default aircraft photo shows it on the dashboard and the own
 
   await page.goto("/");
   await expectAircraftArt(page, DEMO_PHOTO);
-  await page.getByRole("button", { name: "Preview owner portal" }).click();
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview owner portal" })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Your aircraft", exact: true }),
   ).toBeVisible();
@@ -471,7 +484,9 @@ test("replacing the default aircraft photo shows it on the dashboard and the own
   // Leaving the preview restores the administrator asynchronously; reloading
   // first can land on the owner's view, which has no Organization look.
   await expect(
-    page.getByRole("button", { name: "Preview owner portal" }),
+    (await openAccount(page)).getByRole("button", {
+      name: "Preview owner portal",
+    }),
   ).toBeVisible();
 
   await page.goto(LOOK);
