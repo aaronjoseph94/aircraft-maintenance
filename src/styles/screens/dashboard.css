@@ -926,6 +926,10 @@
   pointer-events: none;
 }
 @media (max-width: 759px) {
+  /* A finger needs 44px where a pointer manages with the quiet 32px link. */
+  .dash-card-reasons > summary {
+    min-height: 44px;
+  }
   .dash-detail .ds-dialog-body {
     gap: 18px;
     padding-top: 20px;
