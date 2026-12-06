@@ -2,5 +2,27 @@ aircraft.webp: a free image supplied by the product owner; not related to any op
 aircraft. Cropped to its outline and re-encoded as a 640 x 250 WebP. It is the stock aircraft
 picture, shown small on a white card for every aircraft without an uploaded photo.
 
+aircraft.webp was recoloured on 2026-12-04 for the Sky design: cool white body, blue stripe and
+slate windows, replacing the cream body and red-brown stripe. Shape, size and crop are unchanged.
+
+aircraft-cessna-182.webp: supplied by the owner for the Cessna 182 type picture (2026-12-04), cut
+out from its dark background and fitted to the same 640 x 250 box, nose left. Shown in place of
+aircraft.webp for a Cessna 182 without an uploaded photo (src/domain/aircraftArt.ts).
+
+aircraft-robinson.webp: supplied by the owner for the Robinson helicopter type picture
+(2026-12-04), prepared the same way. Shown for any Robinson without an uploaded photo.
+
+aircraft-cessna-206.webp: supplied by the owner for the Cessna 206 type picture (2026-12-04), cut
+out from its near-white background and fitted to the same 640 x 250 box, nose left. Shown for a
+Cessna 206 (Stationair) without an uploaded photo.
+
+aircraft-cessna-185.webp: supplied by the owner for the Cessna 185 type picture (2026-12-04),
+prepared the same way from a near-white background. Shown for a Cessna 185 (Skywagon) without an
+uploaded photo.
+
+aircraft-cessna-441.webp: supplied by the owner for the Cessna 441 type picture (2026-12-04),
+prepared the same way from a near-white background. Shown for a Cessna 441 (Conquest II) without
+an uploaded photo.
+
 Wordmark: the product name set in Outfit, as text drawn by the app (src/components/design.tsx).
 There is no wordmark image.
