@@ -207,12 +207,17 @@ export function groundedDuringFlight(
 /** Shortest dispatch-override reason accepted, in characters after trimming. */
 export const MIN_OVERRIDE_REASON = 10;
 
-/** An administrator's override of the dispatch gate, stored with the flight. */
+/**
+ * A grounding override stored with the flight: who, when, why, and the
+ * grounding reasons at that moment. `items` is absent on overrides recorded
+ * before it was kept.
+ */
 export interface DispatchOverride {
   by: string;
   name: string;
   reason: string;
   at: number;
+  items?: AircraftStatusReason[];
 }
 
 /**
@@ -233,8 +238,9 @@ export const canOverrideDispatch = (s: Snapshot) =>
  * @param overrideReason - The administrator's reason, or undefined for none.
  * @param today - Local date for {@link aircraftStatus}.
  * @param now - Time stamped on the override.
- * @returns The override to store with the flight, or undefined when the
- *   aircraft is not grounded (a reason given is then unused).
+ * @returns The override to store with the flight, with the grounding reasons
+ *   at `now`; undefined when the aircraft is not grounded (a reason given is
+ *   then unused). The override resolves nothing: the items stay open.
  * @throws {Rejection} When a non-administrator gives a reason (even if not
  *   grounded); "<registration> is grounded: <reasons>. …" without a reason;
  *   "Explain the dispatch override in 10–1000 characters." for a bad reason.
@@ -267,7 +273,8 @@ export function dispatchGate(
     throw new Rejection(
       `Explain the dispatch override in ${MIN_OVERRIDE_REASON}–${OVERRIDE_REASON_MAX} characters.`,
     );
-  return { by: s.user.id, name: s.user.name, reason, at: now };
+  const { id: by, name } = s.user;
+  return { by, name, reason, at: now, items: status.reasons };
 }
 
 type Finding = AircraftStatusFinding;

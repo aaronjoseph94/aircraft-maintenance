@@ -516,6 +516,13 @@ describe("dispatch gate", () => {
       name: "Alex Morgan",
       reason: "Ferry flight to repair shop",
       at: 42,
+      items: [
+        {
+          kind: "discrepancy",
+          label: "Open discrepancy: Alternator inoperative",
+          entityUuid: "d1",
+        },
+      ],
     });
     // An override is unused on an aircraft that is not grounded.
     expect(

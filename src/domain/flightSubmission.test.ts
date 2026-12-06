@@ -326,8 +326,17 @@ describe("submitting a flight", () => {
     const reason = "Ferry flight to the repair station";
     const op = flight(s, {}, { dispatchOverrideReason: reason });
     const { changes } = submitOperation(s, op, options);
+    const items = [
+      {
+        kind: "discrepancy",
+        label: "Open discrepancy: Cracked windshield",
+        entityUuid: "grounding",
+      },
+    ];
     const override = { by: s.user.id, name: s.user.name, reason, at: now };
-    expect(changes!.flight!.dispatchOverride).toEqual(override);
+    expect(changes!.flight!.dispatchOverride).toEqual({ ...override, items });
+    // The override resolves nothing: no report is changed or closed.
+    expect(changes!.discrepancy).toBeUndefined();
     expect(changes!.audit.at(-1)).toEqual(
       stamped(s, {
         action: "flight.dispatch_override",
