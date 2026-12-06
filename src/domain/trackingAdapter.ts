@@ -15,8 +15,32 @@ import type {
 
 // Registrations reach FlightAware's query language and every provider's URL;
 // letters, digits and dashes cover civil marks (N206MA, C-GABC) and nothing
-// else.
-const REGISTRATION = /^[A-Z0-9-]+$/i;
+// else. Marks run to about 7 characters, so 10 keeps out oversized text.
+const REGISTRATION = /^[A-Z0-9-]{1,10}$/i;
+// A flight id is kept for good in stored routes, so its length is capped.
+const MAX_FLIGHT_ID_LENGTH = 64;
+// FlightAware ids read like N206MA-1700000000-adhoc-0. One is placed in a
+// URL path, where "." or ".." would move the request to another endpoint.
+const PATH_FLIGHT_ID = new RegExp(`^[A-Za-z0-9-]{1,${MAX_FLIGHT_ID_LENGTH}}$`);
+// ICAO codes have 4 characters, IATA 3 and FAA identifiers 3 to 4 (1CO2).
+const AIRPORT_CODE = /^[A-Z0-9]{3,4}$/i;
+// Degrees true; a provider may write due north as 360.
+const MAX_HEADING_DEG = 360;
+// Above any civil aircraft: Concorde cruised near 1,170 kt over the ground.
+const MAX_GROUND_SPEED_KT = 1_200;
+// The lowest airfield is about 1,240 ft below sea level (Dead Sea), and
+// Concorde's 60,000 ft ceiling tops civil flight; a report outside these is
+// read as no altitude.
+const MIN_ALTITUDE_FT = -1_500;
+const MAX_ALTITUDE_FT = 66_000;
+// Providers keep days to months of history and none before 2000, so an older
+// time is a bad value. A time must also start with its date: Date.parse reads
+// a bare "1" as 2001.
+const EARLIEST_PROVIDER_TIME_MS = Date.UTC(2000, 0, 1);
+const ISO_DATE_START = /^\d{4}-\d{2}-\d{2}/;
+// A report this far past its fetch is a provider clock fault, and would make
+// a position look current.
+const MAX_REPORT_AHEAD_MS = 5 * 60_000;
 
 /** What a tracking call needs; which fields depends on the call. */
 export interface TrackingParams {
@@ -99,10 +123,13 @@ export interface TrackingAdapter {
   refused(json: unknown): boolean;
 }
 
-/** A date-time as ISO 8601 UTC; a value without a zone is read as UTC. */
+/**
+ * A date-time as ISO 8601 UTC; a value without a zone is read as UTC. One
+ * that does not start with its date, or falls before 2000, is invalid.
+ */
 export const isoTime = z.string().transform((value, ctx) => {
-  const ms = parseUtc(value);
-  if (Number.isNaN(ms)) {
+  const ms = ISO_DATE_START.test(value) ? parseUtc(value) : Number.NaN;
+  if (Number.isNaN(ms) || ms < EARLIEST_PROVIDER_TIME_MS) {
     ctx.addIssue({ code: "custom", message: "Not a date-time." });
     return z.NEVER;
   }
@@ -112,8 +139,29 @@ export const isoTime = z.string().transform((value, ctx) => {
 export const optionalTime = isoTime.nullish().catch(undefined);
 /** An optional number; null reads as absent. */
 export const optionalNumber = z.number().nullish();
-/** An optional airport code; an empty one reads as invalid. */
-export const optionalCode = z.string().min(1).nullish();
+/** An optional airport code; one of other length or characters reads as
+ * absent. */
+export const optionalCode = z
+  .string()
+  .regex(AIRPORT_CODE)
+  .nullish()
+  .catch(undefined);
+/** An optional heading in degrees true; one out of range reads as absent. */
+export const optionalHeading = z
+  .number()
+  .min(0)
+  .max(MAX_HEADING_DEG)
+  .nullish()
+  .catch(undefined);
+/** An optional ground speed in knots; one out of range reads as absent. */
+export const optionalGroundSpeed = z
+  .number()
+  .min(0)
+  .max(MAX_GROUND_SPEED_KT)
+  .nullish()
+  .catch(undefined);
+/** A provider's flight id that may be placed in a URL path. */
+export const pathFlightId = z.string().regex(PATH_FLIGHT_ID);
 /** A latitude in degrees. */
 export const latitude = z.number().min(-90).max(90);
 /** A longitude in degrees. */
@@ -135,6 +183,46 @@ export function requireParam(
   const value = params[name]?.trim();
   if (!value) throw Error(`A tracking ${call} request needs ${name}.`);
   return value;
+}
+
+/**
+ * A flight id a request places in a URL path.
+ *
+ * @returns The id, trimmed.
+ * @throws {Error} As {@link requireParam}, or "Unreadable provider flight
+ *   id."
+ */
+export function requirePathFlightId(
+  call: TrackingCall,
+  params: TrackingParams,
+): string {
+  const id = requireParam(call, params, "providerFlightId");
+  if (!PATH_FLIGHT_ID.test(id)) throw Error("Unreadable provider flight id.");
+  return id;
+}
+
+/**
+ * An altitude in feet within civil flight's range.
+ *
+ * @returns The altitude, or undefined when absent or out of range.
+ */
+export function boundedAltitude(
+  feet: number | null | undefined,
+): number | undefined {
+  if (feet == null || feet < MIN_ALTITUDE_FT || feet > MAX_ALTITUDE_FT)
+    return undefined;
+  return feet;
+}
+
+/**
+ * Whether a report's time is no later than its fetch allows.
+ *
+ * @param reportedAt - The report's time, as {@link isoTime} reads it.
+ * @param fetchedAt - When the answer arrived (epoch ms).
+ * @returns False for a report more than 5 minutes after its fetch.
+ */
+export function reportedInTime(reportedAt: string, fetchedAt: number): boolean {
+  return Date.parse(reportedAt) <= fetchedAt + MAX_REPORT_AHEAD_MS;
 }
 
 /**

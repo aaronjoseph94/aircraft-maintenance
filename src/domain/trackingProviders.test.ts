@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins how tracking asks each provider and reads its
  *   answers: fixed hosts, the key in one header only, registrations checked
- *   before any request, untrusted answers validated and out-of-range
- *   positions dropped, and positions matched to the aircraft asked about.
+ *   and flight ids checked before any request, untrusted answers validated,
+ *   out-of-range values dropped, and positions matched to the aircraft
+ *   asked about.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/trackingProviders.ts.
  */
@@ -78,14 +79,37 @@ describe("trackingRequest", () => {
       ).toThrow("Tracking needs a registration of letters, digits and dashes.");
   });
 
-  it("encodes a provider's flight id into the path", () => {
+  it("refuses a flight id that could move the path, before any call", () => {
+    for (const providerFlightId of [
+      "..",
+      ".",
+      "a/../b?c",
+      "a%2Fb",
+      "a".repeat(65),
+    ])
+      expect(() =>
+        trackingRequest("flightaware", "track", { providerFlightId }, KEY),
+      ).toThrow("Unreadable provider flight id.");
     const request = trackingRequest(
       "flightaware",
       "track",
-      { providerFlightId: "a/../b?c" },
+      { providerFlightId: "N206DF-1700000000-adhoc-0" },
       KEY,
     );
-    expect(request.url).toContain("a%2F..%2Fb%3Fc");
+    expect(new URL(request.url).pathname).toBe(
+      "/aeroapi/flights/N206DF-1700000000-adhoc-0/track",
+    );
+  });
+
+  it("refuses a registration over 10 characters", () => {
+    expect(() =>
+      trackingRequest(
+        "flightaware",
+        "position",
+        { registration: "N".repeat(11) },
+        KEY,
+      ),
+    ).toThrow("Tracking needs a registration of letters, digits and dashes.");
   });
 });
 
@@ -147,6 +171,73 @@ describe("parseProviderPosition", () => {
     expect(
       parseProviderPositions("flightaware", flightAwareReport(), two, FETCHED),
     ).toEqual([null, null]);
+  });
+});
+
+describe("bounds on what a provider reports", () => {
+  const read = (fields: Record<string, unknown>) =>
+    parseProviderPosition(
+      "flightaware",
+      flightAwareReport(fields),
+      target,
+      FETCHED,
+    );
+
+  it("reads a heading, speed or altitude out of range as absent", () => {
+    expect(read({ heading: 361, groundspeed: 1201, altitude: 661 })).toEqual(
+      expect.objectContaining({
+        headingDeg: undefined,
+        groundSpeedKt: undefined,
+        altitudeFt: undefined,
+      }),
+    );
+    expect(read({ heading: 360, groundspeed: 1200, altitude: 660 })).toEqual(
+      expect.objectContaining({
+        headingDeg: 360,
+        groundSpeedKt: 1200,
+        altitudeFt: 66_000,
+      }),
+    );
+    expect(read({ altitude: -15 })?.altitudeFt).toBe(-1500);
+    expect(read({ altitude: -16 })?.altitudeFt).toBeUndefined();
+  });
+
+  it("drops a report without a date, or before 2000", () => {
+    expect(read({ timestamp: "1" })).toBeNull();
+    expect(read({ timestamp: "1999-12-31T23:59:59Z" })).toBeNull();
+  });
+
+  it("drops a flight whose id could steer a path, and reads a bad code as absent", () => {
+    const flights = parseProviderFlights("flightaware", {
+      flights: [
+        { fa_flight_id: "..", actual_off: "2026-12-04T10:00:00Z" },
+        { fa_flight_id: "a".repeat(65), actual_off: "2026-12-04T10:00:00Z" },
+        {
+          fa_flight_id: "F2",
+          origin: { code_icao: "K".repeat(65) },
+          destination: { code_iata: "<b>" },
+        },
+      ],
+    });
+    expect(flights).toEqual([
+      expect.objectContaining({
+        providerFlightId: "F2",
+        from: undefined,
+        to: undefined,
+      }),
+    ]);
+  });
+
+  it("drops an AirNav flight whose registration is over 10 characters", () => {
+    const flights = parseProviderFlights("airnav", {
+      flights: [
+        {
+          aircraftRegistration: "N".repeat(11),
+          actualTakeoff: "2026-12-04T10:00:00Z",
+        },
+      ],
+    });
+    expect(flights).toEqual([]);
   });
 });
 

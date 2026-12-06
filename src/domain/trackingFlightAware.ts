@@ -10,14 +10,18 @@
  */
 import { z } from "zod";
 import {
+  boundedAltitude,
   isoTime,
   latitude,
   listAt,
   longitude,
   optionalCode,
+  optionalGroundSpeed,
+  optionalHeading,
   optionalNumber,
   optionalTime,
-  requireParam,
+  pathFlightId,
+  requirePathFlightId,
   requireRegistration,
   requireTime,
   validItems,
@@ -35,8 +39,8 @@ const flightAwarePosition = z.object({
   latitude,
   longitude,
   altitude: optionalNumber,
-  groundspeed: optionalNumber,
-  heading: optionalNumber,
+  groundspeed: optionalGroundSpeed,
+  heading: optionalHeading,
   timestamp: isoTime,
 });
 
@@ -71,7 +75,7 @@ const flightAwareAirport = z
 
 const flightAwareFlight = z
   .object({
-    fa_flight_id: z.string().min(1),
+    fa_flight_id: pathFlightId,
     actual_off: optionalTime,
     actual_out: optionalTime,
     actual_on: optionalTime,
@@ -119,8 +123,8 @@ export const FLIGHTAWARE_ADAPTER: TrackingAdapter = {
 // one page (max_pages defaults to 1) holds every leg of a day's window.
 function flightAwarePath(call: TrackingCall, params: TrackingParams): string {
   if (call === "track") {
-    const id = requireParam(call, params, "providerFlightId");
-    return `/flights/${encodeURIComponent(id)}/track`;
+    const id = requirePathFlightId(call, params);
+    return `/flights/${id}/track`;
   }
   const registration = requireRegistration(call, params);
   if (call === "position") {
@@ -136,5 +140,7 @@ function flightAwarePath(call: TrackingCall, params: TrackingParams): string {
 }
 
 function feetFromAltitudeUnits(altitude: number | null | undefined) {
-  return altitude == null ? undefined : altitude * FEET_PER_ALTITUDE_UNIT;
+  return boundedAltitude(
+    altitude == null ? undefined : altitude * FEET_PER_ALTITUDE_UNIT,
+  );
 }
