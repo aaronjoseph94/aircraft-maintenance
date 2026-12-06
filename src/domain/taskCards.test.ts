@@ -950,22 +950,20 @@ const cardRefusals: [string, (w: CardWorld) => TaskCardCommand][] = [
   [
     "Inspection signoff must be by a different person than the technician.",
     (w) => {
-      w.stored(w.ready).technicianSignoff = {
-        userId: w.s.user.id,
-        name: "Me",
-        at: now,
-      };
+      Object.assign(w.stored(w.ready), {
+        completionDate: "2026-10-01",
+        technicianSignoff: { userId: w.s.user.id, name: "Me", at: now },
+      });
       return sign(w.ready, "inspection");
     },
   ],
   [
     "Add your certificate type and number under My certifications to sign as inspector.",
     (w) => {
-      w.stored(w.ready).technicianSignoff = {
-        userId: "technician",
-        name: "Tech",
-        at: now,
-      };
+      Object.assign(w.stored(w.ready), {
+        completionDate: "2026-10-01",
+        technicianSignoff: { userId: "technician", name: "Tech", at: now },
+      });
       return sign(w.ready, "inspection");
     },
   ],

@@ -931,13 +931,13 @@ function signoffRefusal(
   if (kind === "step") return undefined;
   if (card.completionDate > latestCompletion) return SIGNING_DATE_REFUSAL;
   if (kind === "technician") return undefined;
-  return inspectorRefusal(card, user, asOf) ?? undatedRefusal(card);
+  // The technician's signoff dates every card the app signs, so only imported
+  // or older records reach the inspector signed but undated. The base refused
+  // them before the inspector's own checks; an unsigned card, such as a fresh
+  // work-order copy, still says the technician signs first.
+  const undated = !!card.technicianSignoff && !card.completionDate;
+  return undated ? SIGNING_DATE_REFUSAL : inspectorRefusal(card, user, asOf);
 }
-
-// The technician's signoff dates every card the app signs, so only imported
-// or older records can reach the inspector undated; the base refused them.
-const undatedRefusal = (card: SignoffCard) =>
-  card.completionDate ? undefined : SIGNING_DATE_REFUSAL;
 
 function signStep(
   next: TaskCard,

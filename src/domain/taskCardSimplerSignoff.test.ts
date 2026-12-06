@@ -359,6 +359,19 @@ describe("the completion date fills itself", () => {
     ).toThrow(new Rejection(SIGNING_DATE));
   });
 
+  it("refuses an undated signed card before the inspector's own checks, as the base did, but not an unsigned one", () => {
+    const { s, stored } = world();
+    undate(stored());
+    expect(signoffRefusals(stored(), s.user, RECORDS_DATE).inspection).toBe(
+      "Technician signoff is required before inspection signoff.",
+    );
+    // The same person, uncertified: the base said the date first.
+    stored().technicianSignoff = signature(s.user.id);
+    expect(signoffRefusals(stored(), s.user, RECORDS_DATE).inspection).toBe(
+      SIGNING_DATE,
+    );
+  });
+
   it("keeps a signed card's date when the technician signs again", () => {
     const { s, card } = world();
     const signed = saveTaskCard(s, sign(card, "technician"), now, numbering);
