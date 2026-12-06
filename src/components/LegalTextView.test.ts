@@ -39,6 +39,7 @@ function view(props: {
   online?: boolean;
   demo?: boolean;
   failure?: { retry(): void };
+  titled?: boolean;
 }) {
   return renderToStaticMarkup(
     createElement(LegalTextView, {
@@ -48,6 +49,7 @@ function view(props: {
       online: props.online ?? true,
       demo: props.demo,
       failure: props.failure,
+      titled: props.titled,
     }),
   );
 }
@@ -88,6 +90,13 @@ describe("LegalTextView", () => {
       /<h3>Privacy notice<\/h3>.*<h4>Our notice<\/h4>.*<h5>Contacts<\/h5>.*<h4>Error reports<\/h4>/s,
     );
     expect(html).not.toMatch(/<h[12]>/);
+  });
+
+  it("leaves the title to the page's header when titled is false", () => {
+    const html = view({ text: PUBLISHED, titled: false });
+    expect(html).not.toContain("<h1");
+    expect(html).not.toContain("Terms of use");
+    expect(html).toContain("<h2>Our terms</h2>");
   });
 
   it("renders stored HTML and javascript: links as text, never as markup", () => {
@@ -173,6 +182,20 @@ describe("LegalTextView", () => {
     expect(html).not.toContain("Version 0");
     expect(view({ text: PUBLISHED })).not.toContain(DEMO_NOTICE);
   });
+
+  it("sets the demo, offline and draft notices on notice bars, the draft one as a warning", () => {
+    const demo = view({ text: PUBLISHED, demo: true });
+    expect(demo).toMatch(/class="ds-notice ds-tone-blue"[^>]*>.*Demo: an/s);
+    const offline = view({ text: PUBLISHED, online: false });
+    expect(offline).toMatch(
+      /class="ds-notice ds-tone-blue"[^>]*>.*Connect to/s,
+    );
+    const draft = view({ kind: "privacyNotice", text: PUBLISHED });
+    expect(draft).toMatch(
+      /class="ds-notice ds-tone-warn"[^>]*>.*Draft wording/s,
+    );
+    expect(demo + offline + draft).not.toContain('class="callout"');
+  });
 });
 
 describe("LegalFootnoteLinks", () => {
@@ -223,5 +246,13 @@ describe("LegalPage", () => {
     const html = page({ demo: true, online: false, connected: false });
     expect(html).not.toContain(CONNECT);
     expect(html).toContain(DEMO_NOTICE);
+  });
+
+  it("names the text once, in a page header above the text's card", () => {
+    const html = page({ demo: true });
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    expect(html).toMatch(
+      /ds-page-header.*<p class="eyebrow">HELP<\/p><h1>Terms of use<\/h1>.*class="panel"><article class="legal-text">/s,
+    );
   });
 });

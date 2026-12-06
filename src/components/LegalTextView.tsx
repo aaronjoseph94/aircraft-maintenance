@@ -2,8 +2,8 @@
  * Responsibility: Reads a privacy notice or terms of use, before and after
  *   sign-in, and links the published ones from the signed-out screens.
  * Layer: UI. React components; the rules and the parser are src/domain's.
- * Dependencies: react, src/data/store, src/domain (legalTemplates,
- *   legalTexts, organization), ./installBranding,
+ * Dependencies: react, @phosphor-icons/react, src/data/store, src/domain
+ *   (legalTemplates, legalTexts, organization), ./design, ./installBranding,
  *   src/styles/screens/legal.css.
  *
  * The texts are the customer's, and untrusted: they render as React text
@@ -11,6 +11,7 @@
  * No copy is kept, so a reader offline is asked to connect rather than shown
  * a version that may since have changed.
  */
+import { Info, WarningCircle, WifiSlash } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../data/store";
 import { errorReportsSection } from "../domain/legalTemplates";
@@ -25,6 +26,7 @@ import {
   type PublishedLegalText,
 } from "../domain/legalTexts";
 import { organizationOf } from "../domain/organization";
+import { NoticeBar, PageHeader } from "./design";
 import { useInstallAppName } from "./installBranding";
 import "../styles/screens/legal.css";
 
@@ -51,6 +53,9 @@ const LINK_REL = "noopener noreferrer";
  *   Try again, never "not published", which could be false.
  * @param props.headingLevel - The title's heading level: 1 on its own page,
  *   3 inside a dialog titled at level 2. The text's headings sit below it.
+ * @param props.titled - False when the page's own header already names the
+ *   text, so the article starts at the notice or the text; the headings keep
+ *   the levels they would have under the title. Defaults to true.
  */
 export function LegalTextView(props: {
   kind: LegalKind;
@@ -60,12 +65,15 @@ export function LegalTextView(props: {
   demo?: boolean;
   failure?: { retry(): void };
   headingLevel?: 1 | 3;
+  titled?: boolean;
 }) {
   const level = props.headingLevel ?? 1;
   return (
     <article className="legal-text">
-      <Heading level={level}>{LEGAL_TITLES[props.kind]}</Heading>
-      {props.demo && <p className="callout">{DEMO_NOTICE}</p>}
+      {props.titled !== false && (
+        <Heading level={level}>{LEGAL_TITLES[props.kind]}</Heading>
+      )}
+      {props.demo && <NoticeBar icon={Info}>{DEMO_NOTICE}</NoticeBar>}
       <LegalBody {...props} />
       {props.kind === "privacyNotice" && (
         <ErrorReports
@@ -116,8 +124,9 @@ export function LegalFootnoteLinks(props: {
 }
 
 /**
- * The /privacy or /terms page inside the app, open to every view. It loads
- * the current text while connected, and the demo's at any time.
+ * The /privacy or /terms page inside the app, open to every view: a page
+ * header, then the text on a card. It loads the current text while
+ * connected, and the demo's at any time.
  *
  * @param props.kind - Which text.
  */
@@ -128,14 +137,22 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
   const live = online && connected;
   const load = useLegalText(kind, demo || live);
   return (
-    <LegalTextView
-      kind={kind}
-      text={load.text}
-      organizationName={(snapshot && organizationOf(snapshot)?.name) || appName}
-      online={live}
-      demo={demo}
-      failure={load.failure}
-    />
+    <div className="legal-page">
+      <PageHeader eyebrow="HELP" title={LEGAL_TITLES[kind]} />
+      <div className="panel">
+        <LegalTextView
+          kind={kind}
+          text={load.text}
+          organizationName={
+            (snapshot && organizationOf(snapshot)?.name) || appName
+          }
+          online={live}
+          demo={demo}
+          failure={load.failure}
+          titled={false}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -167,7 +184,8 @@ function useLegalText(kind: LegalKind, reachable: boolean) {
 
 function LegalBody(props: Parameters<typeof LegalTextView>[0]) {
   const { kind, text } = props;
-  if (!props.online && !props.demo) return <p className="callout">{CONNECT}</p>;
+  if (!props.online && !props.demo)
+    return <NoticeBar icon={WifiSlash}>{CONNECT}</NoticeBar>;
   if (props.failure) return <LoadFailed retry={props.failure.retry} />;
   if (text === undefined) return <p role="status">{LOADING}</p>;
   if (text === null)
@@ -210,7 +228,11 @@ function ErrorReports(props: { customerName: string; titleLevel: number }) {
   );
   return (
     <section className="legal-error-reports">
-      {section.draft && <p className="callout">{DRAFT_LABEL}</p>}
+      {section.draft && (
+        <NoticeBar tone="warn" icon={WarningCircle}>
+          {DRAFT_LABEL}
+        </NoticeBar>
+      )}
       <LegalBlocks blocks={blocks} titleLevel={props.titleLevel} />
     </section>
   );

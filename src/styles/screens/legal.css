@@ -34,6 +34,17 @@
   font-size: var(--fs-meta);
   color: var(--muted);
 }
+/* The in-app page sets the text on one card, as wide as its reading measure
+ * plus the card's padding; a notice keeps clear of the text around it. */
+.legal-page > .panel {
+  max-width: calc(72ch + 2 * var(--card-pad));
+}
+.legal-text .ds-notice {
+  margin: var(--space-4) 0;
+}
+.legal-text > :first-child {
+  margin-top: 0;
+}
 .legal-links {
   display: flex;
   flex-wrap: wrap;
