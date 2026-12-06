@@ -31,6 +31,7 @@ const PHONE = { width: 390, height: 844 };
 const TEXT_MIN_CONTRAST = 4.5;
 const THEMES = ["light", "dark"] as const;
 const RGB_BYTES = 3;
+const SCREENSHOT_ATTEMPTS = 5;
 const HINT = "Point the camera at an inventory label’s QR code.";
 
 /** The stubbed camera's picture: a QR code's dark modules on a frame. */
@@ -133,7 +134,7 @@ for (const colorScheme of THEMES) {
     );
     // Hide the words, so the screenshot holds only what is behind them.
     await hint.evaluate((el) => (el.style.color = "transparent"));
-    const worst = await lowestContrast(await hint.screenshot(), text);
+    const worst = await lowestContrast(await screenshotAtRest(hint), text);
     expect(worst).toBeGreaterThanOrEqual(TEXT_MIN_CONTRAST);
   });
 }
@@ -222,6 +223,23 @@ async function streamBlankFrame(page: Page) {
     dark: [],
     redrawMs: REDRAW_INTERVAL_MS,
   } satisfies QrFrame);
+}
+
+/**
+ * A screenshot of `element` taken while it stayed where it was. The "App
+ * installed for offline use." notice arrives a second or two after load and
+ * moves the page down; a capture across that move holds the bare picture,
+ * not the strip, so it is taken again.
+ */
+async function screenshotAtRest(element: Locator) {
+  for (let attempt = 0; attempt < SCREENSHOT_ATTEMPTS; attempt++) {
+    const before = JSON.stringify(await element.boundingBox());
+    const png = await element.screenshot();
+    if (before === JSON.stringify(await element.boundingBox())) return png;
+  }
+  throw new Error(
+    `The element kept moving across ${SCREENSHOT_ATTEMPTS} screenshots`,
+  );
 }
 
 /**
