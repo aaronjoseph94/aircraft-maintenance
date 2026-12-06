@@ -79,8 +79,8 @@ const TEMPLATE_STATUSES: readonly TaskStatus[] = ["draft", "canceled"];
 // (the owner's decision; before it every card started as a draft).
 const NEW_CARD_STATUSES: readonly TaskStatus[] = ["ready", "draft"];
 const COMPLETION_DATE_IN_FUTURE = "Completion date cannot be in the future.";
-// The base's signing refusal, kept word for word for an inspection on a card
-// with no date.
+// The base's signing refusal, kept word for word for a future date and for an
+// inspection on a card with no date.
 const SIGNING_DATE_REFUSAL =
   "Enter a completion date (today or earlier) before signing or completing this job card.";
 
@@ -929,7 +929,7 @@ function signoffRefusal(
     return "Sign the work-order job card, not the reusable template.";
   if (card.status === "draft") return "Make the task ready before signing.";
   if (kind === "step") return undefined;
-  if (card.completionDate > latestCompletion) return COMPLETION_DATE_IN_FUTURE;
+  if (card.completionDate > latestCompletion) return SIGNING_DATE_REFUSAL;
   if (kind === "technician") return undefined;
   return inspectorRefusal(card, user, asOf) ?? undatedRefusal(card);
 }

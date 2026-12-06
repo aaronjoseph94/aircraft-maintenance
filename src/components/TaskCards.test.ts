@@ -517,7 +517,8 @@ it("shows the server's refusal beside the buttons until the card changes", async
   expect(listCards([changed], undefined, said(refusal))).not.toMatch(shown);
 });
 
-const FUTURE_DATE = "Completion date cannot be in the future.";
+const SIGNING_DATE =
+  "Enter a completion date (today or earlier) before signing or completing this job card.";
 const TOMORROW = "2026-12-04";
 const filledOn = (completionDate: string) =>
   ({ completionDate, completionDateFilled: true }) as const;
@@ -552,7 +553,7 @@ it("refuses, from a list, a date a person entered that is after the device's dat
   listCards([card(27, { ...ON_ITEM, completionDate: TOMORROW })]);
   await hooks.clicks.get("Technician signoff")!();
   expect(taskCard).not.toHaveBeenCalled();
-  expect(hooks.updates[SIGN_REASON]).toEqual([said(FUTURE_DATE)]);
+  expect(hooks.updates[SIGN_REASON]).toEqual([said(SIGNING_DATE)]);
 });
 
 // The button's open state, the dialog's signoff in flight and reason, then
@@ -677,7 +678,7 @@ it("refuses, from the form, a date a person entered that is after the device's d
   openForm(card(30), { completionDate: TOMORROW });
   await hooks.clicks.get("Technician signoff")!();
   expect(taskCard).not.toHaveBeenCalled();
-  expect(hooks.updates[FORM_REASON]).toEqual([said(FUTURE_DATE)]);
+  expect(hooks.updates[FORM_REASON]).toEqual([said(SIGNING_DATE)]);
 });
 
 it("signs from the form a card the server dated, on a device west of the records zone", async () => {

@@ -25,7 +25,8 @@ const DATE_KEEP_HINT =
   "Moves to the signing day unless you choose Keep this date or enter the finish day.";
 const DATE_ENTERED_HINT =
   "Entered by hand; signing won’t change it. Clear it to auto-fill.";
-const FUTURE_DATE = "Completion date cannot be in the future.";
+const SIGNING_DATE =
+  "Enter a completion date (today or earlier) before signing or completing this job card.";
 const DRAFT_REFUSAL = "Make the task ready before signing.";
 const SAME_PERSON =
   "Inspection signoff must be by a different person than the technician.";
@@ -244,7 +245,7 @@ test("a job card set back to Draft says why a click cannot sign, and signs from 
   await technician.click();
   await expect(
     editor.locator(".job-card-signoffs").getByRole("alert"),
-  ).toHaveText(FUTURE_DATE);
+  ).toHaveText(SIGNING_DATE);
   // The date the first save filled in is kept as the day the work was done.
   await completionDate.fill(localDate());
   await expect(editor.getByText(DATE_KEEP_HINT)).toBeVisible();

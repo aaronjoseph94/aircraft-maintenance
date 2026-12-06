@@ -937,7 +937,7 @@ const cardRefusals: [string, (w: CardWorld) => TaskCardCommand][] = [
     },
   ],
   [
-    "Completion date cannot be in the future.",
+    "Enter a completion date (today or earlier) before signing or completing this job card.",
     (w) => {
       w.stored(w.ready).completionDate = "2026-10-03";
       return sign(w.ready, "technician");

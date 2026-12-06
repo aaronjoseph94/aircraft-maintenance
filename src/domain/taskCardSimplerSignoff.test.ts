@@ -266,14 +266,13 @@ describe("the completion date fills itself", () => {
   it("still refuses a future date, entered or stored", () => {
     const { s, card, stored } = world();
     const future = "2026-10-03";
-    const refusal = new Rejection(FUTURE_DATE);
     expect(() =>
       saveTaskCard(s, edit(card, { completionDate: future }), now, numbering),
-    ).toThrow(refusal);
+    ).toThrow(new Rejection(FUTURE_DATE));
     stored().completionDate = future;
     expect(() =>
       saveTaskCard(s, sign(card, "technician"), now, numbering),
-    ).toThrow(refusal);
+    ).toThrow(new Rejection(SIGNING_DATE));
   });
 
   it("judges on a screen a date a person entered by the device's date, and never one the app filled in", () => {
@@ -291,8 +290,8 @@ describe("the completion date fills itself", () => {
     expect(latestCompletionDate(stored(), today)).toBe(tomorrow);
     delete stored().completionDateFilled;
     expect(signoffRefusals(stored(), s.user, today)).toEqual({
-      technician: FUTURE_DATE,
-      inspection: FUTURE_DATE,
+      technician: SIGNING_DATE,
+      inspection: SIGNING_DATE,
     });
     expect(signoffRefusals(stored(), s.user, tomorrow).technician).toBe(
       undefined,

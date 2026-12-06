@@ -211,7 +211,8 @@ describe("why a signoff button on the form cannot sign", () => {
     );
   });
 
-  const FUTURE_DATE = "Completion date cannot be in the future.";
+  const SIGNING_DATE =
+    "Enter a completion date (today or earlier) before signing or completing this job card.";
   // 23:30 on 3 Dec in Los Angeles: already 4 Dec in a records zone east of
   // it, whose date the server fills in.
   function datedAheadOfTheDevice() {
@@ -257,11 +258,11 @@ describe("why a signoff button on the form cannot sign", () => {
     ]);
     const { s, card, refusal } = form();
     const tomorrow = { completionDate: "2026-12-04" };
-    expect(refusal("technician", tomorrow)).toBe(FUTURE_DATE);
-    expect(refusal("inspection", tomorrow)).toBe(FUTURE_DATE);
+    expect(refusal("technician", tomorrow)).toBe(SIGNING_DATE);
+    expect(refusal("inspection", tomorrow)).toBe(SIGNING_DATE);
     const entered = saveTaskCard(s, saveOf(card, tomorrow));
     expect(entered.completionDateFilled).toBeUndefined();
-    expect(refusal("technician", {}, entered)).toBe(FUTURE_DATE);
+    expect(refusal("technician", {}, entered)).toBe(SIGNING_DATE);
   });
 
   it("judges the save as the form sends it, a kept date included", () => {
@@ -269,7 +270,7 @@ describe("why a signoff button on the form cannot sign", () => {
     // Kept, the server's date is the person's, and after their own day.
     const kept = { ...saveOf(card), keepCompletionDate: true };
     expect(taskCardSignoffRefusal(s, card, kept, "technician")).toBe(
-      FUTURE_DATE,
+      SIGNING_DATE,
     );
     const inspectionUuid = s.inspections[0].uuid;
     const template = saveOf(card, { inspectionUuid });

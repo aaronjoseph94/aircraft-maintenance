@@ -321,7 +321,7 @@ describe("signing a job card", () => {
       (f) => f.store({ status: "draft" }),
     ],
     [
-      "Completion date cannot be in the future.",
+      "Enter a completion date (today or earlier) before signing or completing this job card.",
       "tech",
       "technician",
       (f) => f.store({ completionDate: "9999-12-31" }),
