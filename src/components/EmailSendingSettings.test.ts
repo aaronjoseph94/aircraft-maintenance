@@ -207,10 +207,38 @@ describe("EmailSendingSettings", () => {
     );
     expect(html).toContain("Last test: accepted");
     expect([...hooks.buttons.keys()]).toEqual([
-      "Send test email",
       "Update email sending",
+      "Send test email",
       "Turn off email",
     ]);
+  });
+
+  it("lays out like the other outside services, the pill beside the name and Update… at the right", async () => {
+    const html = await renderLoaded();
+    const title = /<div class="set-integration-title">(.*?)<\/div>/.exec(html);
+    expect(title?.[1]).toMatch(
+      /^<h3>Email sending<\/h3><span class="ds-pill ds-tone-good">.*On<\/span>$/,
+    );
+    expect(html).toContain(
+      '<div id="email-sending" class="set-block set-embed"><section class="panel set-integration" aria-label="Email sending">',
+    );
+    // Update… sits in the row beside the summary; the notes and the other
+    // two buttons follow below it.
+    const order = [
+      'class="set-integration-summary"',
+      'aria-label="Update email sending"',
+      "Sending as",
+      'class="set-actions"',
+    ].map((part) => html.indexOf(part));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("leaves out the row of buttons below when only Update… is offered", async () => {
+    backend.emailSettings.mockResolvedValue(NONE);
+    const html = await renderLoaded();
+    expect([...hooks.buttons.keys()]).toEqual(["Update email sending"]);
+    expect(html).not.toContain('class="set-actions"');
   });
 
   it("warns that the deployment's settings stop working after the next release", async () => {

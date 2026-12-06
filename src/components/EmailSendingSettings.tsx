@@ -5,7 +5,7 @@
  * Layer: UI. React hook and components; system administrators only (the
  *   server refuses everyone else).
  * Dependencies: react, @phosphor-icons/react, src/data (errors, store),
- *   src/domain/emailSettings.ts, ./demoNotice, ./design, ./SettingsBlock,
+ *   src/domain/emailSettings.ts, ./demoNotice, ./SettingsBlock,
  *   ./SettingsSystem, ./ui.
  *
  * The key is typed into an uncontrolled password field and read from the
@@ -23,8 +23,12 @@ import {
   type EmailTest,
 } from "../domain/emailSettings";
 import { DEMO_KEYS_UNAVAILABLE } from "./demoNotice";
-import { StatusPill } from "./design";
-import { Block, settingsDateTime } from "./SettingsBlock";
+import {
+  Block,
+  IntegrationRow,
+  settingsDateTime,
+  type IntegrationStatus,
+} from "./SettingsBlock";
 import { alertEmailStatus } from "./SettingsSystem";
 import { AsyncForm, Field, Modal, value } from "./ui";
 
@@ -97,42 +101,70 @@ export function EmailSendingSettings({
   const actions = useEmailActions(email);
   const updateButton = useFocusWhenSettled(actions.settled);
   const { status } = email;
+  const disabled = !live || actions.busy;
   return (
-    <Block
-      id="email-sending"
-      title="Email sending"
-      description={HELP}
-      side={<EmailPill status={status} />}
-    >
-      <EmailSummary email={email} online={online && connected} />
-      <div className="set-actions">
-        <EmailButtons
-          status={status}
-          disabled={!live || actions.busy}
-          actions={actions}
-          onUpdate={() => setUpdating(true)}
-          updateRef={updateButton}
-        />
-      </div>
-      <EmailMessages demo={demo} live={live} actions={actions} />
-      {updating && status && (
-        <UpdateDialog
-          status={status}
-          onClose={() => setUpdating(false)}
-          onDone={(message) => {
-            setUpdating(false);
-            actions.report(message);
-          }}
-        />
-      )}
+    <Block id="email-sending" className="set-embed">
+      <IntegrationRow
+        name="Email sending"
+        status={emailStatus(status)}
+        summary={HELP}
+        action={
+          <UpdateEmailButton
+            disabled={disabled || !status}
+            buttonRef={updateButton}
+            onClick={() => setUpdating(true)}
+          />
+        }
+      >
+        <EmailSummary email={email} online={online && connected} />
+        <EmailButtons status={status} disabled={disabled} actions={actions} />
+        <EmailMessages demo={demo} live={live} actions={actions} />
+        {updating && status && (
+          <UpdateDialog
+            status={status}
+            onClose={() => setUpdating(false)}
+            onDone={(message) => {
+              setUpdating(false);
+              actions.report(message);
+            }}
+          />
+        )}
+      </IntegrationRow>
     </Block>
   );
 }
 
-function EmailPill({ status }: { status: EmailSettingsStatus | undefined }) {
+function emailStatus(
+  status: EmailSettingsStatus | undefined,
+): IntegrationStatus {
   const unreadable = !!status && emailKeyUnreadable(status);
   const pill = alertEmailStatus(status?.source, unreadable);
-  return <StatusPill tone={pill.tone}>{pill.text}</StatusPill>;
+  return { tone: pill.tone, label: pill.text };
+}
+
+// Kept here, not as an UpdateButton, because focus returns to it once a test
+// or turning email off has settled.
+function UpdateEmailButton({
+  disabled,
+  buttonRef,
+  onClick,
+}: {
+  disabled: boolean;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      className="button small"
+      aria-label="Update email sending"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      Update…
+    </button>
+  );
 }
 
 // What the settings say, or why they are not shown yet.
@@ -168,21 +200,15 @@ type EmailButtonsProps = {
   status: EmailSettingsStatus | undefined;
   disabled: boolean;
   actions: Pick<EmailActions, "sendTest" | "turnOff">;
-  onUpdate: () => void;
-  updateRef: RefObject<HTMLButtonElement | null>;
 };
 
 // A test needs a saved key the server can read now. A recorded unreadable
 // result alone does not hide it, so a fresh test can clear that result once
 // the encryption key is restored. Turning off needs email on.
-function EmailButtons({
-  status,
-  disabled,
-  actions,
-  onUpdate,
-  updateRef,
-}: EmailButtonsProps) {
+function EmailButtons({ status, disabled, actions }: EmailButtonsProps) {
   const canTest = status?.source === "app" && !status.keyUnreadable;
+  const canTurnOff = !!status && status.source !== "none";
+  if (!canTest && !canTurnOff) return null;
   const button = (label: string, onClick: () => void) => (
     <button
       type="button"
@@ -194,22 +220,10 @@ function EmailButtons({
     </button>
   );
   return (
-    <>
+    <div className="set-actions">
       {canTest && button("Send test email", actions.sendTest)}
-      <button
-        ref={updateRef}
-        type="button"
-        className="button small"
-        aria-label="Update email sending"
-        disabled={disabled || !status}
-        onClick={onUpdate}
-      >
-        Update…
-      </button>
-      {status &&
-        status.source !== "none" &&
-        button("Turn off email", actions.turnOff)}
-    </>
+      {canTurnOff && button("Turn off email", actions.turnOff)}
+    </div>
   );
 }
 
