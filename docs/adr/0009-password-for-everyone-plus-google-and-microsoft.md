@@ -1,5 +1,5 @@
 ---
-status: accepted; superseded in part by ADR-0015
+status: accepted; superseded in part by ADR-0015; amended 2026-12-06 (own password change)
 date: 2026-11-02
 ---
 
@@ -33,3 +33,14 @@ Every account, administrator-created as before (ADR-0002), signs in with an **em
 - **Hosted identity provider (Clerk, WorkOS, Better Auth)** for built-in multi-factor: deferred; it moves users out of Convex and conflicts with ADR-0001's keep-it-in-app choice.
 - **Home-built authenticator codes**: rejected; building multi-factor on a beta library is riskier than relying on Google and Microsoft.
 - **Link by explicit "connect your Google account" step while signed in with a password**: the fallback if verified-email linking proves unreliable for Microsoft work accounts.
+
+## Amendment, 2026-12-06: people change their own password
+
+Any signed-in person can change their own password under Settings → My account, with their current password. Until now only a system administrator could set one, in Administration → Users or by the break-glass reset. The Passwords rule above, including its 15-character minimum, now also applies to a person's own change, and "until the user's next administrator reset" reads "until the user's next password change".
+
+- **One mutation over `setPasswordInStore`.** The sign-in library's store still sets a password only for a signed-in system administrator ("A password is set only by a system administrator in Administration."); that guard is unchanged. `changeMyPassword` checks the current password with the library's own account check, then calls one internal mutation that sets the new password through `setPasswordInStore`, ends the other sessions, forgets the alerted devices, clears the failed-sign-in count and writes the `user.password_changed` change-log row. They succeed or fail together: if the log write fails, the old password and every session stay. The audited [break-glass reset](../runbooks/break-glass-admin.md#reset-with-the-deploy-key) reaches the store the same way.
+- **Only your own.** The action takes no user id; the account is the signed-in session's. The mutation refuses any caller who is not that user on that session.
+- **The current password counts.** A wrong one spends an attempt of the same per-account limit as sign-in (10 an hour), and at the limit the change is refused even with the right password. A new password equal to the current one, or one the rules refuse, is refused before any attempt is spent.
+- **What ends.** Every other session and its refresh tokens; the one in use stays. Every device alerted on the account is forgotten, this one included, until the person switches alerts on again.
+- **Online only.** A password is never queued: the offline outbox holds flights and discrepancies only. The local demo has no real passwords and refuses.
+- **A forgotten password** is still reset by a system administrator, and by break-glass when no administrator can. There is still no self-service reset by email (ADR-0002).
