@@ -264,6 +264,25 @@ test("a job card names the older problem report it links to", async ({
 });
 
 /** Opens the demo. */
+test("Work orders keep their page when older orders load", async ({ page }) => {
+  await openDemo(page, "/work-orders");
+  const recent = Array.from({ length: 12 }, (_, i) =>
+    completedOrder(`WO-PAGE-${String(i + 1).padStart(4, "0")}`, daysAgo(i + 1)),
+  );
+  await storeOlderRecords(page, {
+    workOrders: [...recent, olderWorkOrder().order],
+    archivedTaskCards: [],
+  });
+  await page.getByLabel("Include closed work orders").check();
+  const pages = page.getByRole("navigation", { name: "Work order pages" });
+  await pages.getByRole("button", { name: "Page 2", exact: true }).click();
+  await expect(pages).toContainText("Showing 11–12 of 12");
+  await historyPager(page).getByRole("button", { name: "Load older" }).click();
+  // The older order joins the end of the list; the reader stays on page 2.
+  await expect(pages).toContainText("Showing 11–13 of 13");
+  await expect(orderRow(page, "WO-OLD-0001")).toBeVisible();
+});
+
 async function openDemo(page: Page, route: string) {
   await page.addInitScript(() => {
     sessionStorage.setItem("mr-demo", "true");
