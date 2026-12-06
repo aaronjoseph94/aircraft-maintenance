@@ -350,6 +350,15 @@ describe("a late flight around a counter change", () => {
       /Cannot accept this chronology: .*time source.*when Tach read/,
     );
   });
+  it("rejects a flight before a Hobbs reset and keeps the reset", () => {
+    const { s, opening, first } = flown();
+    const a = saveAircraft(s, { currentHobbs: 0 });
+    const rejected = { ...first, status: "rejected" as const };
+    const rebuilt = rebuildFlights(a, [rejected], [first]);
+    expect(rebuilt.flights).toEqual([]);
+    expect(rebuilt.aircraft.currentHobbs).toBe(0);
+    expect(rebuilt.aircraft.landings).toBe(opening.landings);
+  });
   it("accepts a landings correction before a total time adjustment", () => {
     const { s, opening, first } = flown();
     const a = saveAircraft(s, { adjustmentSeconds: h(5) });
