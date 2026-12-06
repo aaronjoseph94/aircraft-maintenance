@@ -126,8 +126,9 @@ const PRINT_QUERY = "print";
  * @param options - The first sort, and the caller's reset key.
  * @returns Ten rows at most, or every row while printing. A header click
  *   sorts its column ascending, then descending, then back to the first
- *   sort. The view returns to page 1 when the sort or `options.resetKey`
- *   changes; added or removed rows keep the page.
+ *   sort, as {@link nextSort} words it. The view returns to page 1 each time
+ *   the sort or `options.resetKey` changes; added or removed rows keep the
+ *   page.
  */
 export function useTableView<Row, Key extends string>(
   rows: readonly Row[],
@@ -351,7 +352,9 @@ const ARIA_SORT = {
 
 // The page is stored with the view it was chosen in, so a new sort or reset
 // key reads as page 1 in the same render: no effect, and no frame showing a
-// page that no longer exists.
+// page that no longer exists. The store is reset in that render too, or the
+// old page would come back when the person returns to the old view (a filter
+// typed and cleared).
 function usePaging<Row>(
   rows: readonly Row[],
   sort: SortState | null,
@@ -361,7 +364,9 @@ function usePaging<Row>(
   const [memory, setMemory] = useState<PageMemory>({ page: 1, signature });
   const [announcement, setAnnouncement] = useState("");
   const printing = usePrinting();
-  const view = paginate(rows, rememberedPage(memory, signature));
+  const page = rememberedPage(memory, signature);
+  if (memory.signature !== signature) setMemory({ page, signature });
+  const view = paginate(rows, page);
   return {
     items: printing ? [...rows] : view.rows,
     pager: {
