@@ -17,7 +17,7 @@ import { openScreen } from "../fixtures/shell";
 const LABEL = "Staging · test data only";
 const DEMO_BANNER =
   "Demo workspace · Fictional aircraft and local browser data.";
-const HOME = "Your fleet, at a glance.";
+const HOME = "Fleet overview";
 const SIGN_IN = "Welcome back.";
 const WELCOME = /start here/;
 const PHONE = { width: 390, height: 844 };
