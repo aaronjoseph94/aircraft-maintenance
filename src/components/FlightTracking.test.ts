@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins what the Flight tracking screen shows: refused to
- *   who may not track, off, offline and on; the list's sortable headers and 10-row pages; the focused
- *   aircraft's card; and that it never names a map.
+ *   who may not track, off, offline and on; the list's sortable headers and
+ *   10-row pages; the focused aircraft's card; the Flightradar24 credit
+ *   line; and that it never names a map.
  * Layer: Test. Vitest suite over server-rendered markup; never shipped.
  * Dependencies: src/components/FlightTracking.tsx, react-dom/server,
  *   src/data/demo.ts (seed), src/domain (model, trackingTypes: types).
@@ -153,5 +154,22 @@ describe("while tracking is on", () => {
     expect(html).toContain(`aria-label="${registration} details"`);
     expect(html).toContain("38.2900° N, 104.5000° W");
     expect(render(s, "N0NE")).not.toContain("details");
+  });
+
+  it("credits Flightradar24 under the list and on its aircraft's card only", () => {
+    const base = trackingOn();
+    const [first, second] = base.aircraft;
+    const positions = base.tracking!.positions.map((p) =>
+      p.aircraftUuid === first.uuid
+        ? { ...p, provider: "flightradar24" as const }
+        : p,
+    );
+    const s = { ...base, tracking: { positions } };
+    const credits = (html: string) =>
+      html.split("Positions: Flightradar24").length - 1;
+    expect(credits(render(s))).toBe(1);
+    expect(credits(render(s, first.registration))).toBe(2);
+    expect(credits(render(s, second.registration))).toBe(1);
+    expect(render(base)).not.toContain("Positions:");
   });
 });
