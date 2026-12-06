@@ -175,7 +175,7 @@ it("retains the plan link when ending a restored session without the plan object
     undefined,
   );
 });
-it("shows grounding reasons, requires an administrator override and disables saving for others", () => {
+it("shows grounding reasons, asks maintenance or an administrator for an override and disables saving for others", () => {
   snapshot.discrepancies.push({
     uuid: "grounding",
     aircraftUuid: snapshot.aircraft[0].uuid,
@@ -188,7 +188,7 @@ it("shows grounding reasons, requires an administrator override and disables sav
   const html = render("preflight", false);
   expect(html).toContain("N206DF is grounded.");
   expect(html).toContain("Open discrepancy: Alternator inoperative");
-  expect(html).toContain("Administrator dispatch override reason");
+  expect(html).toContain("Override reason (maintenance or administrator)");
   // Administrators stay enabled with a required override field.
   expect(html).toContain("<form><fieldset>");
   expect(html).toMatch(/<textarea[^>]*minLength="10"[^>]*required/);
@@ -207,8 +207,31 @@ it("shows grounding reasons, requires an administrator override and disables sav
       onDone: () => {},
     }),
   );
-  expect(blocked).toContain("Ask a Flight Program administrator");
+  expect(blocked).toContain(
+    "Maintenance or an administrator must resolve, defer or override",
+  );
+  expect(blocked).not.toContain("Override reason");
   expect(blocked).toContain('<form><fieldset disabled="">');
+  // A pilot who also holds maintenance access may override (ADR-0019).
+  snapshot.groups.push({
+    id: "mechanics",
+    name: "Mechanics",
+    programUuid: snapshot.aircraft[0].programUuid!,
+    aircraftIds: [],
+    permissions: ["read", "maintenance"],
+  });
+  snapshot.user = {
+    ...snapshot.members[1],
+    groupIds: [...snapshot.members[1].groupIds, "mechanics"],
+  };
+  const mechanic = renderToStaticMarkup(
+    createElement(FlightForm, {
+      aircraftUuid: snapshot.aircraft[0].uuid,
+      onDone: () => {},
+    }),
+  );
+  expect(mechanic).toContain("Override reason (maintenance or administrator)");
+  expect(mechanic).toContain("<form><fieldset>");
 });
 it("lets a pilot end a flight the aircraft was grounded after it began, to be held", async () => {
   const startTime = "2026-01-01T10:00:00.000Z";

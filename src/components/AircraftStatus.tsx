@@ -122,9 +122,10 @@ export function AircraftStatusSummary({
 /**
  * Tells a flight form whether the dispatch gate stops its submission.
  *
- * @param overrideReason - The administrator's reason; it counts after trimming.
- * @returns True for a grounded aircraft unless the user may override and the
- *   reason has at least {@link MIN_OVERRIDE_REASON} characters.
+ * @param overrideReason - The override reason; it counts after trimming.
+ * @returns True for a grounded aircraft unless the user may override it
+ *   (maintenance access or administrator, ADR-0019) and the reason has at
+ *   least {@link MIN_OVERRIDE_REASON} characters.
  * @throws {Error} "Aircraft not found." for an aircraft not in the snapshot.
  */
 export function dispatchBlocked(
@@ -140,8 +141,9 @@ export function dispatchBlocked(
 }
 
 /**
- * Explains why an aircraft is grounded and, for an administrator, collects
- * the dispatch override reason; others are told to ask an administrator.
+ * Explains why an aircraft is grounded and, for maintenance or an
+ * administrator, collects the override reason; flight-only users are told
+ * that someone with maintenance access must act.
  *
  * @param props.reason - The override reason typed so far.
  * @returns Nothing unless the aircraft is grounded.
@@ -176,8 +178,7 @@ export function DispatchGate({
         <OverrideReasonField reason={reason} onReason={onReason} />
       ) : (
         <p>
-          Ask a Flight Program administrator to resolve or defer these items, or
-          to record a dispatch override.
+          Maintenance or an administrator must resolve, defer or override these.
         </p>
       )}
     </div>
@@ -193,8 +194,8 @@ function OverrideReasonField({
 }) {
   return (
     <Field
-      label="Administrator dispatch override reason"
-      hint={`At least ${MIN_OVERRIDE_REASON} characters. Recorded on the flight and in the audit history.`}
+      label="Override reason (maintenance or administrator)"
+      hint={`At least ${MIN_OVERRIDE_REASON} characters. Recorded on the flight and in the aircraft history; administrators and maintenance are notified.`}
     >
       <textarea
         rows={2}
