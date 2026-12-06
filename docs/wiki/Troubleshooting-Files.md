@@ -13,13 +13,17 @@ Jordan Lee took a photo of the logbook line for N206DF on an iPhone and saw
 "HEIC photos are not accepted." Jordan opened Camera > Formats on the phone,
 chose **Most Compatible**, took the photo again, and it saved.
 
-| Message                                                                                                         | Fix                                                         |
-| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| "HEIC photos are not accepted. Choose JPEG, PNG or WebP; on an iPhone set Camera > Formats to Most Compatible." | Change the iPhone camera setting, then take the photo again |
-| "This file's contents do not match its type. Choose a PDF, JPEG, PNG or WebP file."                             | The file was renamed; export it in a real accepted format   |
-| "This aircraft already has the maximum of 500 current logbook page photos."                                     | Ask an administrator to archive old photos                  |
-| "Too many aircraft document uploads. Wait an hour and try again."                                               | Wait an hour; **Sync now** sends a queued photo again       |
-| "Uploaded file is not a PDF."                                                                                   | Choose a real PDF manual                                    |
+| Message                                                                                                         | Fix                                                           |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| "HEIC photos are not accepted. Choose JPEG, PNG or WebP; on an iPhone set Camera > Formats to Most Compatible." | Change the iPhone camera setting, then take the photo again   |
+| "This file's contents do not match its type. Choose a PDF, JPEG, PNG or WebP file."                             | The file was renamed; export it in a real accepted format     |
+| "This aircraft already has the maximum of 500 current logbook page photos."                                     | Ask an administrator to archive old photos                    |
+| "Too many aircraft document uploads. Wait an hour and try again."                                               | Wait an hour; **Sync now** sends a queued photo again         |
+| "Uploaded file is not a PDF."                                                                                   | Choose a real PDF manual                                      |
+| "The manual could not be downloaded because the connection to the file server was lost."                        | Check the connection, then open or keep the manual again      |
+| "The link to this manual expired before it finished downloading. Open the manual again."                        | Open the manual again from the library                        |
+| "This manual's file is no longer stored. Ask a Flight Program administrator to upload it again."                | Ask a Flight Program administrator to upload it again         |
+| "The file server sent an unexpected reply, so the manual was not downloaded."                                   | Try again; if it keeps happening, tell a system administrator |
 
 ## Size limits
 
