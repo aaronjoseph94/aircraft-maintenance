@@ -159,10 +159,6 @@
   --series-3: var(--chart-3);
   --series-4: var(--chart-slate);
 
-  /* Legacy names: --navy for --band-ink; --fs-kpi for screens not yet on
-   * the shared stat tile. */
-  --navy: var(--band-ink);
-
   /* Typography */
   --font:
     Outfit, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -180,7 +176,6 @@
   --fs-h1: clamp(32px, 4.2vw, 56px);
   --fs-h1-hero: var(--fs-h1);
   --fs-h2: 20px;
-  --fs-kpi: 30px;
 
   /* Spacing (8pt rhythm) */
   --space-1: 4px;

@@ -578,18 +578,6 @@
   font-size: 13px;
   font-weight: var(--fw-light);
 }
-/* Legacy: a list's column labels, for screens not yet on DataTable. */
-.ds-row-head {
-  padding-block: 13px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: var(--fw-regular);
-}
-@media (max-width: 759px) {
-  .ds-row-head {
-    display: none;
-  }
-}
 @media (max-width: 759px) {
   .ds-row {
     padding-inline: 18px;
