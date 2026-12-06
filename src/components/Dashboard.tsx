@@ -219,16 +219,13 @@ export function Dashboard() {
 
 // The outlook and the records callout share the bottom grid, side by side
 // on wide screens when one follows the other.
-const BOTTOM_GRID: ReadonlySet<OverviewSection> = new Set([
-  "outlook",
-  "records",
-]);
+const BOTTOM_GRID: ReadonlySet<OverviewSection> = new Set(["outlook", "hours"]);
 
 function sectionRows(sections: readonly OverviewSection[]) {
   const rows: OverviewSection[][] = [];
   for (const section of sections) {
     const last = rows.at(-1);
-    if (last?.[0] === "outlook" && section === "records") last.push(section);
+    if (last?.[0] === "outlook" && section === "hours") last.push(section);
     else rows.push([section]);
   }
   return rows;
@@ -276,7 +273,7 @@ function DashboardSection({
       return <FaaRenewalAlert />;
     case "outlook":
       return <MaintenanceOutlook s={s} fleet={fleet} />;
-    case "records":
+    case "hours":
       return <RecordsCallout />;
   }
 }
