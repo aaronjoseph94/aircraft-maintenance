@@ -130,16 +130,7 @@ export function CostsPage() {
           {...{ kind, custom, onKind: setKind, onCustom: setCustom }}
         />
       </Toolbar>
-      {periodError && (
-        <NoticeBar tone="danger" icon={WarningCircle} role="alert">
-          {periodError}
-        </NoticeBar>
-      )}
-      {!aircraft && (
-        <EmptyState title="No aircraft">
-          Add an aircraft to track its costs.
-        </EmptyState>
-      )}
+      <CostsNotices periodError={periodError} noAircraft={!aircraft} />
       {aircraft && period && <ReportState loaded={loaded} />}
       {report && <CostReport s={s} aircraft={aircraft!} report={report} />}
       <LaborRateNotice rate={laborRate(s)} />
@@ -709,5 +700,28 @@ function CostTotals({ report }: { report: CostReportView }) {
         <dd>{formatCostPerHour(report)}</dd>
       </div>
     </dl>
+  );
+}
+
+function CostsNotices({
+  periodError,
+  noAircraft,
+}: {
+  periodError?: string;
+  noAircraft: boolean;
+}) {
+  return (
+    <>
+      {periodError && (
+        <NoticeBar tone="danger" icon={WarningCircle} role="alert">
+          {periodError}
+        </NoticeBar>
+      )}
+      {noAircraft && (
+        <EmptyState title="No aircraft">
+          Add an aircraft to track its costs.
+        </EmptyState>
+      )}
+    </>
   );
 }
