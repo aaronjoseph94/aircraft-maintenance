@@ -3,7 +3,7 @@
  *   progress and requested work, sortable and paged.
  * Layer: UI. Presentational components; progress rules live in src/domain.
  * Dependencies: react, @phosphor-icons/react, src/domain (model,
- *   workOrders), ./DataTable, ./design,
+ *   optionLabels, workOrders), ./DataTable, ./design,
  *   src/styles/screens/work-orders.css.
  *
  * The list is a real <table> at every width (work-orders.css stacks each row
@@ -22,6 +22,7 @@ import {
   Wrench,
 } from "@phosphor-icons/react";
 import type { Snapshot } from "../domain/model";
+import { optionLabel } from "../domain/optionLabels";
 import {
   workOrderProgress,
   type WorkOrder,
@@ -148,7 +149,7 @@ export function WorkOrderStatusPill({
   const { tone, icon } = STATUS_LOOK[status];
   return (
     <StatusPill tone={tone} icon={icon} className={className}>
-      {statusLabel(status)}
+      {optionLabel(status)}
     </StatusPill>
   );
 }
@@ -227,7 +228,7 @@ function OrderFacts({ order: w }: { order: WorkOrder }) {
         <span title={w.supervisor || undefined}>
           {w.supervisor || "Unassigned"}
         </span>
-        <small>{w.priority}</small>
+        <small>{optionLabel(w.priority)}</small>
       </td>
     </>
   );
@@ -329,7 +330,7 @@ function TaskLine({ task }: { task: WorkTask }) {
       <Icon size={18} aria-hidden="true" />
       <span>{task.description}</span>
       <small>
-        {statusLabel(task.status)}
+        {optionLabel(task.status)}
         {task.partsDelay && `: ${task.partsDelay}`}
       </small>
     </li>
@@ -339,10 +340,4 @@ function TaskLine({ task }: { task: WorkTask }) {
 // The finished share of an order's tasks, 0 for an order without tasks.
 function share({ completed, total }: Progress) {
   return total ? completed / total : 0;
-}
-
-// "parts-delay" reads "Parts delay".
-function statusLabel(status: string): string {
-  const words = status.replace(/-/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }

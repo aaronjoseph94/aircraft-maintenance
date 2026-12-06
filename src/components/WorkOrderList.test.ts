@@ -44,8 +44,8 @@ describe("WorkOrderCards", () => {
     );
     expect(text(html)).toContain("|1 of 2 tasks|");
     expect(text(html)).toContain("|In progress|");
-    // Characterizes current behaviour: the priority shows as stored.
-    expect(text(html)).toContain("|Supervisor||routine|");
+    // The priority reads as a label; "routine" stays the stored value.
+    expect(text(html)).toContain("|Supervisor||Routine|");
     // The count folds the task list into the row until it is pressed.
     expect(html).toMatch(
       /<button type="button" class="wo-tasks-toggle" aria-expanded="false" aria-controls="([^"]+)">.*?<\/button>.*<ul id="\1" hidden="">/,
