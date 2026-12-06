@@ -83,7 +83,7 @@ import {
   MAX_OPEN_REPORTS_PER_MEMBER,
   REPORT_LIMIT_REFUSAL,
 } from "../domain/reportBacklog";
-import { saveTaskCard } from "../domain/taskCards";
+import { saveTaskCard, taskCardFieldsSchema } from "../domain/taskCards";
 import { emptyChecklist } from "../domain/checklists";
 import type { FlightPlan } from "../domain/flightPlans";
 import { templateDeletionPreview } from "../domain/deleteInspectionTemplates";
@@ -270,6 +270,30 @@ it("saves a job card and audits it as the server does, with the program", async 
     after: JSON.stringify(saved),
   });
   expect(s.audit[0]).not.toHaveProperty("reason");
+});
+
+it("keeps the date a job card save filled in as the person's, as the server does", async () => {
+  const { backend, stored } = await demo("demo-task-card-keep");
+  const command = taskCardCommand();
+  await backend.taskCard(command);
+  const card = async () =>
+    (await stored()).taskCards!.find((t) => t.uuid === command.uuid)!;
+  const filled = await card();
+  expect(filled.completionDateFilled).toBe(true);
+  await backend.taskCard({
+    ...command,
+    version: filled.version,
+    fields: taskCardFieldsSchema.parse(filled),
+    keepCompletionDate: true,
+  });
+  const kept = await card();
+  expect(kept.completionDate).toBe(filled.completionDate);
+  expect(kept).not.toHaveProperty("completionDateFilled");
+  expect((await stored()).audit[0]).toMatchObject({
+    action: "taskCard.save",
+    before: JSON.stringify(filled),
+    after: JSON.stringify(kept),
+  });
 });
 
 it("saves and cancels a flight plan, auditing each as the server does, with the program", async () => {
