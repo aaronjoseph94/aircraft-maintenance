@@ -204,7 +204,7 @@ async function failFirstRead(page: Page, fileName: string) {
  */
 async function retryFailedUpload(dialog: Locator) {
   await expect(dialog.getByRole("alert")).toContainText(
-    "The stock item was saved",
+    "Item saved, but some files failed to upload",
   );
   const attachments = dialog.getByRole("region", {
     name: "Inventory attachments",
@@ -226,7 +226,9 @@ async function retryFailedUpload(dialog: Locator) {
     attachments.getByRole("img", { name: "icon-192.png", exact: true }),
   ).toBeVisible();
   await expect(
-    dialog.getByText("The stock item was saved", { exact: false }),
+    dialog.getByText("Item saved, but some files failed to upload", {
+      exact: false,
+    }),
   ).toHaveCount(0);
   await dialog
     .getByRole("button", { name: "Close dialog", exact: true })
