@@ -212,9 +212,9 @@ type OrderFile = {
 };
 
 /**
- * The Purchase orders screen: draft, open and overdue counts, the orders
- * newest first with search and status filter, core returns, and the editor
- * and detail dialogs. Inventory administrators only; others see why.
+ * The Purchase orders screen: the orders newest first with search, status
+ * pills that count each status, sortable columns and pages, core returns,
+ * and the editor and detail dialogs. Inventory administrators only; others see why.
  *
  * @returns The page. New PO needs a connection.
  */

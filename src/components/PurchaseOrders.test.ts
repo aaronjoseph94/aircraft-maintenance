@@ -1,10 +1,12 @@
 /**
- * Responsibility: Pins the purchase-order views: the list's search, filter,
- *   counts and overdue flag, the inspection PO quantities, the editor's
- *   refusals and per-vendor drafts, the order actions and attachments.
+ * Responsibility: Pins the purchase-order views: the list's search, status
+ *   pills and their counts, sorting, paging and overdue flag, the inspection
+ *   PO quantities, the editor's refusals and per-vendor drafts, the order
+ *   actions and attachments.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/PurchaseOrders.tsx, react-dom/server,
- *   src/data/demo.ts (seed), src/domain (management, purchaseOrders).
+ *   src/data/demo.ts (seed), src/domain (management, purchaseOrders,
+ *   purchaseOrderRules).
  *
  * Server rendering keeps no state and calls no handlers, so mocks keep each
  * component's useState values by name and key, record effects, and capture
@@ -24,6 +26,7 @@ import {
   type PurchaseOrder,
 } from "../domain/purchaseOrders";
 import type { Snapshot } from "../domain/model";
+import { PO_STATUSES } from "../domain/purchaseOrderRules";
 import {
   InspectionPOButton,
   PODetail,
@@ -384,6 +387,40 @@ function issued(overrides: Partial<PODraft> = {}) {
   });
 }
 
+// An order whose shown status is `status`: issued orders take their status
+// from what has shipped and been received against their one line of 3.
+function inStatus(status: (typeof PO_STATUSES)[number]): PurchaseOrder {
+  if (status === "Draft") return saved();
+  const p = issued();
+  const moved = (quantity: number) =>
+    [{ uuid: "m", lines: [{ lineUuid: p.lines[0].uuid, quantity }] }] as never;
+  const variants: Record<string, Partial<PurchaseOrder>> = {
+    Issued: {},
+    "Partially shipped": { shipments: moved(1) },
+    Shipped: { shipments: moved(3) },
+    "Partially received": { receipts: moved(1) },
+    Received: { receipts: moved(3) },
+    Closed: { phase: "closed" },
+    Cancelled: { phase: "cancelled" },
+  };
+  return { ...p, ...variants[status] };
+}
+
+// Clicks a status pill, whose button text ends in its count.
+function pickPill(status: string) {
+  const found = ui.buttons.find(
+    (b) => b.text.replace(/\d+$/, "") === status && "aria-pressed" in b.props,
+  );
+  if (!found) throw Error(`No status pill "${status}"`);
+  (found.props.onClick as () => unknown)();
+  return render();
+}
+
+const orderNumbers = (html: string) =>
+  [...html.matchAll(/class="shop-title-button"[^>]*>([^<]+)</g)].map(
+    (m) => m[1],
+  );
+
 const saves = () =>
   calls
     .filter(([kind]) => kind === "purchaseOrder")
@@ -449,6 +486,103 @@ describe("purchase orders screen", () => {
     expect(html).toContain("Showing 1–10 of 11");
     expect(html).toMatch(/Draft<span class="ds-seg-count"[^>]*>11</);
     expect(html).not.toMatch(/Received<span class="ds-seg-count"/);
+  });
+
+  it("counts every status on its pill, and shows that many rows", () => {
+    s.purchaseOrders = PO_STATUSES.flatMap((status, i) =>
+      Array.from({ length: i + 1 }, (_, n) => ({
+        ...inStatus(status),
+        uuid: `${status}-${n}`,
+      })),
+    );
+    const html = render(h(PurchaseOrders));
+    expect(html).toMatch(/All<span class="ds-seg-count"[^>]*>36</);
+    PO_STATUSES.forEach((status, i) => {
+      const pill = new RegExp(
+        `>${status}<span class="ds-seg-count"[^>]*>(\\d+)<`,
+      );
+      expect(render().match(pill)?.[1]).toBe(String(i + 1));
+      const shown = pickPill(status);
+      expect(shown.match(/class="shop-title-button"/g)).toHaveLength(i + 1);
+      expect(shown.match(/data-label="Status"/g)).toHaveLength(i + 1);
+    });
+  });
+
+  it("sorts by PO number up, then down, then back to newest first", () => {
+    s.purchaseOrders = [
+      { ...saved(), createdAt: 1 },
+      { ...saved(), createdAt: 3 },
+      { ...saved(), createdAt: 2 },
+    ];
+    render(h(PurchaseOrders));
+    const numbers = () => orderNumbers(render());
+    expect(numbers()).toEqual(["PO-00002", "PO-00003", "PO-00001"]);
+    click("PO number");
+    expect(numbers()).toEqual(["PO-00001", "PO-00002", "PO-00003"]);
+    click("PO number");
+    expect(numbers()).toEqual(["PO-00003", "PO-00002", "PO-00001"]);
+    click("PO number");
+    expect(numbers()).toEqual(["PO-00002", "PO-00003", "PO-00001"]);
+  });
+
+  it("sorts totals as numbers and expected dates with blanks last", () => {
+    s.purchaseOrders = [
+      { ...saved({ shippingCents: 100, expectedDate: "" }), createdAt: 3 },
+      {
+        ...saved({ shippingCents: 99000, expectedDate: "2026-12-01" }),
+        createdAt: 2,
+      },
+      {
+        ...saved({ shippingCents: 2000, expectedDate: "2026-11-20" }),
+        createdAt: 1,
+      },
+    ];
+    render(h(PurchaseOrders));
+    click("Total");
+    expect(orderNumbers(render())).toEqual([
+      "PO-00001",
+      "PO-00003",
+      "PO-00002",
+    ]);
+    click("Total");
+    expect(orderNumbers(render())).toEqual([
+      "PO-00002",
+      "PO-00003",
+      "PO-00001",
+    ]);
+    click("Expected");
+    expect(orderNumbers(render())).toEqual([
+      "PO-00003",
+      "PO-00002",
+      "PO-00001",
+    ]);
+    click("Expected");
+    expect(orderNumbers(render())).toEqual([
+      "PO-00002",
+      "PO-00003",
+      "PO-00001",
+    ]);
+  });
+
+  it("stays on its page when older orders load", () => {
+    const first = saved();
+    const many = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        ...first,
+        uuid: `po-${from + i}`,
+        number: `PO-${String(from + i).padStart(5, "0")}`,
+        createdAt: 100 - from - i,
+      }));
+    s.purchaseOrders = many(1, 12);
+    render(h(PurchaseOrders));
+    // The pager names page 2 by its number.
+    expect(click("2")).toContain("Showing 11–12 of 12");
+    // Load older adds orders to the end of the list.
+    s.purchaseOrders = [...s.purchaseOrders, ...many(13, 10)];
+    const html = render();
+    expect(html).toContain("Showing 11–20 of 22");
+    expect(orderNumbers(html)[0]).toBe("PO-00011");
+    expect(pickPill("Draft")).toContain("Showing 1–10 of 22");
   });
 
   it("opens an order, then its draft in the editor", () => {
