@@ -290,11 +290,19 @@ describe("who reaches which view", () => {
     if (view !== "system") {
       expect(ui.reviews.every(([active]) => !active)).toBe(true);
       expect(buttons("Reset password")).toHaveLength(0);
+      expect(ui.stubs.has("DeleteGroupButton")).toBe(false);
       return;
     }
     expect(buttons("Reset password").length).toBeGreaterThan(0);
-    tab("groups");
+    const groups = tab("groups");
     expect(ui.reviews.at(-1)).toEqual([true, 0]);
+    // One Delete group per card in the active Flight Program.
+    const programGroups = s.groups.filter(
+      (g) => g.programUuid === s.activeProgramUuid,
+    );
+    expect(groups.match(/\[DeleteGroupButton\]/g)).toHaveLength(
+      programGroups.length,
+    );
   });
 });
 

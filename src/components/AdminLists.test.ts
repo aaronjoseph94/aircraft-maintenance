@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins what the shared Administration lists promise: ten
- *   rows to a page with a pager after that, the plain-language group card,
- *   and the aircraft access table's counts and missing-group warning.
+ *   rows to a page with a pager after that, the plain-language group card
+ *   with its Delete group control, and the aircraft access table's counts
+ *   and missing-group warning.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components (AdminGroupCards, AdminAircraftAccess,
  *   AdminOverview), react-dom/server, src/data/demo.ts (seed).
@@ -16,7 +17,10 @@ import { AircraftAccessTable } from "./AdminAircraftAccess";
 import { GroupCards } from "./AdminGroupCards";
 import { AdminOverview } from "./AdminOverview";
 
-vi.mock("./DeleteGroupButton", () => ({ DeleteGroupButton: () => null }));
+// A marker per Delete group control, naming the group it deletes.
+vi.mock("./DeleteGroupButton", () => ({
+  DeleteGroupButton: ({ group }: { group: Group }) => `[delete ${group.id}]`,
+}));
 
 const s = demoSnapshot();
 const [pilots] = s.groups;
@@ -60,10 +64,22 @@ describe("GroupCards", () => {
     expect(html).toContain("<dd>Everything in this Flight Program</dd>");
   });
 
+  it("puts one Delete group on every card, for that card's group", () => {
+    const html = cards([group("a"), group("b", { owner: true }), pilots]);
+    expect(html.match(/\[delete [^\]]+\]/g)).toEqual([
+      "[delete a]",
+      "[delete b]",
+      `[delete ${pilots.id}]`,
+    ]);
+    const cardsHtml = html.split("<article").slice(1);
+    for (const card of cardsHtml) expect(card).toMatch(/\[delete [^\]]+\]/);
+  });
+
   it("pages after ten groups", () => {
     const eleven = Array.from({ length: 11 }, (_, i) => group(`g${i}`));
     const html = cards(eleven);
     expect(html.match(/<article/g)).toHaveLength(10);
+    expect(html.match(/\[delete /g)).toHaveLength(10);
     expect(html).toContain("Showing 1–10 of 11");
     expect(cards(eleven.slice(1))).not.toContain("Showing");
   });
