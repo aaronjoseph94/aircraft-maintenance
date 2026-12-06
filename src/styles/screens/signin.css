@@ -188,8 +188,19 @@
   color: var(--muted);
   text-align: center;
 }
+/* What the card says here is that a connection is needed, not a caution, so
+ * it takes the notice bar's blue wash rather than the caution note's gold. */
 .welcome-card .callout {
   margin: 14px 0 0;
+  background: var(--blue-soft);
+  box-shadow: none;
+}
+/* The staging label's glass fill is made for the sky band and vanishes on
+ * the white card, so here it takes the blue pill pair. */
+.welcome-card .demo-banner {
+  border-color: transparent;
+  background: var(--blue-soft);
+  color: var(--blue-on-soft);
 }
 .setup-box {
   background: var(--surface2);
