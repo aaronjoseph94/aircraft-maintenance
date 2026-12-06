@@ -2,7 +2,7 @@
  * Responsibility: Pins Ask AI's two provider adapters against a stubbed
  *   network: the requests they send and where, how each stop reason maps to a
  *   turn, how token counts are believed or estimated, the history sent back,
- *   and the three texts a failure may show.
+ *   how long a call may take, and the three texts a failure may show.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: vitest, convex/values, convex/assistantAdapter.ts,
  *   assistantAnthropic.ts, assistantOpenAi.ts, src/domain (assistantProviders,
@@ -13,7 +13,7 @@
  * header it is sent in.
  */
 import { ConvexError } from "convex/values";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversationStart } from "./assistantAdapter";
 import {
   ANTHROPIC_FALLBACK_BETA,
@@ -30,6 +30,9 @@ const MARKER = "PROVIDER-WORDS-9f3c1a";
 const ANTHROPIC_ROOT = "https://api.anthropic.com";
 const OPENAI_ROOT = "https://api.example-llm.com/v1/";
 const QUESTION = "Which aircraft are due?";
+// The longest a provider call may take, written out so changing the limit
+// fails a test.
+const CALL_TIMEOUT_MS = 60_000;
 
 const REFUSED_KEY =
   "The Ask AI provider refused its key. A system administrator can update it in Settings → System.";
@@ -515,6 +518,66 @@ describe("what a failure shows", () => {
       );
       await expectFailure(open().next(true), UNREACHABLE);
     });
+  });
+});
+
+describe("how long a provider call may take", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  // A provider that never answers: its request ends only when it is aborted.
+  function stubSilence() {
+    const stub = vi.fn<typeof fetch>(
+      (_input, init) =>
+        new Promise<Response>((_answer, fail) => {
+          init?.signal?.addEventListener("abort", () => fail(init.signal));
+        }),
+    );
+    vi.stubGlobal("fetch", stub);
+    return stub;
+  }
+
+  // AbortSignal.timeout keeps its own clock; this one follows the fake one.
+  function followFakeClock() {
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), ms);
+      return controller.signal;
+    });
+  }
+
+  it("abandons a chat request at 60 seconds, with the generic text", async () => {
+    followFakeClock();
+    stubSilence();
+    let settled = false;
+    const failure = failureOf(
+      openAiConversation(start(OPENAI_ROOT), "max_tokens").next(true),
+    ).finally(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(CALL_TIMEOUT_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
+    expect((await failure).data).toBe(UNREACHABLE);
+  });
+
+  it("gives the SDK a 60 second limit and abandons its request at it", async () => {
+    const stub = stubSilence();
+    const attempt = anthropicConversation(start(ANTHROPIC_ROOT)).next(true);
+    const outcome = failureOf(attempt);
+    await vi.advanceTimersByTimeAsync(0);
+    const { headers, init } = sent(stub, 0);
+    expect(headers.get("x-stainless-timeout")).toBe("60");
+    await vi.advanceTimersByTimeAsync(CALL_TIMEOUT_MS - 1);
+    expect(init?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(init?.signal?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(3 * CALL_TIMEOUT_MS);
+    expect((await outcome).data).toBe(UNREACHABLE);
   });
 });
 
