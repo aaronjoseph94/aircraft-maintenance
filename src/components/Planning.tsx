@@ -312,7 +312,8 @@ function PlanningWeeks({ plan }: PlanProps) {
       {unprojected.length > 0 && (
         <ListCard className="ops-week" title="Insufficient data">
           <p className="ops-help ops-week-note">
-            Usage limits with no flight history to project from.
+            These items have usage limits but no flight history or usage on
+            those limits to project from.
           </p>
           <ForecastList
             label="Insufficient data"

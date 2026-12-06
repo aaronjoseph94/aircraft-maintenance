@@ -138,6 +138,13 @@ describe("Planning", () => {
     );
   });
 
+  it("explains that unprojected items lack flight history or limit usage", () => {
+    items = [item("Unknown")];
+    expect(render()).toContain(
+      "no flight history or usage on those limits to project from",
+    );
+  });
+
   it("shows ten rows of a group at a time, with page buttons past ten", () => {
     const titles = Array.from({ length: 11 }, (_, n) => `Unprojected ${n + 1}`);
     items = titles.map((title) => item(title));
