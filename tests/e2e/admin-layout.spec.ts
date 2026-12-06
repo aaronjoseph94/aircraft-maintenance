@@ -165,10 +165,6 @@ test("the people list restacks on a 360px phone without overflowing", async ({
   expect(overflow).toBeLessThanOrEqual(0);
   // The filter chips stay on one row that scrolls inside itself.
   const filters = page.getByRole("group", { name: "Show users" });
-  // Measured once the card's entrance has settled, as the chips rise with it.
-  await page.evaluate(() =>
-    Promise.all(document.getAnimations().map((a) => a.finished)),
-  );
   const tops = new Set<number>();
   for (const chip of await filters.getByRole("button").all())
     tops.add(Math.round((await chip.boundingBox())!.y));
@@ -196,11 +192,6 @@ test("administration tabs fit a phone without horizontal scrolling", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await openAdmin(page);
   const tabs = page.getByRole("group", { name: "Administration sections" });
-  // The tabs rise into place on desktop-class pointers; measuring mid-motion
-  // reads a fractional height (39.99997px in CI), so wait for it to settle.
-  await tabs.evaluate((el) =>
-    Promise.all(el.getAnimations().map((a) => a.finished)),
-  );
   const box = await tabs
     .getByRole("button", { name: "Aircraft", exact: true })
     .boundingBox();

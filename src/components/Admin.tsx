@@ -150,7 +150,7 @@ function AdminTabs({
   const { tab } = screen;
   return (
     <>
-      <div className="adm-card rise">
+      <div className="adm-card">
         <Segmented
           label="Administration sections"
           className="adm-tabs"
@@ -311,12 +311,12 @@ function AdminNotices({ enabled, demo }: { enabled: boolean; demo: boolean }) {
   return (
     <>
       {!enabled && (
-        <NoticeBar tone="neutral" icon={WifiSlash} className="rise">
+        <NoticeBar tone="neutral" icon={WifiSlash}>
           Administration requires a connection.
         </NoticeBar>
       )}
       {demo && (
-        <NoticeBar tone="warn" icon={Info} className="rise">
+        <NoticeBar tone="warn" icon={Info}>
           <strong>Local demo.</strong> Browser-only; no sign-in or stored
           passwords.
         </NoticeBar>
