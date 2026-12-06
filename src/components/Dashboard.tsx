@@ -1,22 +1,29 @@
 /**
- * Responsibility: The Overview: Getting started, KPIs, aircraft cards with
- *   their next inspection, the flight-hour and readiness charts, the
- *   maintenance outlook and the aircraft detail dialog.
+ * Responsibility: The Overview: Getting started, the fleet facts, the
+ *   inventory notice, KPIs, the grid of aircraft cards and what each shows as
+ *   its next inspection, the maintenance outlook, AD alerts, the flight-hour
+ *   chart and the aircraft detail dialog.
  * Layer: UI. Screen over the workspace snapshot; status rules live in
  *   src/domain.
  * Dependencies: src/data/store.ts, src/domain (model, dueItems, maintenance,
- *   aircraftStatus, management, partsPlanning, requiredParts, pilotView,
- *   overview, readings, rejection, remainingMeters, flightHours, deferrals),
- *   ./design, ./FileLink, ./GettingStarted, ./OverviewCharts, ./TermTip and
- *   the aircraft, flight, flight readiness, logbook photo, paper check,
- *   parts, remaining meter and FAA components.
+ *   aircraftStatus, management, partsPlanning, partsRequests, requiredParts,
+ *   pilotView, overview, readings, remainingMeters, flightHours,
+ *   flightReadiness, deferrals, discrepancyList, fleet, tableView,
+ *   overviewPanels), ./design, ./statusTone, ./DataTable, ./panelPaging,
+ *   ./AircraftCard, ./AircraftPicture, ./GettingStarted, ./OverviewCharts,
+ *   ./TermTip and the aircraft, flight, flight readiness, logbook photo,
+ *   paper check, parts, remaining meter and FAA components.
  */
 import {
   lazy,
   Suspense,
+  useEffect,
+  useId,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
+  type RefObject,
   type ReactNode,
 } from "react";
 import { Link } from "@tanstack/react-router";
@@ -26,10 +33,10 @@ import {
   BookOpen,
   ClipboardText,
   Clock,
+  DotsThree,
   HourglassMedium,
   Info,
   Package,
-  Star,
   Warning,
   WarningCircle,
   Wrench,
@@ -58,18 +65,35 @@ import {
   type InspectionLimit,
 } from "../domain/maintenance";
 import { deferralExpired } from "../domain/deferrals";
+import { reportStanding } from "../domain/discrepancyList";
+import { operationalStatusLabels } from "../domain/fleet";
 import { flownByWeek, flownSeconds } from "../domain/flightHours";
+import { flightReadiness } from "../domain/flightReadiness";
+import { PAGE_SIZE } from "../domain/tableView";
+import {
+  adAlertRecords,
+  pairedPageSize,
+  pendingFaaReviews,
+  STACKED_ROWS,
+} from "../domain/overviewPanels";
 import { limitMeter } from "../domain/remainingMeters";
-import { maintenancePartsPlans, type PartsPlan } from "../domain/partsPlanning";
-import { partsNeedAttention } from "../domain/requiredParts";
+import {
+  maintenancePartsPlans,
+  requestedParts,
+  type PartsPlan,
+} from "../domain/partsPlanning";
+import type { RequestSource } from "../domain/partsRequests";
+import {
+  partsAvailability,
+  partsNeedAttention,
+  type RequiredPart,
+} from "../domain/requiredParts";
 import { SECONDS_PER_HOUR } from "../domain/readings";
-import { Rejection } from "../domain/rejection";
 import {
   aircraftMeterLabels,
   can,
   hours,
   localDate,
-  totalSeconds,
   type Aircraft,
   type Inspection,
   type Snapshot,
@@ -85,17 +109,20 @@ import { LogbookPhotoPrompt, type LogbookPhotoTarget } from "./LogbookPhotos";
 import { PaperCheckButton } from "./PaperCheck";
 import { RemainingMeter } from "./RemainingMeter";
 import { TermTip } from "./TermTip";
-import {
-  AircraftStatusBadge,
-  AircraftStatusReasons,
-  STATUS_TONE,
-} from "./AircraftStatus";
+import { AircraftStatusBadge, STATUS_TONE } from "./AircraftStatus";
 import { FlightReadinessLine } from "./FlightReadiness";
+import { AircraftHoursTrend, HoursFlownChart } from "./OverviewCharts";
+import { AircraftPicture } from "./AircraftPicture";
 import {
-  AircraftHoursTrend,
-  FleetReadinessChart,
-  HoursFlownChart,
-} from "./OverviewCharts";
+  AircraftCard,
+  HoursValue,
+  Meter,
+  operationalTone,
+  type AircraftCardProps,
+  type NextDue,
+} from "./AircraftCard";
+import { Pager, usePagedList } from "./DataTable";
+import { usePanelPage } from "./panelPaging";
 import {
   AircraftArt,
   Dialog,
@@ -106,34 +133,24 @@ import {
   NoticeBar,
   PageHeader,
   Skeleton,
-  ProgressTrack,
   RoundButton,
-  SearchField,
   SectionHeading,
   StatusPill,
+  useBreakpoint,
   type IconType,
   type Tone,
 } from "./design";
-import { LinkedImage } from "./FileLink";
+import { dueTone, standingTone, type InspectionState } from "./statusTone";
 import "../styles/screens/dashboard.css";
 
-// The AD screen module is large; load its alerts panel after first paint.
+// Loaded after first paint, so the aircraft grid never waits for it.
 const ADAlerts = lazy(() =>
-  import("./Airworthiness").then((m) => ({ default: m.ADAlerts })),
+  import("./ADAlerts").then((m) => ({ default: m.ADAlerts })),
 );
 
 const DAY_MS = 86_400_000;
 const DETAIL_ART_WIDTH = 260;
-const SCHEDULE_TONES: Record<ScheduleState, Tone> = {
-  overdue: "danger",
-  "due-soon": "warn",
-  scheduled: "good",
-  unknown: "neutral",
-};
-const OPERATIONAL_TONES: Partial<Record<Aircraft["operationalStatus"], Tone>> =
-  { grounded: "danger", maintenance: "warn" };
-
-type ScheduleState = "overdue" | "due-soon" | "scheduled" | "unknown";
+const HEADER_ART_WIDTH = 520;
 interface Schedule {
   i: Inspection;
   counters?: ReturnType<typeof inspectionCounters>;
@@ -143,36 +160,12 @@ interface Schedule {
   daysRemaining?: number;
   /** The limit that drives the status; the card and outlook show it. */
   limit?: InspectionLimit;
-  status: ScheduleState;
-}
-interface NextDue {
-  reference: string;
-  remaining: string;
-  tone: Tone;
-  progress?: number;
-  last?: string;
-  due?: string;
+  status: InspectionState;
 }
 type Marks = Omit<NextDue, "reference" | "tone">;
 type DashboardState = ReturnType<typeof useDashboard>;
 type Fleet = ReturnType<typeof fleetOf>;
 type FleetProps = { s: Snapshot; fleet: Fleet };
-interface CardProps {
-  aircraft: Aircraft;
-  index: number;
-  s: Snapshot;
-  status: ShownAircraftStatus;
-  next: NextDue;
-  pilotView: boolean;
-  /** Meter seconds of accepted flights since Monday. */
-  weekSeconds: number;
-  favorite: boolean;
-  onFavorite: () => void;
-  onView: () => void;
-  onLog: () => void;
-  componentWarning: boolean;
-  partsAttention: boolean;
-}
 interface DetailProps {
   aircraft: Aircraft;
   s: Snapshot;
@@ -183,60 +176,36 @@ interface DetailProps {
 }
 
 /**
- * The fleet dashboard: KPIs, a card per aircraft (filtered by search text and
- * favorites) with its most urgent inspection, AD alerts, the maintenance
- * outlook and an aircraft detail dialog.
+ * The fleet dashboard: KPIs, a card per aircraft with its most urgent
+ * inspection, the maintenance outlook, AD alerts, hours flown and an aircraft
+ * detail dialog.
  *
  * @returns The screen, its sections in the order `overviewSections` gives the
- *   member's role. Pilot view leaves out the inventory notice, the review
- *   KPI, the FAA renewal alert, the outlook and parts availability, and shows
- *   each aircraft's operational status. Logging a flight needs the flight
- *   permission on an aircraft.
+ *   member's role. Pilot view leaves out the review KPI, the FAA renewal
+ *   alert, the outlook and parts availability, and shows each aircraft's
+ *   operational status. Logging a flight needs the flight permission on an
+ *   aircraft; the app shell's Log flight opens the form for any of them.
  */
 export function Dashboard() {
   const d = useDashboard();
-  const { s, pilotView } = d;
+  const { s } = d;
   return (
     <div className="dash">
-      <DashboardHeader
-        s={s}
-        pilotView={pilotView}
-        onLog={() => d.setFlight("")}
-      />
+      <DashboardHeader s={s} fleet={d.fleet} />
       {d.savedFlight && (
         <LogbookPhotoPrompt
           target={d.savedFlight}
           onDismiss={() => d.setSavedFlight(null)}
         />
       )}
-      {sectionRows(overviewSections(s)).map((row) => (
-        <SectionRow key={row.join()} row={row} d={d} />
-      ))}
+      <div className="dash-body">
+        {overviewSections(s).map((section) => (
+          <DashboardSection key={section} section={section} d={d} />
+        ))}
+      </div>
       <DashboardDialogs d={d} />
     </div>
   );
-}
-
-// The outlook and the records callout share the bottom grid, side by side
-// on wide screens when one follows the other.
-const BOTTOM_GRID: ReadonlySet<OverviewSection> = new Set(["outlook", "hours"]);
-
-function sectionRows(sections: readonly OverviewSection[]) {
-  const rows: OverviewSection[][] = [];
-  for (const section of sections) {
-    const last = rows.at(-1);
-    if (last?.[0] === "outlook" && section === "hours") last.push(section);
-    else rows.push([section]);
-  }
-  return rows;
-}
-
-function SectionRow({ row, d }: { row: OverviewSection[]; d: DashboardState }) {
-  const sections = row.map((section) => (
-    <DashboardSection key={section} section={section} d={d} />
-  ));
-  if (!BOTTOM_GRID.has(row[0])) return sections;
-  return <div className="dash-bottom">{sections}</div>;
 }
 
 function DashboardSection({
@@ -255,52 +224,39 @@ function DashboardSection({
     case "kpis":
       return <FleetKpis s={s} fleet={fleet} pilotView={pilotView} />;
     case "fleet":
-      return (
-        <>
-          <FleetSection d={d} />
-          <FleetCharts s={s} fleet={fleet} />
-        </>
-      );
+      return <FleetSection d={d} />;
     case "adAlerts":
       return (
         <section className="ds-card dash-ads">
           <Suspense fallback={<Skeleton shape="section" />}>
-            <ADAlerts />
+            <ADAlerts pageSize={d.panelRows} />
           </Suspense>
         </section>
       );
     case "faaRenewal":
       return <FaaRenewalAlert />;
     case "outlook":
-      return <MaintenanceOutlook s={s} fleet={fleet} />;
+      return <MaintenanceOutlook s={s} fleet={fleet} pageSize={d.panelRows} />;
     case "hours":
-      return <RecordsCallout />;
+      return <HoursSection s={s} fleet={fleet} />;
   }
 }
 
 function useDashboard() {
-  const { snapshot, favorites, toggleFavorite } = useWorkspace();
-  const s = snapshot!;
+  const s = useWorkspace((x) => x.snapshot)!;
   const today = localDate();
-  // Typing in the search box re-renders the page; the due items and the
-  // charts' data only change with the snapshot or the date.
+  // Opening a dialog re-renders the page; the due items and the chart's data
+  // only change with the snapshot or the date.
   const fleet = useMemo(() => fleetOf(s, today), [s, today]);
-  // flight: null while closed, "" when no aircraft is chosen yet.
-  const [search, setSearch] = useState(""),
-    [onlyFavorites, setOnlyFavorites] = useState(false),
-    [flight, setFlight] = useState<string | null>(null),
+  // flight: the aircraft whose flight form is open, null while closed.
+  const [flight, setFlight] = useState<string | null>(null),
     [savedFlight, setSavedFlight] = useState<LogbookPhotoTarget | null>(null),
     [detailUuid, setDetailUuid] = useState<string | null>(null);
   return {
     s,
-    favorites,
-    toggleFavorite,
     pilotView: isPilotView(s),
     fleet,
-    search,
-    setSearch,
-    onlyFavorites,
-    setOnlyFavorites,
+    panelRows: usePanelRows(s, fleet),
     flight,
     setFlight,
     savedFlight,
@@ -308,6 +264,18 @@ function useDashboard() {
     detailUuid,
     setDetailUuid,
   };
+}
+
+// Wide screens set the outlook beside the AD card (dashboard.css); the pair
+// pages at one shared size so both cards keep one height. Stacked, each card
+// pages on its own.
+function usePanelRows(s: Snapshot, fleet: Fleet) {
+  const wide = useBreakpoint() === "desktop";
+  const sections = overviewSections(s);
+  const at = sections.indexOf("outlook");
+  if (!wide || at < 0 || sections[at + 1] !== "adAlerts") return STACKED_ROWS;
+  const adRows = adAlertRecords(s).length + (pendingFaaReviews(s) ? 1 : 0);
+  return pairedPageSize(outlookRowCount(fleet), adRows);
 }
 
 function fleetOf(s: Snapshot, today: string) {
@@ -380,41 +348,46 @@ function scheduleOf(s: Snapshot, d: InspectionDue, today: string): Schedule {
   return { i, counters, ...d.due, limit: inspectionDueLimit(d.due) };
 }
 
-function DashboardHeader({
-  s,
-  pilotView,
-  onLog,
-}: {
-  s: Snapshot;
-  pilotView: boolean;
-  onLog: () => void;
-}) {
+function DashboardHeader({ s, fleet }: FleetProps) {
   return (
     <PageHeader
       hero
-      eyebrow={pilotView ? "PILOT OVERVIEW" : "OPERATIONS OVERVIEW"}
-      title="Your fleet,"
-      accent="at a glance."
-      description={
-        pilotView
-          ? "Check your aircraft, log flights and report problems."
-          : "Fleet status, hours and what’s coming due."
-      }
-      actions={
-        s.aircraft.some((a) => can(s, a.uuid, "flight")) && (
-          <button
-            type="button"
-            className="button primary dash-log-cta"
-            onClick={onLog}
-          >
-            <AirplaneTakeoff size={18} aria-hidden="true" /> Log a flight
-          </button>
-        )
-      }
+      className="dash-head"
+      // PageHeader reserves a picture box for any element, so no aircraft
+      // means no element.
+      art={s.aircraft.length > 0 && <HeaderArt aircraft={s.aircraft} />}
+      title="Fleet"
+      accent="overview"
+      description={<HeaderFacts s={s} fleet={fleet} />}
     />
   );
 }
 
+// One aircraft shows its own picture. A fleet shows the built-in illustration,
+// since any one aircraft's picture would misrepresent it.
+function HeaderArt({ aircraft }: { aircraft: Snapshot["aircraft"] }) {
+  if (aircraft.length > 1) return <AircraftArt width={HEADER_ART_WIDTH} />;
+  return <AircraftPicture aircraft={aircraft[0]} width={HEADER_ART_WIDTH} />;
+}
+
+// The program names the counts under it, so it takes its own line; the
+// counts' separators are drawn in CSS and hidden from assistive technology.
+function HeaderFacts({ s, fleet }: FleetProps) {
+  const program = s.programs?.find((p) => p.uuid === s.activeProgramUuid);
+  const total = s.aircraft.length;
+  const ready = fleet.statusList.filter((x) => flightReadiness(x).ok).length;
+  return (
+    <span className="dash-facts">
+      {program && <span className="dash-program">{program.name}</span>}
+      <span className="dash-counts">
+        <span>{total} aircraft</span>
+        {total > 0 && <span>{`${ready} of ${total} OK to fly`}</span>}
+      </span>
+    </span>
+  );
+}
+
+// The low-stock half of this notice stays until stock alerts replace it.
 function InventoryNotice({ s, fleet }: FleetProps) {
   const lowStock = (s.management ?? []).filter(
     (r) => r.kind === "stock" && r.quantity <= r.minimum,
@@ -452,22 +425,33 @@ function FleetKpis({
       />
       <KpiTile
         label="Inspections approaching"
-        value={due.length}
+        value={<Figure count={due.length} tone="warn" />}
         icon={HourglassMedium}
         tone="warn"
-        valueTone={due.length ? "warn" : undefined}
         footnote={`Within ${soon.hours} hours / cycles or ${soon.days} days`}
       />
       <KpiTile
         label="Open discrepancies"
-        value={open.length}
+        value={<Figure count={open.length} tone="warn" />}
         icon={Wrench}
-        tone="danger"
-        valueTone={open.length ? "danger" : undefined}
+        tone="warn"
         footnote="Awaiting maintenance resolution"
       />
       {!pilotView && <ReviewKpi s={s} />}
     </KpiStrip>
+  );
+}
+
+// A figure that needs attention carries a dot in its tone; the number itself
+// stays in ink.
+function Figure({ count, tone }: { count: number; tone: Tone }) {
+  return (
+    <span className="dash-figure">
+      {count}
+      {count > 0 && (
+        <span className={"dash-dot dash-dot-" + tone} aria-hidden="true" />
+      )}
+    </span>
   );
 }
 
@@ -477,14 +461,17 @@ function ReviewKpi({ s }: { s: Snapshot }) {
       label="Flights awaiting review"
       value={s.flights.filter((f) => f.status === "review").length}
       icon={ClipboardText}
-      tone="good"
+      tone="review"
       footnote="Excluded from aircraft totals"
     />
   );
 }
 
+// `data-count` (the cards on this page) lets dashboard.css pick columns that
+// fill the row: one aircraft takes the full width in a horizontal layout.
 function FleetSection({ d }: { d: DashboardState }) {
-  const aircrafts = visibleAircraft(d);
+  const aircrafts = notReadyFirst(d, d.s.aircraft);
+  const list = usePagedList(aircrafts);
   return (
     <section className="ds-section dash-fleet">
       <SectionHeading
@@ -496,69 +483,52 @@ function FleetSection({ d }: { d: DashboardState }) {
             </span>
           </>
         }
-        end={<FleetFilters d={d} />}
       />
       {aircrafts.length > 0 ? (
-        <div className="dash-grid">
-          {aircrafts.map((a, index) => (
-            <AircraftCard key={a.uuid} {...cardProps(d, a, index)} />
-          ))}
-        </div>
+        <>
+          <div
+            className="dash-grid"
+            data-count={list.items.length}
+            key={list.motionKey}
+          >
+            {list.items.map((a, index) => (
+              <AircraftCard
+                key={a.uuid}
+                {...cardProps(d, a, index)}
+                lone={list.items.length === 1}
+              />
+            ))}
+          </div>
+          <Pager {...list.pager} label="Aircraft pages" />
+        </>
       ) : (
-        <NoAircraft d={d} />
+        <NoAircraft s={d.s} />
       )}
     </section>
   );
 }
 
-function FleetCharts({ s, fleet }: FleetProps) {
-  if (!s.aircraft.length) return null;
-  return (
-    <div className="dash-charts">
-      <HoursFlownChart s={s} today={fleet.today} />
-      <FleetReadinessChart statuses={fleet.statusList} />
-    </div>
-  );
+// Past one page, an aircraft that is not OK to fly comes first, so it is
+// never out of sight on a later page; a shorter list keeps the fleet order.
+function notReadyFirst(d: DashboardState, aircrafts: Aircraft[]) {
+  if (aircrafts.length <= PAGE_SIZE) return aircrafts;
+  const ready = (a: Aircraft) => {
+    const status = d.fleet.statuses.get(a.uuid);
+    return status ? flightReadiness(status).ok : true;
+  };
+  return urgentFirst(aircrafts, (a) => !ready(a));
 }
 
-function visibleAircraft(d: DashboardState) {
-  const query = d.search.toLowerCase();
-  return d.s.aircraft.filter(
-    (a) =>
-      (!d.onlyFavorites || d.favorites.includes(a.uuid)) &&
-      [a.registration, a.make, a.model, a.program]
-        .join(" ")
-        .toLowerCase()
-        .includes(query),
-  );
+/** Moves the urgent items ahead of the rest, each part in its own order. */
+function urgentFirst<T>(items: readonly T[], urgent: (item: T) => boolean) {
+  return [...items.filter(urgent), ...items.filter((x) => !urgent(x))];
 }
 
-function FleetFilters({ d }: { d: DashboardState }) {
-  return (
-    <>
-      <button
-        type="button"
-        className="ds-chip"
-        aria-pressed={d.onlyFavorites}
-        onClick={() => d.setOnlyFavorites(!d.onlyFavorites)}
-      >
-        <Star
-          size={17}
-          weight={d.onlyFavorites ? "fill" : "regular"}
-          aria-hidden="true"
-        />
-        Favorites
-      </button>
-      <SearchField
-        label="Search aircraft"
-        value={d.search}
-        onChange={d.setSearch}
-      />
-    </>
-  );
-}
-
-function cardProps(d: DashboardState, a: Aircraft, index: number): CardProps {
+function cardProps(
+  d: DashboardState,
+  a: Aircraft,
+  index: number,
+): Omit<AircraftCardProps, "lone"> {
   const { s, fleet, pilotView } = d;
   return {
     index,
@@ -568,8 +538,6 @@ function cardProps(d: DashboardState, a: Aircraft, index: number): CardProps {
     weekSeconds: flownSeconds(fleet.thisWeek, a.uuid),
     next: nextDue(fleet.schedules.get(a.uuid) ?? [], a, fleet.today),
     pilotView,
-    favorite: d.favorites.includes(a.uuid),
-    onFavorite: () => void d.toggleFavorite(a.uuid),
     onView: () => d.setDetailUuid(a.uuid),
     onLog: () => d.setFlight(a.uuid),
     componentWarning:
@@ -593,74 +561,110 @@ function upcomingPartsNeedAttention(
   );
 }
 
-function NoAircraft({ d }: { d: DashboardState }) {
-  const filtered = d.onlyFavorites || d.search !== "";
-  if (filtered && d.s.aircraft.length > 0)
-    return (
-      <EmptyState
-        className="dash-empty"
-        title="No aircraft match"
-        action={
-          <button
-            type="button"
-            className="button small"
-            onClick={() => {
-              d.setSearch("");
-              d.setOnlyFavorites(false);
-            }}
-          >
-            Clear filters
-          </button>
-        }
-      >
-        Adjust your search or favorites filter.
-      </EmptyState>
-    );
+function NoAircraft({ s }: { s: Snapshot }) {
   return (
     <EmptyState className="dash-empty" title="No aircraft to display">
-      {d.s.user.isAdmin
-        ? "Add an aircraft in Administration, or adjust your filters."
+      {s.user.isAdmin
+        ? "Add an aircraft in Administration."
         : "Ask your administrator to assign aircraft access."}
     </EmptyState>
   );
 }
 
-function MaintenanceOutlook({ s, fleet }: FleetProps) {
-  const { due, open, today } = fleet;
-  const otherPlans = otherUpcomingPlans(fleet);
-  const count = due.length + open.length + otherPlans.length;
-  const registration = (uuid: string) => registrationOf(s, uuid);
+// Hours flown, then the caveat every reading of this page needs: the cards
+// and counts above summarize what was recorded, never more.
+function HoursSection({ s, fleet }: FleetProps) {
   return (
-    <section className="ds-section dash-outlook">
+    <>
+      {s.aircraft.length > 0 && <HoursFlownChart s={s} today={fleet.today} />}
+      <p className="dash-caveat">
+        Dashboard indicators summarize recorded data. Missing information never
+        implies aircraft readiness.
+      </p>
+    </>
+  );
+}
+
+function MaintenanceOutlook({
+  s,
+  fleet,
+  pageSize,
+}: FleetProps & { pageSize: number }) {
+  const otherPlans = otherUpcomingPlans(fleet);
+  const count = fleet.due.length + fleet.open.length + otherPlans.length;
+  const rows = outlookRows(s, fleet, otherPlans);
+  // The note on missing schedules takes the first row, so it pages with them.
+  if (!fleet.due.length) rows.unshift(<OutlookEmpty key="empty" />);
+  const list = usePanelPage(rows, pageSize, "Maintenance outlook pages");
+  return (
+    <section className="ds-card dash-panel dash-outlook">
       <OutlookHead count={count} />
-      <div className="ds-rows">
-        {!due.length && <OutlookEmpty />}
-        {due.map((x) => (
-          <InspectionOutlook
-            key={x.i.uuid}
-            schedule={x}
-            registration={registration(x.i.aircraftUuid)}
-            today={today}
-          />
-        ))}
-        {open.map((d) => (
-          <DiscrepancyOutlook
-            key={d.uuid}
-            report={d}
-            registration={registration(d.aircraftUuid)}
-            today={today}
-          />
-        ))}
-        {otherPlans.map((p) => (
-          <PartsOutlook
-            key={p.uuid}
-            plan={p}
-            registration={registration(p.aircraftUuid)}
-          />
-        ))}
+      <div
+        className="dash-panel-list"
+        style={{ "--panel-rows": pageSize } as CSSProperties}
+      >
+        {list.rows}
       </div>
+      <Pager {...list.pager} />
     </section>
   );
+}
+
+/** Rows the outlook lists: its items, and the missing-schedules note. */
+function outlookRowCount(fleet: Fleet) {
+  const items =
+    fleet.due.length + fleet.open.length + otherUpcomingPlans(fleet).length;
+  return fleet.due.length ? items : items + 1;
+}
+
+// Every danger-tone row (overdue inspections, open discrepancies, expired
+// deferrals) comes first so page 1 holds it; within each tone the outlook
+// keeps its order: inspections most urgent first, discrepancies, parts plans.
+function outlookRows(s: Snapshot, fleet: Fleet, otherPlans: PartsPlan[]) {
+  const rows = [
+    ...inspectionRows(s, fleet),
+    ...discrepancyRows(s, fleet),
+    ...otherPlans.map((p) => ({
+      danger: false,
+      node: (
+        <PartsOutlook
+          key={p.uuid}
+          plan={p}
+          registration={registrationOf(s, p.aircraftUuid)}
+        />
+      ),
+    })),
+  ];
+  return urgentFirst(rows, (row) => row.danger).map((row) => row.node);
+}
+
+function inspectionRows(s: Snapshot, { due, today }: Fleet) {
+  return due.map((x) => ({
+    danger: x.status === "overdue",
+    node: (
+      <InspectionOutlook
+        key={x.i.uuid}
+        schedule={x}
+        registration={registrationOf(s, x.i.aircraftUuid)}
+        today={today}
+      />
+    ),
+  }));
+}
+
+function discrepancyRows(s: Snapshot, { open, today }: Fleet) {
+  return open.map((d) => ({
+    // Undeferred and expired reports lead the outlook, grounding or not.
+    danger: !d.deferral || deferralExpired(d.deferral, today),
+    node: (
+      <DiscrepancyOutlook
+        key={d.uuid}
+        report={d}
+        registration={registrationOf(s, d.aircraftUuid)}
+        today={today}
+      />
+    ),
+  }));
 }
 
 // Upcoming parts plans for anything the outlook does not already list.
@@ -713,9 +717,9 @@ function PartsOutlook({
       icon={Package}
       tone="warn"
       title={plan.label}
-      sub={registration}
+      aircraft={registration}
     >
-      <PartsAvailability parts={plan.parts} />
+      <PartsChip parts={plan.parts} />
     </OutlookRow>
   );
 }
@@ -735,16 +739,20 @@ function InspectionOutlook({
       icon={Clock}
       tone={x.status === "overdue" ? "danger" : "warn"}
       title={x.i.reference}
-      sub={`${registration} · ${x.i.description}`}
+      aircraft={registration}
+      detail={intervalText(x.i) || x.i.description}
+      hint={x.i.description}
       value={dueShort(x, today)}
+      meter={
+        x.limit && (
+          <RemainingMeter
+            meter={limitMeter(x.i, x.limit)}
+            item={x.i.reference || x.i.description}
+          />
+        )
+      }
     >
-      {x.limit && (
-        <RemainingMeter
-          meter={limitMeter(x.i, x.limit)}
-          item={x.i.reference || x.i.description}
-        />
-      )}
-      <PartsAvailability
+      <PartsChip
         parts={x.i.requiredParts}
         source={{ kind: "inspection", uuid: x.i.uuid, workOrderUuid: "" }}
       />
@@ -768,10 +776,11 @@ function DiscrepancyOutlook({
       icon={Warning}
       tone={tone}
       title={title}
-      sub={`${registration} · ${d.description}`}
+      aircraft={registration}
+      detail={d.description}
       value={value}
     >
-      <PartsAvailability
+      <PartsChip
         parts={d.requiredParts}
         source={{ kind: "discrepancy", uuid: d.uuid, workOrderUuid: "" }}
       />
@@ -779,70 +788,107 @@ function DiscrepancyOutlook({
   );
 }
 
-// An expired deferral grounds the aircraft (aircraftStatus), so it reads in
-// the danger tone, not as a deferral still in force.
 function discrepancyOutlook(
   d: Snapshot["discrepancies"][number],
   today: string,
 ): { tone: Tone; title: string; value: string } {
-  if (!d.deferral)
-    return { tone: "danger", title: "Open discrepancy", value: "Open" };
-  if (deferralExpired(d.deferral, today))
-    return { tone: "danger", title: "Deferral expired", value: "Expired" };
-  return { tone: "warn", title: "Deferred discrepancy", value: "Deferred" };
+  const standing = reportStanding(d, today);
+  const tone = standingTone(standing);
+  if (!d.deferral) return { tone, title: "Open discrepancy", value: "Open" };
+  if (standing === "expired")
+    return { tone, title: "Deferral expired", value: "Expired" };
+  return { tone, title: "Deferred discrepancy", value: "Deferred" };
 }
 
-function OutlookRow({
-  to,
-  icon,
-  tone,
-  title,
-  sub,
-  value,
-  children,
-}: {
+// One line under the title: the aircraft as a chip, then the interval or
+// description; the full description stays in the tooltip. The due pill and
+// its meter share the end column, so most rows keep two lines and the paired
+// cards' pages match in height.
+interface OutlookRowProps {
   to: "/inspections" | "/discrepancies" | "/components";
   icon: IconType;
   tone: Tone;
   title: string;
-  sub: string;
+  aircraft: string;
+  detail?: string;
+  hint?: string;
   value?: string;
+  meter?: ReactNode;
   children?: ReactNode;
-}) {
+}
+
+function OutlookRow(props: OutlookRowProps) {
+  const { to, icon, tone, title, aircraft, detail, value, meter } = props;
   return (
     <Link to={to} className="ds-row dash-outlook-row">
-      <IconTile icon={icon} tone={tone} />
+      <IconTile icon={icon} tone={tone} size="md" />
       <span className="dash-outlook-text">
         <strong className="dash-outlook-title">{title}</strong>
-        <span className="dash-outlook-sub">{sub}</span>
-        {children}
+        <span className="dash-outlook-sub" title={props.hint ?? detail}>
+          <span className="dash-reg-chip">{aircraft}</span>
+          {detail && <> · {detail}</>}
+        </span>
+        {props.children}
       </span>
-      {value && (
-        <span className={"dash-outlook-value dash-tone-" + tone}>{value}</span>
-      )}
+      <span className="dash-outlook-end">
+        {value && (
+          <StatusPill tone={tone} className="dash-outlook-value">
+            {value}
+          </StatusPill>
+        )}
+        {meter}
+      </span>
     </Link>
   );
 }
 
-function RecordsCallout() {
+// Whichever limit comes first ends the interval, so the limits read as one
+// "every 600 h / 24 mo" line.
+function intervalText(i: Inspection) {
+  const limits = [
+    i.intervalSeconds &&
+      `${(i.intervalSeconds / SECONDS_PER_HOUR).toLocaleString("en-US", {
+        maximumFractionDigits: 1,
+      })} h`,
+    i.intervalCycles && `${i.intervalCycles.toLocaleString()} cycles`,
+    i.intervalLandings && `${i.intervalLandings.toLocaleString()} landings`,
+    i.intervalMonths && `${i.intervalMonths} mo`,
+  ].filter(Boolean);
+  return limits.length ? `every ${limits.join(" / ")}` : "";
+}
+
+// The outlook gives the parts verdict in one chip; the row's link leads to
+// the per-part lines (need, available, on order, shipped).
+function PartsChip({
+  parts = [],
+  source,
+}: {
+  parts?: RequiredPart[];
+  source?: RequestSource;
+}) {
+  const { snapshot, online, connected } = useWorkspace();
+  if (!snapshot) return null;
+  const needed = (source && requestedParts(snapshot, source)) ?? parts;
+  if (!needed.length) return null;
+  const { tone, label } = partsVerdict(partsAvailability(snapshot, needed));
+  const cached = !online || !connected ? " · cached stock" : "";
   return (
-    <section className="ds-card dash-callout">
-      <p className="eyebrow">BEFORE YOUR NEXT FLIGHT</p>
-      <h2>
-        Good records.
-        <br />
-        Better decisions.
-      </h2>
-      <p className="dash-callout-body">
-        Log each flight, report what you find, and keep your team informed —
-        even when you’re away from a connection.
-      </p>
-      <p className="dash-callout-foot">
-        Dashboard indicators summarize recorded data. Missing information never
-        implies aircraft readiness.
-      </p>
-    </section>
+    <StatusPill tone={tone} icon={Package} className="dash-outlook-parts">
+      {label}
+      {cached}
+    </StatusPill>
   );
+}
+
+function partsVerdict(rows: ReturnType<typeof partsAvailability>) {
+  if (rows.some((p) => p.available === undefined))
+    return { tone: "warn" as const, label: "Parts availability unknown" };
+  const short = rows.reduce((n, p) => n + (p.shortage ?? 0), 0);
+  if (!short) return { tone: "good" as const, label: "Parts available" };
+  return {
+    tone: "warn" as const,
+    label: `${short} ${short === 1 ? "part" : "parts"} short`,
+  };
 }
 
 function DashboardDialogs({ d }: { d: DashboardState }) {
@@ -867,7 +913,7 @@ function DashboardDialogs({ d }: { d: DashboardState }) {
   );
 }
 
-// `flight` is the aircraft to log for; "" lets the pilot choose.
+// `flight` is the aircraft to log for.
 function LogFlightDialog({ d, flight }: { d: DashboardState; flight: string }) {
   const closeFlight = () => d.setFlight(null);
   return (
@@ -879,7 +925,7 @@ function LogFlightDialog({ d, flight }: { d: DashboardState; flight: string }) {
       className="dash-flight"
     >
       <FlightForm
-        aircraftUuid={flight || undefined}
+        aircraftUuid={flight}
         onSaved={(f) =>
           d.setSavedFlight({
             aircraftUuid: f.aircraftUuid,
@@ -906,7 +952,7 @@ function nextDue(schedules: Schedule[], a: Aircraft, today: string): NextDue {
     };
   const { i } = next;
   const reference = i.reference || i.description;
-  const tone = SCHEDULE_TONES[next.status];
+  const tone = dueTone(next.status);
   const marks = limitMarks(next, a, today);
   if (marks) return { reference, tone, ...marks };
   return {
@@ -1044,219 +1090,6 @@ function dueShort(x: Schedule, today: string) {
     return short(limit.remaining, "landings");
   return short(x.cyclesRemaining ?? 0, "cycles");
 }
-const operationalTone = (a: Aircraft): Tone =>
-  OPERATIONAL_TONES[a.operationalStatus] ?? "neutral";
-const tenths = (seconds: number) => (seconds / SECONDS_PER_HOUR).toFixed(1);
-
-function AircraftCard(card: CardProps) {
-  const { aircraft: a, index, status, pilotView } = card;
-  const headingId = `dash-reg-${a.uuid}`;
-  return (
-    <article
-      className="ds-card rise lift dash-card"
-      aria-labelledby={headingId}
-      style={{ "--i": index } as CSSProperties}
-    >
-      <CardHead aircraft={a} headingId={headingId} />
-      <CardFlags {...card} />
-      <FlightReadinessLine status={status} stacked />
-      {(status.reasons.length > 1 || pilotView || card.componentWarning) && (
-        <CardNotes {...card} />
-      )}
-      <CardMeters aircraft={a} weekSeconds={card.weekSeconds} />
-      <CardTimeline next={card.next} />
-      {card.partsAttention && (
-        <StatusPill tone="warn" icon={Package} className="dash-card-parts">
-          Parts need attention
-        </StatusPill>
-      )}
-      <CardActions {...card} />
-    </article>
-  );
-}
-
-// An uploaded photo takes the place of the stock aircraft picture.
-function CardHead({
-  aircraft: a,
-  headingId,
-}: {
-  aircraft: Aircraft;
-  headingId: string;
-}) {
-  return (
-    <header className="dash-card-head">
-      <div className="dash-card-id">
-        <h3 id={headingId}>{a.registration}</h3>
-        <p className="dash-card-model">
-          {a.make} {a.model}
-          <span className="dash-card-program">
-            {" · "}
-            {a.program || "No program assigned"}
-          </span>
-        </p>
-      </div>
-      {a.hasPhoto ? (
-        <LinkedImage
-          file={{ kind: "aircraftPhoto", id: a.uuid }}
-          className="dash-card-photo"
-          alt={`${a.registration} aircraft`}
-          fallback={<AircraftArt className="dash-card-art" />}
-        />
-      ) : (
-        <AircraftArt className="dash-card-art" />
-      )}
-    </header>
-  );
-}
-
-function CardFlags({ aircraft: a, status, favorite, onFavorite }: CardProps) {
-  return (
-    <div className="dash-card-flags">
-      <AircraftStatusBadge status={status} />
-      <button
-        type="button"
-        className="dash-star"
-        aria-label={`Favorite ${a.registration}`}
-        aria-pressed={favorite}
-        onClick={onFavorite}
-      >
-        <Star
-          size={19}
-          weight={favorite ? "fill" : "regular"}
-          aria-hidden="true"
-        />
-      </button>
-    </div>
-  );
-}
-
-// The OK-to-fly line already gives a single reason in full, so the list
-// shows only when there are more.
-function CardNotes({
-  aircraft: a,
-  status,
-  pilotView,
-  componentWarning,
-}: CardProps) {
-  return (
-    <div className="dash-card-notes">
-      {pilotView && (
-        <StatusPill tone={operationalTone(a)} icon={Info}>
-          Profile status: {a.operationalStatus}
-        </StatusPill>
-      )}
-      {componentWarning && (
-        <p className="dash-card-warning">
-          <Warning size={16} aria-hidden="true" />
-          Component service limits need maintenance review.
-        </p>
-      )}
-      {status.reasons.length > 1 && (
-        <AircraftStatusReasons
-          status={status}
-          label={`${a.registration} status reasons`}
-        />
-      )}
-    </div>
-  );
-}
-
-function CardMeters({
-  aircraft: a,
-  weekSeconds,
-}: {
-  aircraft: Aircraft;
-  weekSeconds: number;
-}) {
-  const total = readTotalSeconds(a);
-  return (
-    <dl className="ds-facts dash-meters">
-      <Meter term="Total">
-        {total === undefined ? "Not recorded" : <HoursValue seconds={total} />}
-      </Meter>
-      <Meter term="Hobbs">{tenths(a.currentHobbs)}</Meter>
-      <Meter term="Tach">{tenths(a.currentTach)}</Meter>
-      <Meter term="Landings">{a.landings.toLocaleString()}</Meter>
-      {a.turbine && <Meter term="Cycles">{a.cycles.toLocaleString()}</Meter>}
-      <Meter term="This week">
-        {tenths(weekSeconds)}
-        <span className="dash-unit"> h</span>
-      </Meter>
-    </dl>
-  );
-}
-
-// Total time is read from the aircraft's own meter, which can lack a reading;
-// the card says so instead of failing the whole page.
-function readTotalSeconds(a: Aircraft) {
-  try {
-    return totalSeconds(a);
-  } catch (error) {
-    if (error instanceof Rejection) return undefined;
-    throw error;
-  }
-}
-
-function Meter({ term, children }: { term: ReactNode; children: ReactNode }) {
-  return (
-    <div>
-      <dt>{term}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
-}
-
-function CardTimeline({ next }: { next: NextDue }) {
-  const pct =
-    next.progress === undefined
-      ? undefined
-      : Math.round(Math.min(1, Math.max(0, next.progress)) * 100);
-  return (
-    <div className={"dash-timeline dash-tone-" + next.tone}>
-      <div className="dash-timeline-row">
-        <span className="dash-timeline-ref">{next.reference}</span>
-        <strong className="dash-timeline-value">{next.remaining}</strong>
-      </div>
-      {pct !== undefined && (
-        <ProgressTrack
-          value={pct / 100}
-          tone={next.tone}
-          label={`${next.reference}: ${pct}% of the interval used`}
-        />
-      )}
-      {(next.last || next.due) && (
-        <div className="dash-timeline-marks">
-          {next.last && <span>Last {next.last}</span>}
-          {next.due && (
-            <span className="dash-timeline-due">Due {next.due}</span>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CardActions({ aircraft: a, s, pilotView, onView, onLog }: CardProps) {
-  return (
-    <div className="ds-card-foot dash-card-actions">
-      {can(s, a.uuid, "flight") && (
-        <button type="button" className="button primary small" onClick={onLog}>
-          <AirplaneTakeoff size={16} aria-hidden="true" /> Log flight
-        </button>
-      )}
-      <div className="dash-card-links">
-        {pilotView && can(s, a.uuid, "discrepancy") && (
-          <Link className="ds-link" to="/discrepancies">
-            Report a problem
-          </Link>
-        )}
-        <button type="button" className="ds-link" onClick={onView}>
-          View aircraft <ArrowRight size={15} aria-hidden="true" />
-        </button>
-      </div>
-    </div>
-  );
-}
 
 function AircraftDetail(detail: DetailProps) {
   const { aircraft: a, s } = detail;
@@ -1310,15 +1143,40 @@ function DetailHero({
         <AircraftStatusBadge status={status} className="dash-detail-pill" />
         <FlightReadinessLine status={status} />
       </div>
-      <AircraftArt width={DETAIL_ART_WIDTH} className="dash-detail-art" />
+      <AircraftPicture
+        aircraft={a}
+        width={DETAIL_ART_WIDTH}
+        className="dash-detail-art"
+      />
     </div>
   );
 }
 
+// On phones the exports fold behind "More" so the footer keeps the sheet
+// readable; the panel stays mounted (hidden by CSS) so an export in progress
+// or a paper check opened from it survives the panel closing.
 function DetailActions({ aircraft: a, s, onLog }: DetailProps) {
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const more = useMoreActions(moreButton);
   return (
     <div className="dash-detail-actions">
-      <div className="dash-detail-export">
+      <button
+        ref={moreButton}
+        type="button"
+        className="button dash-detail-more"
+        aria-expanded={more.open}
+        aria-controls={more.panelId}
+        onClick={more.toggle}
+      >
+        <DotsThree size={18} aria-hidden="true" /> More
+      </button>
+      <div
+        id={more.panelId}
+        role="group"
+        aria-label="More actions"
+        className="dash-detail-export"
+        data-open={more.open || undefined}
+      >
         <ExportAircraftStatus aircraftUuid={a.uuid} state={s} />
         <ExportRecordsPackage aircraftUuid={a.uuid} state={s} />
         <PaperCheckButton aircraftUuid={a.uuid} state={s} />
@@ -1332,6 +1190,44 @@ function DetailActions({ aircraft: a, s, onLog }: DetailProps) {
         </button>
       )}
     </div>
+  );
+}
+
+// Escape on "More" or in its panel closes the panel and returns focus to
+// "More" without closing the aircraft dialog; Escape inside a dialog opened
+// from the panel is that dialog's own.
+function useMoreActions(button: RefObject<HTMLButtonElement | null>) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (
+        e.key !== "Escape" ||
+        !isInMorePanel(e.target, button.current, panelId)
+      )
+        return;
+      e.preventDefault();
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, button, panelId]);
+  return { open, panelId, toggle: () => setOpen((o) => !o) };
+}
+
+function isInMorePanel(
+  target: EventTarget | null,
+  button: HTMLElement | null,
+  panelId: string,
+) {
+  if (!(target instanceof Element) || !button) return false;
+  if (target === button) return true;
+  const panel = document.getElementById(panelId);
+  return (
+    !!panel?.contains(target) &&
+    target.closest("dialog") === panel.closest("dialog")
   );
 }
 
@@ -1375,15 +1271,6 @@ function HoursStat({ term, seconds }: { term: ReactNode; seconds: number }) {
   );
 }
 
-function HoursValue({ seconds }: { seconds: number }) {
-  return (
-    <>
-      {hours(seconds)}
-      <span className="dash-unit"> h</span>
-    </>
-  );
-}
-
 function StatusNotes({
   aircraft: a,
   status,
@@ -1407,7 +1294,7 @@ function StatusNotes({
         ))}
         <li className={"dash-note " + operationalTone(a)}>
           <Info size={18} aria-hidden="true" />
-          Profile status: {a.operationalStatus}.
+          Profile status: {operationalStatusLabels[a.operationalStatus]}.
         </li>
       </ul>
       <p className="dash-detail-foot">
