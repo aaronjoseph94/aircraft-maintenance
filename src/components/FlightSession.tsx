@@ -308,11 +308,13 @@ function SessionPanel({ flow }: FlowProps) {
   return (
     <section className="panel flight-session-panel flight-session">
       <SessionHead flow={flow} />
-      <p className="flight-note">
-        Preflight is saved in this browser on this device. Return here to end
-        the flight. Aircraft totals update after the completed flight is
-        accepted.
-      </p>
+      {flow.active.length > 0 && (
+        <p className="flight-note">
+          Preflight is saved in this browser on this device. Return here to end
+          the flight. Aircraft totals update after the completed flight is
+          accepted.
+        </p>
+      )}
       <ErrorNotice error={flow.store.error} />
       {flow.active.length > 0 && (
         <div className="flight-session-list">
@@ -328,13 +330,12 @@ function SessionPanel({ flow }: FlowProps) {
 function SessionHead({ flow }: FlowProps) {
   return (
     <div className="flight-session-head">
-      <IconTile icon={AirplaneTakeoff} tone="blue" />
+      <IconTile icon={AirplaneTakeoff} tone="blue" size="md" />
       <div className="flight-session-intro">
         <h2>Start flight / End flight</h2>
-        <p>Verify → details → fuel and oil → save → end.</p>
       </div>
       <button
-        className="button primary"
+        className="button"
         disabled={!flow.aircrafts.length || !!flow.store.loaded.error}
         onClick={() => {
           flow.setVerified(undefined);
@@ -352,7 +353,7 @@ function SessionRow({ flow, session }: SessionProps) {
   const a = flow.aircrafts.find((a) => a.uuid === input.aircraftUuid);
   return (
     <div className="flight-session-row">
-      <IconTile icon={AirplaneInFlight} tone="warn" size="md" />
+      <IconTile icon={AirplaneInFlight} tone="blue" size="md" />
       <div className="flight-session-text">
         <span className="flight-session-route">
           <strong>{a?.registration ?? "Aircraft unavailable"}</strong> ·{" "}

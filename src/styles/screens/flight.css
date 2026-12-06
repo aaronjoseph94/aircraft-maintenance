@@ -726,11 +726,16 @@
   box-shadow: var(--shadow);
 }
 
-/* ---------- Start flight / End flight (Flight log) ---------- */
+/* ---------- Start flight / End flight (Flight log) ----------
+ * A compact strip: one line until a preflight is saved, then one row per
+ * flight in progress, so the log itself stays near the top of the page. */
 .flight-session {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3);
+}
+.panel.flight-session {
+  padding: var(--space-4) var(--card-pad);
 }
 .flight-session-head {
   display: flex;
@@ -769,8 +774,11 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 14px;
-  padding: 16px 0;
+  padding: var(--space-3) 0 0;
   border-top: 1px solid var(--border);
+}
+.flight-session .flight-session-row + .flight-session-row {
+  margin-top: var(--space-3);
 }
 .flight-session .flight-session-row > div {
   flex: initial;
@@ -843,24 +851,7 @@
   }
 }
 
-/* Entry motion for mouse-and-keyboard screens only; tokens.css stops it
- * under prefers-reduced-motion. A touch screen gets the content at once. */
-@media (hover: hover) and (pointer: fine) {
-  .flight-session-row,
-  .flight-paused-row,
-  .flight-guided-draft,
-  .flight-guided-readings {
-    animation: rise var(--dur-slow) var(--ease) both;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .flight-session-row,
-  .flight-paused-row,
-  .flight-guided-draft,
-  .flight-guided-readings {
-    animation: none;
-  }
   .flight-delta,
   .flight-attest,
   .flight-segmented span,

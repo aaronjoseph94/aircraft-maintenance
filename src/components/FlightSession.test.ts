@@ -201,11 +201,26 @@ describe("FlightSessions", () => {
     expect(stored().map((f) => f.uuid)).toEqual([SECOND]);
   });
 
+  it("keeps Start flight a secondary button, with no step line under the title", () => {
+    const html = render();
+    expect(html).toMatch(/<button class="button">.*Start flight<\/button>/s);
+    expect(html).not.toContain('class="button primary"');
+    expect(html).not.toContain("Verify → details");
+  });
+
+  it("shows where a preflight is kept only once a flight is started", () => {
+    const note = "Preflight is saved in this browser on this device.";
+    expect(render()).not.toContain(note);
+    ui.states = [];
+    store([saved(FIRST, 0)]);
+    expect(render()).toContain(note);
+  });
+
   it("keeps unreadable saved data and disables Start flight", () => {
     storage.set(key(), "{not json");
     const html = render();
     expect(html).toContain("Saved preflight data could not be read.");
-    expect(html).toMatch(/<button class="button primary" disabled="">/);
+    expect(html).toMatch(/<button class="button" disabled="">/);
     expect(storage.get(key())).toBe("{not json");
   });
 
