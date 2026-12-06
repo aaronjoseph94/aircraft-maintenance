@@ -144,7 +144,9 @@ it("atomically persists file tasks to templates and inspections with server acce
   expect(state!.taskCards![0]).toMatchObject({
     inspectionUuid: "demo-insp-1",
     itemCode: "A1",
+    // A template: never worked, so it stays a draft with no completion date.
     status: "draft",
+    completionDate: "",
     technicianSignoff: null,
   });
   await expectDerivedColumns(
