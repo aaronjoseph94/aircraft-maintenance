@@ -136,20 +136,39 @@ test("the monthly budget is saved up to $200 and shown again after a reload", as
   await expect(page.getByText("This month: $0.00 of $200.00")).toBeVisible();
 });
 
-for (const over of ["250", "200.01", "0", ""])
-  test(`a monthly budget of "${over}" is refused beside its field and not saved`, async ({
+const BUDGET_LABEL = "Monthly budget (US dollars)";
+const BUDGET_HINT =
+  "Plan fees aren't counted; pick a plan that fits the budget.";
+const RANGE_MESSAGE = "Enter a monthly budget over $0 and up to $200.";
+const CENTS_MESSAGE = "Enter the monthly budget in whole cents, as in 12.34.";
+
+for (const [entered, message] of [
+  ["250", RANGE_MESSAGE],
+  ["200.01", RANGE_MESSAGE],
+  ["0", RANGE_MESSAGE],
+  ["", RANGE_MESSAGE],
+  ["12.345", CENTS_MESSAGE],
+  ["0.001", CENTS_MESSAGE],
+])
+  test(`a monthly budget of "${entered}" is refused on save, beside its field, and not saved`, async ({
     page,
   }) => {
     await openDemo(page);
     await page.goto("/settings#system");
     const settings = flightTrackingForm(page);
-    await settings.getByLabel("Monthly budget (US dollars)").fill(over);
+    const budget = settings.getByLabel(BUDGET_LABEL);
+    await budget.fill(entered);
+    await expect(settings.getByRole("alert")).toHaveCount(0);
+    await expect(budget).not.toHaveAttribute("aria-invalid", "true");
+    await budget.press("Enter");
     const alert = settings.getByRole("alert");
-    await expect(alert).toHaveText(
-      "Enter a monthly budget over $0 and up to $200.",
-    );
+    await expect(alert).toHaveText(message);
     await expect(alert.locator("button, input, a, select")).toHaveCount(0);
-    await settings.getByLabel("Monthly budget (US dollars)").press("Enter");
+    await expect(budget).toHaveAttribute("aria-invalid", "true");
+    await expect(budget).toHaveAccessibleName(BUDGET_LABEL);
+    await expect(budget).toHaveAccessibleDescription(
+      `${BUDGET_HINT} ${message}`,
+    );
     await expect(page.getByText("Flight tracking settings saved.")).toHaveCount(
       0,
     );
@@ -162,10 +181,14 @@ test("a decimal comma in the monthly budget is refused, never read as a larger n
   await openDemo(page);
   await page.goto("/settings#system");
   const settings = flightTrackingForm(page);
-  await settings.getByLabel("Monthly budget (US dollars)").fill("7,5");
+  const budget = settings.getByLabel(BUDGET_LABEL);
+  await budget.fill("7,5");
+  await budget.press("Enter");
   await expect(settings.getByRole("alert")).toHaveText(COMMA_MESSAGE);
-  await settings.getByLabel("Monthly budget (US dollars)").fill("7.5");
+  await budget.fill("7.5");
   await expect(settings.getByRole("alert")).toHaveCount(0);
+  await expect(budget).not.toHaveAttribute("aria-invalid", "true");
+  await expect(budget).toHaveAccessibleDescription(BUDGET_HINT);
 });
 
 test("a saved key is hinted in its field, never filled in", async ({

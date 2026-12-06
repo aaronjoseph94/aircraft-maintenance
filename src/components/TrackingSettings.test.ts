@@ -102,8 +102,9 @@ const NAMES = ["enabled", "provider", "key", "monthlyBudgetUsd"];
 const SERVER_FAILURE = new Error(
   "[CONVEX M(trackingSettings:saveSettings)] Server Error",
 );
-const ALERT = /<p role="alert">([^<]*)</g;
+const ALERT = /<p [^>]*role="alert"[^>]*>([^<]*)</g;
 const SAVED = "Flight tracking settings saved.";
+const HINT = "Plan fees aren't counted; pick a plan that fits the budget.";
 const KEY_SAVED = "The key was saved, but the settings were not.";
 const KEY_SAVED_ADVICE = `${KEY_SAVED} Check the connection and access, then save again.`;
 
@@ -169,6 +170,31 @@ function render(
 function fresh(...args: Parameters<typeof render>) {
   hooks.states = [];
   return render(...args);
+}
+
+/**
+ * What assistive technology is given for the budget field, read from the
+ * markup: its label, the text of each element its aria-describedby names,
+ * and its aria-invalid and aria-required.
+ */
+function budgetWiring(html: string) {
+  const input = html.match(/<input[^>]*name="monthlyBudgetUsd"[^>]*>/)![0];
+  const attr = (tag: string, name: string) =>
+    tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
+  const quote = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const unescape = (text?: string) => text?.replaceAll("&#x27;", "'");
+  const textOf = (pattern: string) =>
+    unescape(html.match(new RegExp(pattern))?.[1]);
+  const id = quote(attr(input, "id")!);
+  const refs = (attr(input, "aria-describedby") ?? "")
+    .split(" ")
+    .filter(Boolean);
+  return {
+    name: textOf(`<label for="${id}">([^<]*)</label>`),
+    description: refs.map((ref) => textOf(`id="${quote(ref)}"[^>]*>([^<]*)<`)),
+    invalid: attr(input, "aria-invalid"),
+    required: attr(input, "aria-required"),
+  };
 }
 
 const alerts = (html: string) => [...html.matchAll(ALERT)].map((m) => m[1]);
@@ -340,18 +366,77 @@ describe("the budget field's range", () => {
       "Type the number in plain digits, as in 2342.5.",
     );
   });
+});
 
-  it("shows the refusal beside the field and sends nothing", async () => {
+describe("the budget field's refusal", () => {
+  const budget = () =>
+    control("monthlyBudgetUsd") as Props & Record<string, unknown>;
+
+  it("says nothing while the figure is typed, whatever it is", () => {
     render({ status: status() });
+    for (const typed of ["2", "25", "250", "", "7,5"]) {
+      type("monthlyBudgetUsd", typed);
+      const html = render({ status: status() });
+      expect(alerts(html)).toEqual([]);
+      expect(budget()["aria-invalid"]).toBeUndefined();
+    }
+  });
+
+  it("refuses on submit, sends nothing, and shows the refusal as an error alert", async () => {
+    render({ status: status() });
+    type("key", KEY);
     type("monthlyBudgetUsd", "250");
+    render({ status: status() });
+    await submit();
     const html = render({ status: status() });
     expect(alerts(html)).toEqual([
       "Enter a monthly budget over $0 and up to $200.",
     ]);
-    expect(control("monthlyBudgetUsd")).toMatchObject({ "aria-invalid": true });
-    await submit();
+    expect(html).toMatch(/<p [^>]*role="alert" class="error"/);
     expect(backend.saveTrackingSettings).not.toHaveBeenCalled();
     expect(backend.updateTrackingKey).not.toHaveBeenCalled();
+  });
+
+  it("words a comma on submit in the fork's number-entry words", async () => {
+    render({ status: status() });
+    type("monthlyBudgetUsd", "7,5");
+    render({ status: status() });
+    await submit();
+    expect(alerts(render({ status: status() }))).toEqual([
+      DECIMAL_COMMA_MESSAGE,
+    ]);
+  });
+
+  it("gives the field its name and the hint as description, and adds the refusal to both once refused", async () => {
+    const before = budgetWiring(render({ status: status() }));
+    expect(before).toEqual({
+      name: "Monthly budget (US dollars)",
+      description: [HINT],
+      invalid: undefined,
+      required: "true",
+    });
+    type("monthlyBudgetUsd", "250");
+    render({ status: status() });
+    await submit();
+    expect(budgetWiring(render({ status: status() }))).toEqual({
+      name: "Monthly budget (US dollars)",
+      description: [HINT, "Enter a monthly budget over $0 and up to $200."],
+      invalid: "true",
+      required: "true",
+    });
+  });
+
+  it("withdraws the refusal as soon as the figure is edited", async () => {
+    render({ status: status() });
+    type("monthlyBudgetUsd", "250");
+    render({ status: status() });
+    await submit();
+    expect(alerts(render({ status: status() }))).toHaveLength(1);
+    type("monthlyBudgetUsd", "25");
+    const html = render({ status: status() });
+    expect(alerts(html)).toEqual([]);
+    expect(budgetWiring(html)).toMatchObject({ description: [HINT] });
+    expect(budget()["aria-invalid"]).toBeUndefined();
   });
 });
 

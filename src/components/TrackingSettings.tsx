@@ -14,7 +14,7 @@
  * values; the form no longer edits them. Keys belong to the customer: typed
  * here, sealed on the server, never sent back.
  */
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import type { Backend } from "../data/backend";
 import { useWorkspace } from "../data/store";
 import { MAX_MONTHLY_CAP_USD, isWholeCents } from "../domain/monthlyCap";
@@ -134,21 +134,18 @@ function SettingsForm({
   const { online, connected } = useWorkspace();
   const edit = useFormEntries(status);
   const { busy, error, save } = useSaveSettings(status, edit, onSaved, onStale);
-  const problem = budgetProblem(edit.budget);
   return (
     <form
       aria-label="Flight tracking settings"
       className="tracking-settings"
-      onSubmit={submitHandler(problem, save, onStart)}
+      onSubmit={submitHandler(edit, save, onStart)}
     >
-      <SettingsFields
-        status={status}
-        edit={edit}
-        problem={problem}
-        busy={busy}
-      />
-      {problem && <p role="alert">{problem}</p>}
-      {error && <p role="alert">{error}</p>}
+      <SettingsFields status={status} edit={edit} busy={busy} />
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
       <button
         className="button primary"
         disabled={busy || !online || !connected}
@@ -160,15 +157,19 @@ function SettingsForm({
 }
 
 // "Saved" is about the last save: it goes as soon as another is tried, even
-// one the budget field refuses.
+// one the budget field refuses. The budget is checked here, on submit, so its
+// refusal is read out once; a refusal per keystroke would be read out on
+// every character.
 function submitHandler(
-  problem: string,
+  edit: FormEntries,
   save: () => Promise<void>,
   onStart: () => void,
 ) {
   return (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     onStart();
+    const problem = budgetProblem(edit.budget);
+    edit.refuseBudget(problem);
     if (!problem) void save();
   };
 }
@@ -176,12 +177,10 @@ function submitHandler(
 function SettingsFields({
   status,
   edit,
-  problem,
   busy,
 }: {
   status: TrackingStatus;
   edit: FormEntries;
-  problem: string;
   busy: boolean;
 }) {
   return (
@@ -200,7 +199,7 @@ function SettingsFields({
       />
       <BudgetField
         value={edit.budget}
-        invalid={Boolean(problem)}
+        error={edit.budgetError}
         onChange={edit.setBudget}
       />
     </fieldset>
@@ -238,29 +237,66 @@ function KeyField({
   );
 }
 
+// The refusal sits directly under the field and is named by its
+// aria-describedby after the hint, so a screen reader reads both with it.
 function BudgetField({
   value,
-  invalid,
+  error,
   onChange,
 }: {
   value: string;
-  invalid: boolean;
+  error: string;
   onChange: (value: string) => void;
 }) {
+  const errorId = useId() + "-error";
   return (
-    <Field
-      label="Monthly budget (US dollars)"
-      hint="Plan fees aren't counted; pick a plan that fits the budget."
-    >
-      <input
-        name="monthlyBudgetUsd"
-        inputMode="decimal"
-        required
-        aria-invalid={invalid ? true : undefined}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </Field>
+    <div className="tracking-budget">
+      <Field
+        label="Monthly budget (US dollars)"
+        hint="Plan fees aren't counted; pick a plan that fits the budget."
+      >
+        <BudgetInput
+          value={value}
+          errorId={error ? errorId : undefined}
+          onChange={onChange}
+        />
+      </Field>
+      {error && (
+        <p id={errorId} role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// Field hands `id` and `aria-describedby` (the hint) to its child; the error,
+// when there is one, joins the description.
+function BudgetInput({
+  id,
+  "aria-describedby": hintId,
+  errorId,
+  value,
+  onChange,
+}: {
+  id?: string;
+  "aria-describedby"?: string;
+  errorId?: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const describedBy = [hintId, errorId].filter(Boolean).join(" ");
+  return (
+    <input
+      id={id}
+      name="monthlyBudgetUsd"
+      inputMode="decimal"
+      aria-required="true"
+      aria-invalid={errorId ? true : undefined}
+      aria-describedby={describedBy || undefined}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
   );
 }
 
@@ -295,11 +331,17 @@ function useFormEntries(status: TrackingStatus) {
   const [provider, setProvider] = useState(status.provider);
   const [key, setKey] = useState("");
   const [budget, setBudget] = useState(() => plainDecimal(limitUsd(status)));
+  const [budgetError, setBudgetError] = useState("");
   const [version, setVersion] = useState(status.version);
   const [keyProvider, setKeyProvider] = useState<TrackingProvider>();
   return {
-    ...{ enabled, provider, key, budget, version, keyProvider },
-    ...{ setEnabled, setProvider, setKey, setBudget },
+    ...{ enabled, provider, key, budget, budgetError, version, keyProvider },
+    ...{ setEnabled, setProvider, setKey, refuseBudget: setBudgetError },
+    // Typing again withdraws the refusal; the next submit judges the new text.
+    setBudget: (value: string) => {
+      setBudget(value);
+      setBudgetError("");
+    },
     // A saved key is not sent again, so its field empties.
     applyOutcome: (outcome: SaveOutcome) => {
       setVersion(outcome.version);
