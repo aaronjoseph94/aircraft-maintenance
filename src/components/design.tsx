@@ -4,8 +4,8 @@
  *   breakpoint and theme.
  * Layer: UI. Presentational React components and hooks; no workspace data
  *   beyond the install's aircraft photo address.
- * Dependencies: react, @phosphor-icons/react, src/styles/design.css,
- *   ./brandingImages, ./browserBar.
+ * Dependencies: react, @phosphor-icons/react, src/domain/aircraftArt.ts,
+ *   src/styles/design.css, ./brandingImages, ./browserBar.
  *
  * Screens build from these and from the global primitives in src/styles.css
  * (.button, .panel, .field, tables), styled by the tokens in
@@ -37,6 +37,11 @@ import {
   X,
   type IconWeight,
 } from "@phosphor-icons/react";
+import {
+  AIRCRAFT_PICTURE_BOX,
+  builtInArtFor,
+  type AircraftArtType,
+} from "../domain/aircraftArt";
 import { useBrandingImageSrc } from "./brandingImages";
 import { paintBrowserBar } from "./browserBar";
 import "../styles/design.css";
@@ -49,9 +54,6 @@ const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
 const THEME_SWITCHING_CLASS = "theme-switching";
 const INLINE_ICON_SIZE = 18;
 const TILE_ICON_SIZES = { lg: 22, md: 20, sm: 18 } as const;
-const AIRCRAFT_SRC = "/branding/aircraft.webp";
-// The picture's pixel size; the img reserves its box before it loads.
-const AIRCRAFT_PIXELS = { width: 640, height: 250 } as const;
 const AIRCRAFT_WIDTH = 128;
 const PILL_ICON_SIZE = 14;
 // A status needs a word and an icon, never colour alone; each tone has one.
@@ -970,12 +972,14 @@ export function Wordmark({
 }
 
 /**
- * The aircraft picture, shown small on a white card with a fine drop shadow;
- * the same picture for every aircraft without its own photo. It is the
- * install's default aircraft photo when one is set, else the bundled photo,
+ * The aircraft picture for an aircraft without its own photo, shown small on
+ * a white card with a fine drop shadow. It is the install's default aircraft
+ * photo when one is set, else the built-in picture of the aircraft's type,
  * which also shows when the install's fails to load (offline at a version
  * the device lacks, or removed). Loaded only when it nears the screen.
  *
+ * @param props.aircraft - The aircraft whose type picks the built-in
+ *   picture; without one, the stock picture.
  * @param props.width - In CSS pixels; defaults to 128. The height follows
  *   the picture's proportions, and the picture never outgrows its container.
  * @param props.alt - Its name, where the picture is the content (a preview
@@ -983,10 +987,12 @@ export function Wordmark({
  *   readers.
  */
 export function AircraftArt({
+  aircraft,
   width = AIRCRAFT_WIDTH,
   className,
   alt,
 }: {
+  aircraft?: AircraftArtType;
   width?: number;
   className?: string;
   alt?: string;
@@ -994,9 +1000,13 @@ export function AircraftArt({
   const photo = useBrandingImageSrc("aircraftPhoto");
   // Keyed by address, so a new version is tried again after a failure.
   const [failed, setFailed] = useState<string>();
-  const src = photo !== undefined && photo !== failed ? photo : AIRCRAFT_SRC;
+  const src =
+    photo !== undefined && photo !== failed
+      ? photo
+      : builtInArtFor(aircraft).src;
+  // The img reserves the picture's box before it loads.
   const height = Math.round(
-    (width * AIRCRAFT_PIXELS.height) / AIRCRAFT_PIXELS.width,
+    (width * AIRCRAFT_PICTURE_BOX.height) / AIRCRAFT_PICTURE_BOX.width,
   );
   return (
     <img
