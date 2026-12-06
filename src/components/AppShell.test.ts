@@ -416,8 +416,9 @@ describe("AppShell", () => {
       { aircraftUuid: "ac-1", linkedKind: "flight", linkedUuid: "f-1" },
     ]);
     const notice = log({ saved: saved[0] });
-    expect(notice.match(/Flight saved\./g)).toHaveLength(1);
+    // Its sentence follows after mount, so a static render shows the frame.
+    expect(notice.match(/lp-prompt"/g)).toHaveLength(1);
     expect(notice).toContain(">Done</button>");
-    expect(render(asUser("pilot"))).not.toContain("Flight saved.");
+    expect(render(asUser("pilot"))).not.toContain("lp-prompt");
   });
 });
