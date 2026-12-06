@@ -18,7 +18,7 @@ import {
   failedCallRefundable,
   usdEquivalent,
 } from "./tracking";
-import { withoutLimitedPositions } from "./trackingAccess";
+import { withoutPositions } from "./trackingAccess";
 import {
   TrackingUnavailable,
   parseProviderPosition,
@@ -326,12 +326,8 @@ describe("Flightradar24's storage and credit rules", () => {
         positions: [position("flightaware"), position("flightradar24")],
       },
     } as Snapshot;
-    expect(withoutLimitedPositions(mixed).tracking?.positions).toEqual([
-      position("flightaware"),
-    ]);
-    const plain = {
-      tracking: { positions: [position("airnav")] },
-    } as Snapshot;
-    expect(withoutLimitedPositions(plain)).toBe(plain);
+    expect(withoutPositions(mixed).tracking?.positions).toEqual([]);
+    const none = { tracking: { positions: [] } } as unknown as Snapshot;
+    expect(withoutPositions(none)).toBe(none);
   });
 });

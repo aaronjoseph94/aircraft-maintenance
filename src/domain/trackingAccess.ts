@@ -13,7 +13,6 @@
 import { can, type Aircraft, type Snapshot } from "./model";
 import { pickFields } from "./pickFields";
 import { groupCoversAircraft } from "./programs";
-import { TRACKING_ADAPTERS } from "./trackingProviders";
 import type {
   FleetPosition,
   FleetReport,
@@ -197,22 +196,4 @@ export function scopeTracking(s: Snapshot): TrackingSnapshot | undefined {
 export function withoutPositions(s: Snapshot): Snapshot {
   if (!s.tracking?.positions.length) return s;
   return { ...s, tracking: { ...s.tracking, positions: [] } };
-}
-
-/**
- * A snapshot without the positions of a provider whose terms limit how long its data is kept (Flightradar24, 30
- * days), since the server's daily sweep cannot reach a device's copy
- * (ADR-0021). The screens keep showing them from the live snapshot.
- *
- * @param s - The snapshot received.
- * @returns The same snapshot when it holds none of those positions.
- */
-export function withoutLimitedPositions(s: Snapshot): Snapshot {
-  if (!s.tracking) return s;
-  const { positions } = s.tracking;
-  const kept = positions.filter(
-    (p) => TRACKING_ADAPTERS[p.provider].storageLimitMs === undefined,
-  );
-  if (kept.length === positions.length) return s;
-  return { ...s, tracking: { ...s.tracking, positions: kept } };
 }
