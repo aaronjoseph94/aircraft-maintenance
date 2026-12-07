@@ -226,8 +226,16 @@ describe("the panel", () => {
     const html = render(status({ settings: enabled, nearCap: true }));
     expect(html).toContain(">Needs a key<");
     expect(html).toMatch(
-      /ds-tone-warn" role="alert"><div class="ds-notice-body">80% of this month&#x27;s Ask AI budget is used\.</,
+      /ds-tone-warn"><div class="ds-notice-body">80% of this month&#x27;s Ask AI budget is used\.</,
     );
+  });
+
+  it("does not announce the near-cap warning as an alert: it stands until the month turns", () => {
+    const enabled = { ...DEFAULT_ASSISTANT_SETTINGS, enabled: true };
+    const html = render(status({ settings: enabled, nearCap: true }));
+    expect(html).toContain("80% of this month");
+    expect(html).not.toContain('role="alert"');
+    expect(html).not.toContain('role="status"');
   });
 
   it("shows the demo's notice in place of the form, and no key field", () => {

@@ -144,11 +144,7 @@ function AssistantRow(props: {
       status={assistantPill(status)}
       summary={monthLine(status)}
     >
-      {status.nearCap && (
-        <NoticeBar tone="warn" role="alert">
-          {NEAR_CAP_NOTICE}
-        </NoticeBar>
-      )}
+      {status.nearCap && <NoticeBar tone="warn">{NEAR_CAP_NOTICE}</NoticeBar>}
       <p className="set-hint">
         Answers questions about the app and about each person&apos;s own
         records, read only. Each question, and the record details needed to
