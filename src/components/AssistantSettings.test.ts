@@ -5,9 +5,10 @@
  *   follow the model, the address and its notice for Other), the refusals
  *   of a cap or price out of range, what a save sends, and a key that is
  *   never shown, trimmed, sent once and gone from the page once it saves or
- *   the dialog closes, and that its button waits while the form holds an
+ *   the dialog closes, that its button waits while the form holds an
  *   unsaved change, so no key is sealed for a provider or address the form
- *   has not saved.
+ *   has not saved, and that only a system administrator's device reads the
+ *   settings status.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/AssistantSettings.tsx, react-dom/server,
  *   src/data/demo.ts (seed), src/domain (assistantProviders,
@@ -15,7 +16,8 @@
  *
  * Server rendering keeps no state, so a react mock keeps useState values in
  * call order and the JSX runtime mock collects each control's props by its
- * name: a test renders, acts through those props, and renders again.
+ * name: a test renders, acts through those props, and renders again. It runs
+ * no effects either; a test of what the block asks the server turns them on.
  */
 // @vitest-environment node
 import { readFileSync } from "node:fs";
@@ -50,11 +52,15 @@ const hooks = vi.hoisted(() => ({
   next: 0,
   controls: new Map<string, unknown>(),
   workspace: {} as Record<string, unknown>,
+  runEffects: false,
 }));
 vi.mock("react", async (importOriginal) => {
   const react = await importOriginal<typeof import("react")>();
   return {
     ...react,
+    useEffect: (effect: () => void) => {
+      if (hooks.runEffects) effect();
+    },
     useState: (initial: unknown) => {
       const slot = hooks.next++;
       if (!(slot in hooks.states))
@@ -118,7 +124,10 @@ const ADDRESS_NOTICE =
   "Questions and record details are sent to this address. Use only a provider your organization has an agreement with.";
 const ALERT = /<p [^>]*role="alert"[^>]*>([^<]*)</g;
 
-type Calls = Pick<Backend, "saveAssistantSettings" | "updateAssistantKey">;
+type Calls = Pick<
+  Backend,
+  "assistantStatus" | "saveAssistantSettings" | "updateAssistantKey"
+>;
 let backend: { [Call in keyof Calls]: Mock<Calls[Call]> };
 
 function status(over: Partial<AssistantStatus> = {}): AssistantStatus {
@@ -179,7 +188,9 @@ beforeEach(() => {
   hooks.states = [];
   hooks.controls = new Map();
   hooks.workspace = {};
+  hooks.runEffects = false;
   backend = {
+    assistantStatus: vi.fn<Calls["assistantStatus"]>(async () => status()),
     saveAssistantSettings: vi.fn<Calls["saveAssistantSettings"]>(
       async () => null,
     ),
@@ -225,6 +236,22 @@ describe("the panel", () => {
     expect(html).not.toContain("<form");
     expect(html).not.toContain("Update Ask AI key");
     expect(render(status())).not.toContain(DEMO_KEYS_UNAVAILABLE);
+  });
+});
+
+describe("what the block asks the server", () => {
+  it("reads the settings status once for a system administrator", () => {
+    hooks.runEffects = true;
+    render();
+    expect(backend.assistantStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads nothing for anyone else, or in the demo", () => {
+    hooks.runEffects = true;
+    render(undefined, { admin: false });
+    render(undefined, { admin: false, demo: true });
+    render(undefined, { demo: true });
+    expect(backend.assistantStatus).not.toHaveBeenCalled();
   });
 });
 
