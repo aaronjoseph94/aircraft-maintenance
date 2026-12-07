@@ -2,7 +2,7 @@
  * Responsibility: Pins who reaches which screen through the app shell, the
  *   desktop menu's buttons, panels and counts, the account panel, the
  *   screen title, the footer, the Log flight button and its logbook-photo
- *   notice.
+ *   notice, and the Ask AI button every role has on the top bar.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/AppShell.tsx, MainMenu.tsx, AccountMenu.tsx,
  *   shellData.ts, src/data/demo.ts (demoSnapshot),
@@ -390,6 +390,20 @@ describe("AppShell", () => {
       view.breakpoint = breakpoint;
       expect(render(asUser("pilot"))).toContain("Log flight");
       expect(render(asUser("owner"))).not.toContain("Log flight");
+    }
+  });
+
+  it("puts one Ask AI button on the top bar at every width, for every role", () => {
+    for (const breakpoint of ["desktop", "tablet", "phone"]) {
+      view.breakpoint = breakpoint;
+      for (const role of MENU_ROLES) {
+        const html = render(roleSnapshot(role));
+        expect([breakpoint, role, html.match(/aria-label="Ask AI"/g)]).toEqual([
+          breakpoint,
+          role,
+          ['aria-label="Ask AI"'],
+        ]);
+      }
     }
   });
 

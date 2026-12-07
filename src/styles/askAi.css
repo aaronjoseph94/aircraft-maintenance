@@ -16,6 +16,45 @@
 .topbar-status .ask-ai-button[aria-expanded="true"] {
   background: var(--band-ink);
 }
+/* The phone bar has room for three 44px controls beside the product name
+ * (largeText.css counts them), and the Ask AI button is a fourth. The online
+ * circle, which only says all is as usual, gives its room up and keeps its
+ * word for screen readers; Offline changes what can be saved, so it keeps its
+ * chip. */
+@media (max-width: 759px) {
+  .topbar:has(.ask-ai-button) .connection.live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+  }
+}
+/* Offline, the chip keeps its word, and the name beside it and the four
+ * controls no longer fits whole below these widths (about 400px, and 468px in
+ * Larger text), so it gives way as largeText.css already does under 380px in
+ * Larger text: the tab bar's Overview is the same link. */
+@media (max-width: 399px) {
+  .topbar:has(.ask-ai-button):has(.connection.offline) .topbar-title {
+    display: none;
+  }
+  .topbar:has(.ask-ai-button):has(.connection.offline) .topbar-status {
+    margin-left: auto;
+  }
+}
+@media (max-width: 467px) {
+  html.large-text
+    .topbar:has(.ask-ai-button):has(.connection.offline)
+    .topbar-title {
+    display: none;
+  }
+  html.large-text
+    .topbar:has(.ask-ai-button):has(.connection.offline)
+    .topbar-status {
+    margin-left: auto;
+  }
+}
 /* Below the top bar's z-index, so its menus still drop over the sidebar. */
 .ask-ai {
   position: fixed;
