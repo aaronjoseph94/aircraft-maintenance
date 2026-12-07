@@ -5,7 +5,9 @@
  *   follow the model, the address and its notice for Other), the refusals
  *   of a cap or price out of range, what a save sends, and a key that is
  *   never shown, trimmed, sent once and gone from the page once it saves or
- *   the dialog closes.
+ *   the dialog closes, and that its button waits while the form holds an
+ *   unsaved change, so no key is sealed for a provider or address the form
+ *   has not saved.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/AssistantSettings.tsx, react-dom/server,
  *   src/data/demo.ts (seed), src/domain (assistantProviders,
@@ -110,6 +112,8 @@ const SERVER_FAILURE = new Error(
   "[CONVEX A(assistantSettings:replaceKey)] Server Error",
 );
 const KEY_NOTICE = "Changing the provider means entering its key again.";
+const SAVE_FIRST =
+  "Save the settings first. A key is sealed for the provider and API address as saved.";
 const ADDRESS_NOTICE =
   "Questions and record details are sent to this address. Use only a provider your organization has an agreement with.";
 const ALERT = /<p [^>]*role="alert"[^>]*>([^<]*)</g;
@@ -462,5 +466,77 @@ describe("the key", () => {
     expect(render(status(), { online: false })).toMatch(
       /<button[^>]*aria-label="Update Ask AI key"[^>]*disabled=""/,
     );
+  });
+});
+
+describe("the key beside an unsaved change", () => {
+  const SECOND_MODEL = ASSISTANT_PROVIDERS.anthropic.models[1].id;
+  const keyButton = (html: string) =>
+    html.match(/<button[^>]*aria-label="Update Ask AI key"[^>]*>/)?.[0] ?? "";
+  const waits = (html: string) =>
+    keyButton(html).includes('disabled=""') && html.includes(SAVE_FIRST);
+  const enabled = (html: string) =>
+    !keyButton(html).includes("disabled") && !html.includes(SAVE_FIRST);
+
+  it("is enabled while the form holds nothing unsaved", () => {
+    expect(enabled(render(status()))).toBe(true);
+  });
+
+  it.each([
+    ["the provider", () => choose("provider", "openai")],
+    ["the model", () => choose("model", SECOND_MODEL)],
+    ["the cap", () => choose("monthlyCapUsd", "40")],
+    [
+      "on or off",
+      () => {
+        control("enabled").onChange!({ target: { checked: true } });
+        render();
+      },
+    ],
+  ])("waits once %s is changed, and cannot be opened", (_part, change) => {
+    render(status());
+    change();
+    const html = render();
+    expect(waits(html)).toBe(true);
+    control("button Update Ask AI key").onClick!();
+    expect(render()).not.toContain('name="key"');
+  });
+
+  it("waits once the address under Other is changed", () => {
+    const other = {
+      ...DEFAULT_ASSISTANT_SETTINGS,
+      provider: "other" as const,
+      model: "any-model",
+      baseUrl: "https://api.example.org",
+    };
+    expect(enabled(render(status({ settings: other })))).toBe(true);
+    choose("baseUrl", "https://elsewhere.example.org");
+    expect(waits(render())).toBe(true);
+  });
+
+  it("is enabled again once the change is discarded", () => {
+    render(status());
+    choose("provider", "openai");
+    expect(waits(render())).toBe(true);
+    choose("provider", "anthropic");
+    expect(enabled(render())).toBe(true);
+  });
+
+  it("is enabled again once the settings are saved and reloaded", async () => {
+    render(status());
+    choose("provider", "openai");
+    await submit("Ask AI settings");
+    expect(backend.saveAssistantSettings).toHaveBeenCalledTimes(1);
+    hooks.states = [];
+    const reloaded = status({
+      settings: {
+        ...DEFAULT_ASSISTANT_SETTINGS,
+        ...ASSISTANT_PROVIDERS.openai.models[0].prices,
+        provider: "openai",
+        model: ASSISTANT_PROVIDERS.openai.models[0].id,
+        version: 1,
+      },
+    });
+    expect(enabled(render(reloaded))).toBe(true);
   });
 });

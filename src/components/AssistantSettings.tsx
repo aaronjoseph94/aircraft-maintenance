@@ -31,11 +31,13 @@ import {
   KEY_CHANGE_NOTICE,
   NEAR_CAP_NOTICE,
   OTHER_ADDRESS_NOTICE,
+  SAVE_FIRST_NOTICE,
   SETTINGS_FAILED,
   assistantPill,
   checkSettings,
   chooseModel,
   chooseProvider,
+  isDirty,
   leavesKeyUnusable,
   monthLine,
   numbersOf,
@@ -152,26 +154,49 @@ function AssistantRow(props: {
         records, read only. Each question, and the record details needed to
         answer it, go to the provider chosen here. It stops at the monthly cap.
       </p>
-      <SettingsForm
+      <SettingsAndKey
         key={status.settings.version}
-        saved={status.settings}
-        onSaved={() => onChanged(SETTINGS_SAVED)}
-        onStale={onChanged}
+        status={status}
+        onChanged={onChanged}
       />
-      <KeyRow status={status} onSaved={() => onChanged(KEY_SAVED)} />
       {notice && <p role="status">{notice}</p>}
     </IntegrationRow>
   );
 }
 
+// The form's entries live here so the key row can tell whether the form holds
+// an unsaved change. Keyed by version, a save or a reload starts both afresh.
+function SettingsAndKey(props: {
+  status: AssistantStatus;
+  onChanged: (message: string) => void;
+}) {
+  const { status, onChanged } = props;
+  const edit = useEntries(status.settings);
+  return (
+    <>
+      <SettingsForm
+        edit={edit}
+        saved={status.settings}
+        onSaved={() => onChanged(SETTINGS_SAVED)}
+        onStale={onChanged}
+      />
+      <KeyRow
+        status={status}
+        unsaved={isDirty(status.settings, edit.entries)}
+        onSaved={() => onChanged(KEY_SAVED)}
+      />
+    </>
+  );
+}
+
 function SettingsForm(props: {
+  edit: SettingsEdit;
   saved: Settings;
   onSaved: () => void;
   onStale: (message: string) => void;
 }) {
-  const { saved, onSaved, onStale } = props;
+  const { edit, saved, onSaved, onStale } = props;
   const offline = useWorkspace((x) => !x.online || !x.connected);
-  const edit = useEntries(saved);
   const { busy, error, submit } = useSettingsSave(edit, onSaved, onStale);
   return (
     <form
@@ -370,8 +395,15 @@ function TextField(props: {
   );
 }
 
-function KeyRow(props: { status: AssistantStatus; onSaved: () => void }) {
-  const { status, onSaved } = props;
+// The server seals a key for the provider and address it has saved, and saving
+// a key reloads the form, so an unsaved change is saved before a key is typed.
+// The dialog is also kept shut while one is held, whatever fires the button.
+function KeyRow(props: {
+  status: AssistantStatus;
+  unsaved: boolean;
+  onSaved: () => void;
+}) {
+  const { status, unsaved, onSaved } = props;
   const offline = useWorkspace((x) => !x.online || !x.connected);
   const [open, setOpen] = useState(false);
   const info = ASSISTANT_PROVIDERS[status.settings.provider];
@@ -380,10 +412,11 @@ function KeyRow(props: { status: AssistantStatus; onSaved: () => void }) {
       <KeyRowText info={info} configured={status.configured} />
       <UpdateButton
         label="Update Ask AI key"
-        disabled={offline}
+        disabled={offline || unsaved}
         onClick={() => setOpen(true)}
       />
-      {open && (
+      {unsaved && <p className="set-hint">{SAVE_FIRST_NOTICE}</p>}
+      {open && !unsaved && (
         <KeyDialog
           provider={info.label}
           version={status.settings.version}
