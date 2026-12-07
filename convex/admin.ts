@@ -5,8 +5,8 @@
  *   change is audited.
  * Dependencies: @convex-dev/auth/server, convex (access, certifications,
  *   programContext, memberships, accountGuards, pushSubscriptions,
- *   validators, userErrors), src/domain (certifications, releaseStatements,
- *   logbookWording, programs, accountRules).
+ *   mcpTokens, validators, userErrors), src/domain (certifications,
+ *   releaseStatements, logbookWording, programs, accountRules).
  */
 import { certificationsSchema } from "../src/domain/certifications";
 import { releaseStatementsSchema } from "../src/domain/releaseStatements";
@@ -33,6 +33,7 @@ import {
 } from "@convex-dev/auth/server";
 import { admin, audit } from "./access";
 import { syncMemberships } from "./memberships";
+import { revokeMcpTokens } from "./mcpTokens";
 import { forgetDevices } from "./pushSubscriptions";
 import { permission } from "./validators";
 import {
@@ -197,8 +198,8 @@ export const accountForReset = internalQuery({
 });
 
 /**
- * Sets an account's password, ends its sessions and unlocks it; audits
- * "user.password_reset".
+ * Sets an account's password, ends its sessions, revokes its AI tool tokens
+ * and unlocks it; audits "user.password_reset".
  *
  * @param id - The account.
  * @param password - 15 or more characters, not a common one (ADR-0009).
@@ -226,7 +227,8 @@ export const resetPassword = action({
 /**
  * Audits a password reset, which also unlocks the account: it clears the
  * failed-sign-in counter and records whether one was cleared. Like the reset
- * sessions, the account's alerted devices are forgotten.
+ * sessions, the account's alerted devices are forgotten and its AI tool
+ * tokens revoked; the row counts them as `mcpTokensRevoked`.
  *
  * @param actorId - The administrator.
  * @param userId - The account reset.
@@ -236,8 +238,9 @@ export const recordPasswordReset = internalMutation({
   handler: async (ctx, args) => {
     const signInLockoutCleared = await clearSignInLockout(ctx, args.userId);
     await forgetDevices(ctx, args.userId);
+    const mcpTokensRevoked = await revokeMcpTokens(ctx, args.userId);
     await audit(ctx, args.actorId, "user.password_reset", args.userId, {
-      after: { signInLockoutCleared },
+      after: { signInLockoutCleared, mcpTokensRevoked },
     });
   },
 });
@@ -246,8 +249,8 @@ export const recordPasswordReset = internalMutation({
  * Sets an account's status, administrator flag and groups, and optionally its
  * Flight Programs, name and certifications. A selected program where no
  * chosen group grants read access adds its Observers group. Audits
- * "user.permissions_changed"; disabling ends every session and forgets the
- * account's alerted devices. Certifications are filed as the member's own
+ * "user.permissions_changed"; disabling ends every session, forgets the
+ * account's alerted devices and revokes its AI tool tokens. Certifications are filed as the member's own
  * save files them (`recordCertifications`): a new or changed one waits for
  * approval.
  *
@@ -528,7 +531,8 @@ function accessFields(
 }
 
 // Disabling ends every session, so re-enabling revives none on lost devices,
-// and every alerted device, so none keeps showing the member's alerts.
+// every alerted device, so none keeps showing the member's alerts, and every
+// AI tool token, which would otherwise read again on re-enabling.
 async function endDisabledSessions(
   ctx: MutationCtx,
   actorId: string,
@@ -536,9 +540,10 @@ async function endDisabledSessions(
 ) {
   const sessions = await endSessions(ctx, before._id);
   await forgetDevices(ctx, before._id);
-  if (before.active || sessions)
+  const mcpTokensRevoked = await revokeMcpTokens(ctx, before._id);
+  if (before.active || sessions || mcpTokensRevoked)
     await audit(ctx, actorId, "user.sessions_ended", before._id, {
-      after: { sessions },
+      after: { sessions, mcpTokensRevoked },
     });
 }
 
