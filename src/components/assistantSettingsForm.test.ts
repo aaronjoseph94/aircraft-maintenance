@@ -1,15 +1,21 @@
 /**
  * Responsibility: Pins what the Ask AI settings form decides before it
  *   sends: the cap and price limits with the domain's words, a typed number
- *   read as plain decimals only, when a change leaves the saved key unusable,
+ *   read as plain decimals only, what choosing a provider or model brings
+ *   with it, when a change leaves the saved key unusable,
  *   the status pill and month line, and that a key is checked, trimmed, sent
  *   once and never quoted back.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/assistantSettingsForm.ts,
- *   src/domain/assistantSettings.ts, convex/values.
+ *   src/domain/assistantProviders.ts, src/domain/assistantSettings.ts,
+ *   convex/values.
  */
 import { ConvexError } from "convex/values";
 import { describe, expect, it, vi } from "vitest";
+import {
+  ASSISTANT_PROVIDERS,
+  defaultAssistantModel,
+} from "../domain/assistantProviders";
 import {
   ASSISTANT_BASE_URL_MESSAGE,
   DEFAULT_ASSISTANT_SETTINGS,
@@ -21,6 +27,8 @@ import {
   NEAR_CAP_NOTICE,
   assistantPill,
   checkSettings,
+  chooseModel,
+  chooseProvider,
   leavesKeyUnusable,
   monthLine,
   numbersOf,
@@ -91,6 +99,52 @@ describe("checkSettings", () => {
     expect(
       refusal(check({}, { ...SAVED, baseUrl: "https://x.example.org" })),
     ).toBe(ASSISTANT_BASE_URL_MESSAGE);
+  });
+});
+
+describe("choosing a provider or model", () => {
+  const entries = (numbers: Partial<NumberDraft> = {}) => ({
+    fields: SAVED,
+    numbers: { ...numbersOf(SAVED), ...numbers },
+  });
+
+  it("brings the provider's first model and list prices, and keeps the cap", () => {
+    const start = defaultAssistantModel("openai");
+    const next = chooseProvider(entries({ monthlyCapUsd: "17" }), "openai");
+    expect(next.fields.provider).toBe("openai");
+    expect(next.fields.model).toBe(start.id);
+    expect(next.numbers).toEqual({
+      monthlyCapUsd: "17",
+      inputUsdPerMillion: String(start.prices.inputUsdPerMillion),
+      outputUsdPerMillion: String(start.prices.outputUsdPerMillion),
+    });
+  });
+
+  it("starts Other blank and unpriced, so it is refused until filled in", () => {
+    const next = chooseProvider(entries(), "other");
+    expect([next.fields.model, next.numbers.inputUsdPerMillion]).toEqual([
+      "",
+      "0",
+    ]);
+    expect(refusal(checkSettings(next.fields, next.numbers))).toContain(
+      "Enter",
+    );
+  });
+
+  it("follows a listed model's price, and leaves a typed model's prices", () => {
+    const [first, second] = ASSISTANT_PROVIDERS.anthropic.models;
+    const listed = chooseModel(entries(), second.id);
+    expect(listed.fields.model).toBe(second.id);
+    expect(listed.numbers.inputUsdPerMillion).toBe(
+      String(second.prices.inputUsdPerMillion),
+    );
+    expect(first.prices).not.toEqual(second.prices);
+    const typed = chooseModel(
+      entries({ inputUsdPerMillion: "3.5" }),
+      "my-model",
+    );
+    expect(typed.fields.model).toBe("my-model");
+    expect(typed.numbers.inputUsdPerMillion).toBe("3.5");
   });
 });
 

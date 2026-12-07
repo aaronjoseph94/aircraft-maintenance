@@ -5,7 +5,7 @@
  *   sending a typed key.
  * Layer: UI. Plain functions beside AssistantSettings.tsx; no React.
  * Dependencies: src/data/errors.ts, src/domain (assistantCap,
- *   assistantSettings), ./SettingsBlock (type).
+ *   assistantProviders, assistantSettings), ./SettingsBlock (type).
  *
  * The messages are the domain's, so the form refuses what the server would
  * refuse with the same words. A key is checked, trimmed and sent here, and
@@ -14,8 +14,14 @@
 import { errorText } from "../data/errors";
 import { ASSISTANT_NEAR_CAP_FRACTION } from "../domain/assistantCap";
 import {
+  findAssistantModel,
+  type AssistantProvider,
+} from "../domain/assistantProviders";
+import {
   assistantKeySchema,
   assistantSettingsSchema,
+  withModel,
+  withProvider,
   type AssistantSettings,
   type AssistantStatus,
 } from "../domain/assistantSettings";
@@ -44,6 +50,12 @@ export type NumberField =
 /** The form's numbers as typed, so a half-entered value can be edited. */
 export type NumberDraft = Record<NumberField, string>;
 
+/** What the form holds: the settings it edits and the numbers as typed. */
+export interface Entries {
+  fields: AssistantSettings;
+  numbers: NumberDraft;
+}
+
 /** Plain digits with an optional decimal point: "1e2" is not 100. */
 const PLAIN_DECIMAL = /^(\d+(\.\d*)?|\.\d+)$/;
 
@@ -64,6 +76,42 @@ export function numbersOf(settings: AssistantSettings): NumberDraft {
     monthlyCapUsd: String(settings.monthlyCapUsd),
     inputUsdPerMillion: String(settings.inputUsdPerMillion),
     outputUsdPerMillion: String(settings.outputUsdPerMillion),
+  };
+}
+
+/**
+ * The entries after a provider is chosen.
+ *
+ * @param entries - What the form holds.
+ * @param provider - The provider chosen.
+ * @returns The provider's default model and list prices, no address unless
+ *   it is Other (whose address is kept); the typed cap is kept.
+ */
+export function chooseProvider(
+  { fields, numbers }: Entries,
+  provider: AssistantProvider,
+): Entries {
+  const next = withProvider(fields, provider);
+  return { fields: next, numbers: { ...numbers, ...priceEntries(next) } };
+}
+
+/**
+ * The entries after a model is chosen or typed.
+ *
+ * @param entries - What the form holds.
+ * @param model - The model's name.
+ * @returns The model, with its list prices when the provider lists it; a
+ *   typed or unlisted model keeps the prices as typed.
+ */
+export function chooseModel(
+  { fields, numbers }: Entries,
+  model: string,
+): Entries {
+  const next = withModel(fields, model);
+  const listed = findAssistantModel(fields.provider, model);
+  return {
+    fields: next,
+    numbers: listed ? { ...numbers, ...priceEntries(next) } : numbers,
   };
 }
 
@@ -158,6 +206,13 @@ export async function submitKey(
     const message = errorText(failure, KEY_FAILED);
     return { ok: false, message: message.includes(key) ? KEY_FAILED : message };
   }
+}
+
+function priceEntries(settings: AssistantSettings) {
+  return {
+    inputUsdPerMillion: String(settings.inputUsdPerMillion),
+    outputUsdPerMillion: String(settings.outputUsdPerMillion),
+  };
 }
 
 function typedNumber(text: string): number {
