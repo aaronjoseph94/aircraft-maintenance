@@ -907,6 +907,19 @@ describe("ask: the budget", () => {
     expect(calls).toHaveLength(1);
   });
 
+  // The administrator's change wins over the budget answer: they asked for
+  // the question to stop, and the budget is not what ended it.
+  it("ends with the off message, not the budget answer, when the call that reaches the cap finds Ask AI switched off", async () => {
+    const stub = stubModel(() => ({
+      tools: [{ name: "list_aircraft" }],
+      usage: { prompt_tokens: 300_000, completion_tokens: 0 },
+      hold: () => saveAssistantSettings(world, { enabled: false }),
+    }));
+    await expectRefused(ask(), ASSISTANT_OFF_MESSAGE);
+    expect(stub).toHaveBeenCalledTimes(1);
+    expect(await ledger()).toMatchObject([{ calls: 1 }]);
+  });
+
   it("keeps an answer that was finished when the cap was reached", async () => {
     stubModel([
       {
