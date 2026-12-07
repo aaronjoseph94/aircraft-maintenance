@@ -1,18 +1,22 @@
 /**
  * Responsibility: Pins what the Ask AI sidebar shows: the top-bar button, the
  *   dialog, search results with the kind above the title, the Ask AI button
- *   and the disclosure beside it (or the reason for none), an answer shown as
- *   text, the budget note and a refusal in an alert; and that only the Ask
- *   AI button can send. Typing, Enter, focus and Escape need a browser:
- *   tests/e2e/ask-ai.spec.ts covers them.
+ *   and the disclosure beside it only once the server has said Ask AI is on
+ *   (or the reason for none), an answer shown as text, the budget note and a
+ *   refusal in an alert; that only the Ask AI button can send; and that the
+ *   device asks the server whether Ask AI is on only where a question could
+ *   be asked, and never reads the administrator's settings status. Typing,
+ *   Enter, focus and Escape need a browser: tests/e2e/ask-ai.spec.ts covers
+ *   them.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/AskAI.tsx, askAiOffer.ts, src/data/demo.ts,
  *   tests/fixtures/menuRoles.ts, src/domain/assistantSettings.ts,
  *   react-dom/server.
  *
- * The server render runs no effects and keeps no state, so the sidebar's
- * state is seeded through a mocked useState, told apart by its first value:
- * the open flag is false, the search "", the status undefined, the reply idle.
+ * The server render keeps no state, so the sidebar's state is seeded through
+ * a mocked useState, told apart by its first value: the open flag is false,
+ * the search "", the availability undefined, the reply idle. It runs no
+ * effects either; a test that needs the sidebar's calls turns them on.
  */
 // @vitest-environment node
 import { createElement, type ReactNode } from "react";
@@ -20,10 +24,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
-import {
-  DEFAULT_ASSISTANT_SETTINGS,
-  type AssistantStatus,
-} from "../domain/assistantSettings";
+import type { AssistantAvailability } from "../domain/assistantSettings";
 import type { Snapshot } from "../domain/model";
 import { roleSnapshot } from "../../tests/fixtures/menuRoles";
 import { AskAIButton, AskAIPanel } from "./AskAI";
@@ -34,25 +35,33 @@ const scene = vi.hoisted(() => ({
   open: false,
   query: "",
   reply: { state: "idle" } as Reply,
-  status: undefined as AssistantStatus | undefined,
+  availability: undefined as AssistantAvailability | undefined,
   breakpoint: "desktop",
+  runEffects: false,
 }));
 const workspace = {
   snapshot: demoSnapshot() as Snapshot,
   online: true,
   connected: true,
   demo: false,
-  backend: { askAssistant: vi.fn(), assistantStatus: vi.fn() },
+  backend: {
+    askAssistant: vi.fn(),
+    assistantStatus: vi.fn(),
+    assistantAvailability: vi.fn(),
+  },
 };
 vi.mock("react", async (original) => {
   const real = await original<typeof import("react")>();
   const seeded = (value: unknown) => [value, () => undefined];
   return {
     ...real,
+    useEffect: (effect: () => void) => {
+      if (scene.runEffects) effect();
+    },
     useState: (initial: unknown) => {
       if (initial === false) return seeded(scene.open);
       if (initial === "") return seeded(scene.query);
-      if (initial === undefined) return seeded(scene.status);
+      if (initial === undefined) return seeded(scene.availability);
       if ((initial as Reply).state === "idle") return seeded(scene.reply);
       return real.useState(initial);
     },
@@ -103,26 +112,20 @@ const panel = () =>
   renderToStaticMarkup(createElement(AskAIPanel, { onClose: () => undefined }));
 const askButton = (html: string) =>
   /<button[^>]*>(?:(?!<\/button>).)*Ask AI<\/button>/s.test(html);
-const status = (
-  settings: Partial<AssistantStatus["settings"]>,
-  configured = true,
-) =>
-  ({
-    settings: { ...DEFAULT_ASSISTANT_SETTINGS, enabled: true, ...settings },
-    configured,
-    spentUsd: 0,
-    nearCap: false,
-    month: "2026-12",
-  }) satisfies AssistantStatus;
+const ON: AssistantAvailability = { on: true, provider: "anthropic" };
 
 beforeEach(() => {
   scene.open = false;
   scene.query = "";
   scene.reply = { state: "idle" };
-  scene.status = undefined;
+  scene.availability = undefined;
   scene.breakpoint = "desktop";
+  scene.runEffects = false;
   workspace.snapshot = demoSnapshot();
   Object.assign(workspace, { online: true, connected: true, demo: false });
+  workspace.backend.assistantStatus.mockReset();
+  workspace.backend.assistantAvailability.mockReset();
+  workspace.backend.assistantAvailability.mockResolvedValue(ON);
   vi.stubGlobal("document", { body: {} });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -158,12 +161,14 @@ describe("AskAIPanel", () => {
   });
 
   it("lets only the Ask AI button send: no submit button in the form", () => {
+    scene.availability = ON;
     const html = panel();
     expect(html).not.toContain('type="submit"');
     expect(html).toMatch(/<button[^>]*type="button"[^>]*disabled=""[^>]*>/);
   });
 
   it("enables Ask AI once there is something to ask", () => {
+    scene.availability = ON;
     scene.query = "  ";
     expect(panel()).toMatch(/<button[^>]*disabled=""[^>]*>.*Ask AI<\/button>/s);
     scene.query = "Which aircraft are due?";
@@ -174,18 +179,35 @@ describe("AskAIPanel", () => {
 });
 
 describe("what the sidebar offers", () => {
-  it("names the provider beside the button for an administrator", () => {
-    scene.status = status({ provider: "anthropic" });
+  it("names the provider beside the button once Ask AI is on, for an administrator", () => {
+    scene.availability = ON;
     const html = panel();
     expect(askButton(html)).toBe(true);
     expect(html).toContain(escaped(disclosureText(PROVIDER_LABEL)));
   });
 
-  it("says where a question goes when the provider is not known", () => {
+  it("offers the same to a member who is no administrator", () => {
     workspace.snapshot = roleSnapshot("mechanic");
+    scene.availability = ON;
+    const html = panel();
+    expect(askButton(html)).toBe(true);
+    expect(html).toContain(escaped(disclosureText(PROVIDER_LABEL)));
+  });
+
+  it("names no address for Other, only that the administrator chose it", () => {
+    scene.availability = { on: true, provider: "other" };
     const html = panel();
     expect(askButton(html)).toBe(true);
     expect(html).toContain(escaped(disclosureText(UNKNOWN_PROVIDER)));
+  });
+
+  it("offers neither the button nor the disclosure until the server has answered", () => {
+    scene.availability = undefined;
+    const html = panel();
+    expect(askButton(html)).toBe(false);
+    expect(html).not.toContain("Ask AI sends your question");
+    expect(html).not.toContain(escaped(NOT_SET_UP));
+    expect(html).toContain('aria-label="Search or ask a question"');
   });
 
   it("offers no button in the demo or offline, and says why", () => {
@@ -197,12 +219,12 @@ describe("what the sidebar offers", () => {
     expect(panel()).toContain(escaped(UNAVAILABLE));
   });
 
-  it("offers no button while Ask AI is off or has no key", () => {
-    scene.status = status({ enabled: false });
-    expect(askButton(panel())).toBe(false);
-    expect(panel()).toContain(escaped(NOT_SET_UP));
-    scene.status = status({}, false);
-    expect(panel()).toContain(escaped(NOT_SET_UP));
+  it("offers no button, and says why, while the server says Ask AI is off", () => {
+    scene.availability = { on: false };
+    const html = panel();
+    expect(askButton(html)).toBe(false);
+    expect(html).not.toContain("Ask AI sends your question");
+    expect(html).toContain(escaped(NOT_SET_UP));
   });
 
   it.each(["owner", "board", "noGroup"] as const)(
@@ -234,6 +256,7 @@ describe("search results", () => {
     expect(panel()).not.toContain("Matching records");
     expect(panel()).not.toContain("No records match");
     scene.query = "zzzz-no-such-record";
+    scene.availability = ON;
     expect(panel()).toContain("No records match. Try Ask AI.");
   });
 
@@ -288,6 +311,7 @@ describe("an answer", () => {
   });
 
   it("is announced politely, with Thinking… while it is on its way", () => {
+    scene.availability = ON;
     scene.reply = { state: "asking" };
     const html = panel();
     expect(html).toContain('aria-live="polite"');
@@ -314,6 +338,49 @@ describe("a refusal", () => {
     const alert = panel().match(/role="alert">(.*?<\/div><\/div>)/s)?.[1];
     expect(alert).toContain("Try again later.");
     expect(alert).not.toMatch(/<(button|a|input|select|textarea)\b/);
+  });
+});
+
+describe("what the device asks the server", () => {
+  const { backend } = workspace;
+  const withEffects = () => {
+    scene.runEffects = true;
+    panel();
+  };
+
+  it.each(["admin", "mechanic"] as const)(
+    "asks only whether Ask AI is on, once, for the %s who may ask",
+    (role) => {
+      workspace.snapshot =
+        role === "admin" ? demoSnapshot() : roleSnapshot("mechanic");
+      withEffects();
+      expect(backend.assistantAvailability).toHaveBeenCalledTimes(1);
+      expect(backend.assistantStatus).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["offline", () => Object.assign(workspace, { online: false })],
+    ["not connected", () => Object.assign(workspace, { connected: false })],
+    ["in the demo", () => Object.assign(workspace, { demo: true })],
+    ["an owner view", () => (workspace.snapshot = roleSnapshot("owner"))],
+    ["a board view", () => (workspace.snapshot = roleSnapshot("board"))],
+    [
+      "a member without read",
+      () => (workspace.snapshot = roleSnapshot("noGroup")),
+    ],
+  ])("asks nothing %s", (_state, arrange) => {
+    arrange();
+    withEffects();
+    expect(backend.assistantAvailability).not.toHaveBeenCalled();
+    expect(backend.assistantStatus).not.toHaveBeenCalled();
+  });
+
+  it("never reads the administrator's settings status, in the code either", () => {
+    for (const file of ["AskAI.tsx", "askAiOffer.ts"])
+      expect(readFileSync(`src/components/${file}`, "utf8")).not.toContain(
+        "assistantStatus",
+      );
   });
 });
 

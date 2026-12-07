@@ -4,27 +4,29 @@
  * Layer: UI. Pure functions over what the device already knows; no React,
  *   no I/O.
  * Dependencies: src/domain/assistantProviders.ts (labels),
- *   src/domain/assistantSettings.ts (messages, status type).
+ *   src/domain/assistantSettings.ts (messages, availability type).
  *
  * Search never depends on this: it runs on the device whatever the answer.
- * The sidebar offers asking only where the server would not refuse for a
- * reason the device already knows. The settings status is readable only by
- * system administrators, so for everyone else the provider and whether Ask AI
- * is on are unknown here: the button stays, the disclosure names no provider,
- * and the server's own refusal is shown if Ask AI is off.
+ * The sidebar offers asking only once the server has said Ask AI is on, and
+ * names the provider from its id. Until that answer arrives (or when it
+ * never does), neither the button nor the disclosure is shown, so no one is
+ * offered a question the server would refuse.
  */
-import { ASSISTANT_PROVIDERS } from "../domain/assistantProviders";
+import {
+  ASSISTANT_PROVIDERS,
+  type AssistantProvider,
+} from "../domain/assistantProviders";
 import {
   ASSISTANT_OFF_MESSAGE,
   ASSISTANT_UNAVAILABLE_MESSAGE,
-  type AssistantStatus,
+  type AssistantAvailability,
 } from "../domain/assistantSettings";
 
 /** Why an owner or board view, or a member without read, may not ask. */
 export const ASK_AI_NOT_FOR_VIEW_MESSAGE =
   "Ask AI is not available with your access. Search still works.";
 
-/** Names the provider when the device cannot tell which one it is. */
+/** Names an "Other" provider, whose address the device is never told. */
 export const UNKNOWN_PROVIDER_PHRASE =
   "the AI provider your administrator set up";
 
@@ -36,33 +38,50 @@ export interface AskContext {
   reducedView: boolean;
   /** Read permission in the active Flight Program, or a system administrator. */
   mayRead: boolean;
-  /** Ask AI's status; only a system administrator can read it. */
-  status?: AssistantStatus;
+  /** The server's answer on whether Ask AI is on; none until it arrives. */
+  availability?: AssistantAvailability;
 }
 
-/** Either the Ask AI button with its disclosure, or the reason for none. */
+/**
+ * The Ask AI button with its disclosure, the reason for none, or nothing
+ * while the server has not yet said whether Ask AI is on.
+ */
 export type AskOffer =
-  { kind: "ask"; provider: string } | { kind: "message"; text: string };
+  | { kind: "ask"; provider: string }
+  | { kind: "message"; text: string }
+  | { kind: "none" };
+
+/**
+ * Whether the device should ask the server if Ask AI is on: only where a
+ * question could be asked at all, so an offline device, the demo, an owner or
+ * board view and a member without read permission ask nothing.
+ *
+ * @param context - What the device knows now; its answer is not needed.
+ */
+export function needsAvailability(
+  context: Pick<AskContext, "live" | "reducedView" | "mayRead">,
+): boolean {
+  return context.live && context.mayRead && !context.reducedView;
+}
 
 /**
  * What the sidebar offers for sending a question.
  *
  * @param context - What the device knows now.
  * @returns A message, in the order: offline or demo, owner or board view or
- *   no read permission, and (when the status is known) Ask AI off or without
- *   a key for its provider and address. Otherwise the button, with the
- *   provider's label, or {@link UNKNOWN_PROVIDER_PHRASE} when unknown or
- *   "Other".
+ *   no read permission, and Ask AI off or without a key (the server's
+ *   answer). Nothing while that answer is not in. Otherwise the button, with
+ *   the provider's label, or {@link UNKNOWN_PROVIDER_PHRASE} for "Other".
  */
 export function askOffer(context: AskContext): AskOffer {
   if (!context.live)
     return { kind: "message", text: ASSISTANT_UNAVAILABLE_MESSAGE };
   if (context.reducedView || !context.mayRead)
     return { kind: "message", text: ASK_AI_NOT_FOR_VIEW_MESSAGE };
-  const { status } = context;
-  if (status && !(status.settings.enabled && status.configured))
-    return { kind: "message", text: ASSISTANT_OFF_MESSAGE };
-  return { kind: "ask", provider: providerPhrase(status) };
+  const { availability } = context;
+  if (!availability) return { kind: "none" };
+  if (!availability.on) return { kind: "message", text: ASSISTANT_OFF_MESSAGE };
+  return { kind: "ask", provider: providerPhrase(availability.provider) };
 }
 
 /**
@@ -76,8 +95,8 @@ export function disclosureText(provider: string): string {
   return `Ask AI sends your question, and the record details needed to answer it, to ${provider}. Answers can be wrong: check the record.`;
 }
 
-function providerPhrase(status: AssistantStatus | undefined): string {
-  if (!status || status.settings.provider === "other")
-    return UNKNOWN_PROVIDER_PHRASE;
-  return ASSISTANT_PROVIDERS[status.settings.provider].label;
+function providerPhrase(provider: AssistantProvider): string {
+  return provider === "other"
+    ? UNKNOWN_PROVIDER_PHRASE
+    : ASSISTANT_PROVIDERS[provider].label;
 }

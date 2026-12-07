@@ -1,7 +1,9 @@
 /**
  * Responsibility: Pins when the Ask AI sidebar offers to send a question and
- *   the disclosure beside the button: the message for each state that stops
- *   it, the order those states win in, and the provider the line names.
+ *   the disclosure beside the button: nothing until the server has said Ask AI
+ *   is on, the message for each state that stops it, the order those states
+ *   win in, the provider the line names (from its id, never an address), and
+ *   when the device may ask the server at all.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/askAiOffer.ts, src/domain/assistantProviders.ts,
  *   src/domain/assistantSettings.ts.
@@ -11,11 +13,13 @@ import {
   ASSISTANT_PROVIDERS,
   ASSISTANT_PROVIDER_ORDER,
 } from "../domain/assistantProviders";
+import type { AssistantAvailability } from "../domain/assistantSettings";
 import {
-  DEFAULT_ASSISTANT_SETTINGS,
-  type AssistantStatus,
-} from "../domain/assistantSettings";
-import { askOffer, disclosureText, type AskContext } from "./askAiOffer";
+  askOffer,
+  disclosureText,
+  needsAvailability,
+  type AskContext,
+} from "./askAiOffer";
 
 const UNAVAILABLE =
   "Ask AI needs a connection and a provider key from a system administrator. Search still works.";
@@ -26,26 +30,18 @@ const NOT_FOR_VIEW =
 const UNKNOWN_PROVIDER = "the AI provider your administrator set up";
 
 const READY: AskContext = { live: true, reducedView: false, mayRead: true };
-
-function status(
-  settings: Partial<AssistantStatus["settings"]>,
-  configured = true,
-): AssistantStatus {
-  return {
-    settings: { ...DEFAULT_ASSISTANT_SETTINGS, enabled: true, ...settings },
-    configured,
-    spentUsd: 0,
-    nearCap: false,
-    month: "2026-12",
-  };
-}
+const ON: AssistantAvailability = { on: true, provider: "anthropic" };
 
 describe("askOffer", () => {
-  it("offers the button when nothing is known to stop the server", () => {
-    expect(askOffer(READY)).toEqual({
+  it("offers the button once the server says Ask AI is on", () => {
+    expect(askOffer({ ...READY, availability: ON })).toEqual({
       kind: "ask",
-      provider: UNKNOWN_PROVIDER,
+      provider: ASSISTANT_PROVIDERS.anthropic.label,
     });
+  });
+
+  it("offers nothing, and says nothing, until the server has answered", () => {
+    expect(askOffer(READY)).toEqual({ kind: "none" });
   });
 
   it.each([
@@ -53,13 +49,8 @@ describe("askOffer", () => {
     ["an owner or board view", { ...READY, reducedView: true }, NOT_FOR_VIEW],
     ["a member without read", { ...READY, mayRead: false }, NOT_FOR_VIEW],
     [
-      "Ask AI switched off",
-      { ...READY, status: status({ enabled: false }) },
-      NOT_SET_UP,
-    ],
-    [
-      "Ask AI on with no key for its provider and address",
-      { ...READY, status: status({}, false) },
+      "Ask AI off, or on with no key for its provider and address",
+      { ...READY, availability: { on: false } },
       NOT_SET_UP,
     ],
   ] as const)("offers no button for %s", (_state, context, text) => {
@@ -67,11 +58,11 @@ describe("askOffer", () => {
   });
 
   it("gives the first reason that applies: offline, then view, then off", () => {
-    const everything = {
+    const everything: AskContext = {
       live: false,
       reducedView: true,
       mayRead: false,
-      status: status({ enabled: false }),
+      availability: { on: false },
     };
     expect(askOffer(everything)).toEqual({
       kind: "message",
@@ -81,12 +72,23 @@ describe("askOffer", () => {
       kind: "message",
       text: NOT_FOR_VIEW,
     });
+    expect(
+      askOffer({
+        ...everything,
+        live: true,
+        reducedView: false,
+        mayRead: true,
+      }),
+    ).toEqual({ kind: "message", text: NOT_SET_UP });
   });
 
   it("names each listed provider by its label", () => {
     for (const provider of ASSISTANT_PROVIDER_ORDER) {
       if (provider === "other") continue;
-      const offer = askOffer({ ...READY, status: status({ provider }) });
+      const offer = askOffer({
+        ...READY,
+        availability: { on: true, provider },
+      });
       expect(offer).toEqual({
         kind: "ask",
         provider: ASSISTANT_PROVIDERS[provider].label,
@@ -94,15 +96,19 @@ describe("askOffer", () => {
     }
   });
 
-  it("does not name the address of Other, only that the administrator chose it", () => {
-    const other = status({
-      provider: "other",
-      baseUrl: "https://llm.example-provider.com/v1",
-    });
-    expect(askOffer({ ...READY, status: other })).toEqual({
-      kind: "ask",
-      provider: UNKNOWN_PROVIDER,
-    });
+  it("names no address for Other, only that the administrator chose it", () => {
+    expect(
+      askOffer({ ...READY, availability: { on: true, provider: "other" } }),
+    ).toEqual({ kind: "ask", provider: UNKNOWN_PROVIDER });
+  });
+});
+
+describe("needsAvailability", () => {
+  it("is true only where a question could be asked at all", () => {
+    expect(needsAvailability(READY)).toBe(true);
+    expect(needsAvailability({ ...READY, live: false })).toBe(false);
+    expect(needsAvailability({ ...READY, reducedView: true })).toBe(false);
+    expect(needsAvailability({ ...READY, mayRead: false })).toBe(false);
   });
 });
 
