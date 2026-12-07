@@ -36,9 +36,24 @@ import {
 import type { ToolWorld } from "../tests/fixtures/toolWorld";
 import { restoreWorld } from "../tests/fixtures/trackingWorld";
 
+// Makes answerMcp throw while `failing.message` is set, as a defect in it
+// would; every other test reaches the real one.
+const failing = vi.hoisted(() => ({ message: "" }));
+vi.mock("./mcpProtocol", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./mcpProtocol")>();
+  return {
+    ...real,
+    answerMcp: (...args: Parameters<typeof real.answerMcp>) => {
+      if (failing.message) throw new Error(failing.message);
+      return real.answerMcp(...args);
+    },
+  };
+});
+
 const REALM = 'Bearer realm="mcp"';
 const REALM_INVALID = 'Bearer realm="mcp", error="invalid_token"';
 const INVALID_REQUEST = -32600;
+const INTERNAL_ERROR = -32603;
 const SECOND = 1000;
 const PING = { jsonrpc: "2.0", id: 1, method: "ping" };
 
@@ -51,7 +66,10 @@ beforeEach(async () => {
   vi.setSystemTime(Math.floor(Date.now() / MINUTE) * MINUTE + 10 * SECOND);
   await allowMcp(world);
 });
-afterEach(restoreWorld);
+afterEach(() => {
+  failing.message = "";
+  restoreWorld();
+});
 
 const tokenFor = async (role: "pilot" | "untracked" = "pilot") =>
   (await createToken(world, role)).token;
@@ -384,6 +402,71 @@ describe("a token's allowances", () => {
       ctx.db.query("rateLimits").collect(),
     );
     expect(counters.filter((c) => c.key.startsWith("mcp:"))).toEqual([]);
+  });
+});
+
+describe("a failure nobody expected", () => {
+  const marker = "request-marker-7";
+  const message = (extra = "") =>
+    `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"${marker}"${extra}}}`;
+
+  it("answers one fixed error, uncacheable, with no detail and none of the request", async () => {
+    const token = await tokenFor();
+    failing.message = `boom ${token} at /home/secret/path.ts:1`;
+    const answer = await callMcp(world, message(), token);
+    expect(answer.status).toBe(500);
+    expect(answer.json).toEqual({
+      jsonrpc: "2.0",
+      error: { code: INTERNAL_ERROR, message: "Internal error." },
+    });
+    expect(answer.headers.get("Cache-Control")).toBe("no-store");
+    expect(answer.headers.get("Content-Type")).toBe("application/json");
+    expect(answer.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    for (const secret of [token, "boom", "secret", marker])
+      expect(answer.text).not.toContain(secret);
+  });
+
+  it("writes no change-log row, and the next request is answered as usual", async () => {
+    const token = await tokenFor();
+    const before = await world.t.run((ctx) => ctx.db.query("audit").collect());
+    failing.message = "boom";
+    expect((await callMcp(world, message(), token)).status).toBe(500);
+    failing.message = "";
+    const after = await world.t.run((ctx) => ctx.db.query("audit").collect());
+    expect(after).toHaveLength(before.length);
+    expect((await callMcp(world, PING, token)).status).toBe(200);
+  });
+
+  it("is not what a refusal looks like: a refused request never reaches answerMcp", async () => {
+    failing.message = "boom";
+    expect((await callMcp(world, PING)).status).toBe(401);
+    expect(
+      (await callMcp(world, PING, undefined, { Origin: "x" })).status,
+    ).toBe(403);
+  });
+});
+
+describe("arguments nested past the stack", () => {
+  const nested = (depth: number) =>
+    `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_aircraft","arguments":{"a":${"[".repeat(depth)}${"]".repeat(depth)}}}}`;
+
+  it("are refused as too long, uncacheable, not as a failure of the endpoint", async () => {
+    const answer = await callMcp(world, nested(5000), await tokenFor());
+    expect(answer.status).toBe(200);
+    expect(errorOf(answer)).toEqual({
+      code: -32602,
+      message: "Tool arguments are too long.",
+    });
+    expect(answer.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("still run when they fit: 1,000 levels, and the deepest 4,000 characters allow", async () => {
+    const token = await tokenFor();
+    for (const depth of [1000, 1997]) {
+      const answer = await callMcp(world, nested(depth), token);
+      expect(answer.status, String(depth)).toBe(200);
+      expect(answer.json, String(depth)).toHaveProperty("result.content");
+    }
   });
 });
 

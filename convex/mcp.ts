@@ -39,6 +39,7 @@ const RETRY_AFTER_SECONDS = "60";
 const BEARER = /^Bearer\s+(\S+)$/i;
 const JSON_TYPE = "application/json";
 const TOO_LARGE = "Request body too large.";
+const INTERNAL_ERROR = "Internal error.";
 const INVALID_TOKEN = "Invalid or expired token.";
 // One fixed text for a tool that failed: the failed query is already logged
 // by Convex with its own detail, so none of it goes to a token holder.
@@ -54,35 +55,26 @@ const BAD_TOKEN = {
 /**
  * Answers one MCP message posted with `Authorization: Bearer <token>`.
  *
- * @returns 403 for any Origin header (browsers may not call it); 415 without
- *   a JSON Content-Type; 406 for an Accept without JSON; 401 with
- *   `WWW-Authenticate: Bearer realm="mcp"` for a missing or malformed token
- *   (before any database call); 413 past MAX_MCP_BODY_BYTES, counted over
- *   the bytes read, not the Content-Length sent; 403 while MCP is off; 401
- *   for an unknown, revoked or expired token or a disabled account; 429 with
- *   Retry-After past the token's rate limit; else as answerMcp. Every
- *   refusal is a JSON-RPC error without an id.
+ * @returns 403 for any Origin; 415 without a JSON Content-Type; 406 for an
+ *   Accept without JSON; 401 for a missing or malformed token (before any
+ *   database call) and for an unknown, revoked or expired one or a disabled
+ *   account; 413 past MAX_MCP_BODY_BYTES, counted over the bytes read; 403
+ *   while MCP is off; 429 with Retry-After past the token's limit; else as
+ *   answerMcp. Each refusal is a JSON-RPC error without an id, and a failure
+ *   nobody expected is one fixed 500 (-32603).
  */
 export const serve = httpAction(async (ctx, request) => {
-  const refused = checkTransport(request);
-  if (refused) return refused;
-  const token = bearerToken(request);
-  if (!token) return refuse(401, "Bearer token required.", NO_TOKEN);
-  const hash = await hashMcpToken(token);
-  if (!hash) return refuse(401, INVALID_TOKEN, BAD_TOKEN);
-  const body = await request.arrayBuffer();
-  if (body.byteLength > MAX_MCP_BODY_BYTES) return refuse(413, TOO_LARGE);
-  const admission = await ctx.runMutation(internal.mcpTokens.admit, { hash });
-  if (!admission.ok) return refuseAdmission(admission.refusal);
-  const reply = await answerMcp(
-    new TextDecoder().decode(body),
-    mcpHeaders(request),
-    {
-      specs: assistantToolSpecs(),
-      call: (name, input) => runCallTool(ctx, admission.tokenId, name, input),
-    },
-  );
-  return respond(reply);
+  try {
+    return await serveRequest(ctx, request);
+  } catch {
+    // Whatever failed, the client gets one fixed answer: never the failure's
+    // message or stack, nor any of the request. Convex records the 5xx, and
+    // this server may not log (ADR-0025).
+    return respond({
+      status: 500,
+      body: rpcError(undefined, RPC_ERROR.internalError, INTERNAL_ERROR),
+    });
+  }
 });
 
 /**
@@ -146,6 +138,31 @@ function isRefusal(answer: unknown): boolean {
     entries[0][0] === "error" &&
     typeof entries[0][1] === "string"
   );
+}
+
+async function serveRequest(
+  ctx: ActionCtx,
+  request: Request,
+): Promise<Response> {
+  const refused = checkTransport(request);
+  if (refused) return refused;
+  const token = bearerToken(request);
+  if (!token) return refuse(401, "Bearer token required.", NO_TOKEN);
+  const hash = await hashMcpToken(token);
+  if (!hash) return refuse(401, INVALID_TOKEN, BAD_TOKEN);
+  const body = await request.arrayBuffer();
+  if (body.byteLength > MAX_MCP_BODY_BYTES) return refuse(413, TOO_LARGE);
+  const admission = await ctx.runMutation(internal.mcpTokens.admit, { hash });
+  if (!admission.ok) return refuseAdmission(admission.refusal);
+  const reply = await answerMcp(
+    new TextDecoder().decode(body),
+    mcpHeaders(request),
+    {
+      specs: assistantToolSpecs(),
+      call: (name, input) => runCallTool(ctx, admission.tokenId, name, input),
+    },
+  );
+  return respond(reply);
 }
 
 // A tool that cannot answer is a tool error, not a failed request: the
