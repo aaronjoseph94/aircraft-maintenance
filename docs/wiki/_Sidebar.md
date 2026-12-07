@@ -58,6 +58,7 @@
 
 **Help**
 
+- [Ask AI](Ask-AI.md)
 - [Offline](Offline.md)
 - [What the device keeps](Offline-Device-Data.md)
 - [When the settings change](Install-Settings-Changes.md)
