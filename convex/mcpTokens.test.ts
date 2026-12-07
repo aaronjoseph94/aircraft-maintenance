@@ -2,16 +2,18 @@
  * Responsibility: Pins MCP personal access tokens: the shape the server
  *   accepts, that only a hash is stored and the token is returned once, the
  *   switch, the name, the active and hourly limits, listing and revoking
- *   (own only, audited), what makes a token usable, and the helpers that end
- *   an account's tokens or every token.
+ *   (own only, audited), what makes a token usable, the helpers that end an
+ *   account's tokens or every token, and that tokens come from the secure
+ *   random generator.
  * Layer: Test. convex-test suite; never shipped in the build.
- * Dependencies: vitest, convex/_generated, convex/mcpTokens,
+ * Dependencies: node:fs, vitest, convex/_generated, convex/mcpTokens,
  *   src/domain/mcpTokens, tests/fixtures (assistantWorld, mcpWorld,
  *   toolWorld, trackingWorld).
  *
  * Test tokens are built from the prefix and a repeated character, never
  * written out, so no secret scan reads one as a key.
  */
+import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -377,6 +379,40 @@ describe("the endpoint address", () => {
   it("is null when the deployment names no host", () => {
     vi.stubEnv("CONVEX_SITE_URL", "");
     expect(mcpEndpoint()).toBeNull();
+  });
+});
+
+describe("where a token's randomness comes from", () => {
+  // A structural pin: a token drawn from Math.random is guessable from a few
+  // outputs, and no behavioural test can tell it from a good one.
+  const serverFiles = readdirSync("convex").filter(
+    (name) => /^mcp\w*\.ts$/.test(name) && !name.endsWith(".test.ts"),
+  );
+
+  it("draws newToken's bytes from the platform's secure generator", () => {
+    const source = readFileSync("convex/mcpTokens.ts", "utf8");
+    const start = source.indexOf("function newToken(");
+    const end = source.indexOf("\n}\n", start);
+    expect(start).toBeGreaterThan(-1);
+    // Anchored to a statement, so a comment that names the call cannot pass.
+    expect(source.slice(start, end)).toMatch(
+      /^\s*const \w+ = crypto\.getRandomValues\(new Uint8Array\(/m,
+    );
+  });
+
+  it("uses Math.random in no MCP server file", () => {
+    expect(serverFiles).toEqual(
+      expect.arrayContaining([
+        "mcp.ts",
+        "mcpProtocol.ts",
+        "mcpSettings.ts",
+        "mcpTokens.ts",
+      ]),
+    );
+    const users = serverFiles.filter((name) =>
+      readFileSync(`convex/${name}`, "utf8").includes("Math.random"),
+    );
+    expect(users).toEqual([]);
   });
 });
 
