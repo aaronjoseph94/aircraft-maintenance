@@ -1,5 +1,6 @@
-# Responsibility: Secret-scanning rules: gitleaks' defaults plus a narrow
-#   allowlist of synthetic and published example keys in the tests.
+# Responsibility: Secret-scanning rules: gitleaks' defaults, a rule for the
+#   app's own personal access tokens, and a narrow allowlist of synthetic and
+#   published example keys in the tests.
 # Layer: Config. Read by gitleaks in CI (.github/workflows/ci.yml) and locally.
 # Dependencies: the default rules built into gitleaks 8.30.1.
 #
@@ -8,6 +9,14 @@
 
 [extend]
 useDefault = true
+
+# Tests build their tokens at run time ("amr_pat_" plus 43 repeated letters),
+# so no allowlist entry is needed and a pasted real token is reported.
+[[rules]]
+id = "amr-personal-access-token"
+description = "A personal access token for AI tool connections: amr_pat_ and 43 base64url characters (ADR-0025)"
+regex = '''amr_pat_[A-Za-z0-9_-]{43}'''
+keywords = ["amr_pat_"]
 
 [[allowlists]]
 description = "AES-256 test key: the bytes 0x00 to 0x1f in base64, not a real key"
