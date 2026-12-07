@@ -85,6 +85,11 @@
   letter-spacing: -0.01em;
   line-height: 1.25;
 }
+/* The close button is a touch target at every width. */
+.ask-ai-header .ds-round-button {
+  width: var(--control-h-touch);
+  height: var(--control-h-touch);
+}
 .ask-ai-header p {
   margin: var(--space-1) 0 0;
   color: var(--muted);
@@ -107,6 +112,12 @@
   }
   body:has(> .ask-ai) .topbar {
     margin-right: calc(-1 * var(--ask-ai-width));
+  }
+}
+/* A phone or a finger: every control in the sidebar is 44px, as the shell's. */
+@media (max-width: 759px), (pointer: coarse) {
+  .ask-ai {
+    --control-h: var(--control-h-touch);
   }
 }
 /* Phones: a full-screen sheet over the top bar and the tab bar (z-index 30),
