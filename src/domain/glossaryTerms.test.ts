@@ -102,6 +102,17 @@ describe("glossary entries", () => {
     expect(terms).toContain("Tracking budget");
   });
 
+  it("explains AI tool connections and links MCP to their token", () => {
+    const mcp = glossaryEntry("mcp");
+    expect(mcp.term).toBe("MCP");
+    expect(definitionParts(mcp.definition).filter((p) => p.link)).toEqual([
+      { text: "personal access token", link: "personal-access-token" },
+    ]);
+    expect(glossaryEntry("personal-access-token").term).toBe(
+      "Personal access token",
+    );
+  });
+
   it("calls the product 'the app', so no install shows another product's name", () => {
     const naming = GLOSSARY.filter((e) => /\bthe app\b/i.test(e.definition));
     expect(naming.map((e) => e.id)).toHaveLength(APP_DEFINITIONS);
