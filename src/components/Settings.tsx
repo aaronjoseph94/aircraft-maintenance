@@ -11,8 +11,8 @@
  *   panels it embeds (./AddressVerificationSettings, ./AircraftSpruce,
  *   ./ChangePassword, ./DemoBackup, ./DeviceAlerts, ./EmailSendingSettings,
  *   ./ExpiringDates, ./FaaKeySettings, ./Fleet, ./LargeText,
- *   ./SettingsExtracts, ./SettingsOrganization, ./SettingsSystem,
- *   ./TrackingSettings, ./UserProfile),
+ *   ./McpConnections, ./SettingsExtracts, ./SettingsOrganization,
+ *   ./SettingsSystem, ./TrackingSettings, ./UserProfile),
  *   ./SettingsBlock, ./useDeploymentFeatures, ./design, ./ui,
  *   src/styles/screens/settings.css.
  *
@@ -98,6 +98,7 @@ import { AircraftSpruceAccount } from "./AircraftSpruce";
 import { FaaKeySettings } from "./FaaKeySettings";
 import { AddressVerificationSettings } from "./AddressVerificationSettings";
 import { TrackingSettings } from "./TrackingSettings";
+import { McpConnectionsBlock, McpSwitchBlock } from "./McpConnections";
 import { DemoBackup } from "./DemoBackup";
 import { DeviceAlertsBlock } from "./DeviceAlerts";
 import { LargeTextBlock } from "./LargeText";
@@ -284,6 +285,7 @@ function AccountSection({
       <Group>
         <PasswordBlock onChanged={onPasswordChanged} />
         <CertificationsBlock s={s} />
+        <McpConnectionsBlock />
         <HelpBlock />
       </Group>
     </Section>
@@ -844,6 +846,9 @@ function SystemSection({ features }: { features: DeploymentFeatures }) {
         <OffsiteBackups />
       </Group>
       <OutsideServicesGroup email={email} />
+      <Group>
+        <McpSwitchBlock />
+      </Group>
       <Group>
         <ExpiringDates scope="system" />
       </Group>

@@ -253,7 +253,7 @@ test("shows the FAA key status here and edits the key only in Settings, never in
     system.getByText(
       "Not available in the demo: keys and accounts are saved only on a live deployment.",
     ),
-  ).toHaveCount(3);
+  ).toHaveCount(4);
 });
 test("prefills FAA search from aircraft profiles, supports overrides and resets without changing profiles", async ({
   page,
