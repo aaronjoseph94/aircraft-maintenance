@@ -193,10 +193,18 @@ describe("isApiRoot", () => {
 
 describe("assistantKeySchema", () => {
   it("takes 16 to 512 printable characters without spaces", () => {
-    expect(assistantKeySchema.parse("  sk-test-0123456789abcdef ")).toBe(
-      "sk-test-0123456789abcdef",
+    expect(assistantKeySchema.parse("  not-a-real-credential ")).toBe(
+      "not-a-real-credential",
     );
-    for (const key of ["short", "sk test 0123456789abcdef", "x".repeat(513)])
+    for (const length of [16, 512])
+      expect(assistantKeySchema.safeParse("x".repeat(length)).success).toBe(
+        true,
+      );
+    for (const key of [
+      "x".repeat(15),
+      "not a real credential",
+      "x".repeat(513),
+    ])
       expect(assistantKeySchema.safeParse(key).success).toBe(false);
   });
 });
