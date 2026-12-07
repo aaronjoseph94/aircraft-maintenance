@@ -6,9 +6,14 @@
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, jspdf.
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { jsPDF } from "jspdf";
 import { openAccount, openScreen } from "../fixtures/shell";
+
+// The narrowest phone the app supports, and the most lines the chip's
+// warning may take there: it drops below the counts instead of squeezing.
+const NARROWEST_PHONE = 320;
+const MOST_WARNING_LINES = 2;
 
 test("keeps a manual on this device and opens it offline from the library and an inspection reference", async ({
   page,
@@ -169,18 +174,8 @@ test("the chip says in words that kept manuals may be cleared, and fits a phone"
   page,
 }) => {
   test.setTimeout(120000);
-  // A plain browser tab: the browser will not promise to keep the storage.
-  await page.addInitScript(() => {
-    navigator.storage.persisted = async () => false;
-    navigator.storage.persist = async () => false;
-  });
-  await openDemo(page);
-  const { row } = await uploadManual(page, "Phone chip manual");
-  await row.getByRole("button", { name: "Keep on this device" }).click();
-  await expect(row.getByText("On this device", { exact: true })).toBeVisible();
+  const chip = await keepWithUnprotectedStorage(page, "Phone chip manual");
   await page.setViewportSize({ width: 390, height: 844 });
-  const chip = page.getByRole("region", { name: "Manuals on this device" });
-  await expect(chip).toHaveAttribute("data-tone", "warn");
   const words = chip.getByText("May be cleared if storage runs low", {
     exact: true,
   });
@@ -190,6 +185,35 @@ test("the chip says in words that kept manuals may be cleared, and fits a phone"
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+});
+
+test("the chip keeps its icon's size and its words whole on the narrowest phone with Larger text", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const chip = await keepWithUnprotectedStorage(page, "Narrow chip manual");
+  await page.evaluate(() =>
+    document.documentElement.classList.add("large-text"),
+  );
+  await page.setViewportSize({ width: 1440, height: 844 });
+  const natural = await iconWidth(chip);
+  await page.setViewportSize({ width: NARROWEST_PHONE, height: 844 });
+  expect(await iconWidth(chip)).toBeGreaterThanOrEqual(natural - 0.5);
+  // The icon never gives up width to the words, and no rule lets a word
+  // break: these hold at every width, not only where the page reaches them.
+  await expect(chip.locator("svg")).toHaveCSS("flex-shrink", "0");
+  await expect(chip.locator(".manual-keep-warning")).toHaveCSS(
+    "overflow-wrap",
+    "normal",
+  );
+  const warning = await warningLayout(chip);
+  expect(warning.cutWords).toEqual([]);
+  expect(warning.lines).toBeLessThanOrEqual(MOST_WARNING_LINES);
+  const box = (await chip.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(NARROWEST_PHONE);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(NARROWEST_PHONE);
 });
 
 test("says why an online manual did not download, not the browser's error", async ({
@@ -215,6 +239,55 @@ test("says why an online manual did not download, not the browser's error", asyn
 });
 
 /** Opens the demo with the service worker controlling the page. */
+/**
+ * Keeps one manual in a plain browser tab, which will not promise to keep
+ * the storage, so the library's chip carries its clean-up warning.
+ *
+ * @returns The chip, once it shows the warn tone.
+ */
+async function keepWithUnprotectedStorage(page: Page, title: string) {
+  await page.addInitScript(() => {
+    navigator.storage.persisted = async () => false;
+    navigator.storage.persist = async () => false;
+  });
+  await openDemo(page);
+  const { row } = await uploadManual(page, title);
+  await row.getByRole("button", { name: "Keep on this device" }).click();
+  await expect(row.getByText("On this device", { exact: true })).toBeVisible();
+  const chip = page.getByRole("region", { name: "Manuals on this device" });
+  await expect(chip).toHaveAttribute("data-tone", "warn");
+  return chip;
+}
+
+/** The chip's icon width in pixels, as drawn. */
+function iconWidth(chip: Locator): Promise<number> {
+  return chip
+    .locator("svg")
+    .evaluate((icon) => icon.getBoundingClientRect().width);
+}
+
+/**
+ * Where the chip's warning breaks: the lines it takes and the words a line
+ * break cuts in two (a word's own text range spans more than one line).
+ */
+function warningLayout(chip: Locator) {
+  return chip.locator(".manual-keep-warning").evaluate((warning) => {
+    const text = warning.firstChild as Text;
+    const tops = (range: Range) =>
+      new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+    const whole = document.createRange();
+    whole.selectNodeContents(warning);
+    const cutWords: string[] = [];
+    for (const word of text.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      if (tops(range).size > 1) cutWords.push(word[0]);
+    }
+    return { lines: tops(whole).size, cutWords };
+  });
+}
+
 async function openDemo(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");

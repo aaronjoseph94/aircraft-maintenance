@@ -104,13 +104,19 @@
 }
 
 /* The library's kept-manuals chip, at the end of the search bar: a quiet
- * pill whose icon carries the protection state in its tone. */
+ * pill whose icon carries the protection state in its tone. On a narrow
+ * screen the warning drops to a second line instead of squeezing the icon.
+ * The icon keeps its size and the words stay whole: the page's
+ * "overflow-wrap: anywhere" lets flex items shrink below a word, which
+ * broke "cleared" in two before the chip wrapped. */
 .manual-keep-summary {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-height: 36px;
-  padding: 0 14px;
+  padding: var(--space-1) 14px;
+  overflow-wrap: normal;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   background: var(--surface);
@@ -118,6 +124,9 @@
   font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.manual-keep-summary > svg {
+  flex: none;
 }
 .manual-keep-summary[data-tone="good"] > svg {
   color: var(--good);
