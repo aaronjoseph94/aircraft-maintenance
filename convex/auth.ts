@@ -10,7 +10,8 @@
  * library writes no change-log row, so the store makes no administrator and
  * sets no password unless a system administrator is signed in: a grant or a
  * reset goes through an audited mutation instead (breakGlass.ts for the
- * deploy key's own reset).
+ * deploy key's own reset, passwordChange.ts for a signed-in person's own
+ * change, made with their current password).
  *
  * Refusals stay plain Errors, as the library's own wrong-password refusal is,
  * so production shows each as "Server Error" and a disabled account cannot be
@@ -116,7 +117,10 @@ export const libraryStore = internalMutation({
 /**
  * Sets a password login's password in the caller's transaction, past
  * libraryStore's signed-in-administrator check. A plain function, so the
- * command line cannot run it; only the audited break-glass reset calls it.
+ * command line cannot run it; only two audited mutations call it: the
+ * break-glass reset (breakGlass.ts) and a signed-in person's own change
+ * (commitPasswordChange in passwordChange.ts), which checks their current
+ * password first.
  *
  * @param ctx - The calling mutation's context, whose transaction it joins.
  * @param email - The login's email, as stored.
