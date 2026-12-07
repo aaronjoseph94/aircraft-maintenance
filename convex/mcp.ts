@@ -1,0 +1,231 @@
+/**
+ * Responsibility: The MCP endpoint, POST /mcp: transport checks, the bearer
+ *   token, admission, then one JSON-RPC message; and the internal query that
+ *   runs a read tool for the token's account.
+ * Layer: Server. Convex HTTP actions and an internal query; the protocol is
+ *   convex/mcpProtocol.ts, the tools convex/assistantTools.ts.
+ * Dependencies: convex/values, ./_generated, ./assistantTools, ./mcpProtocol,
+ *   ./mcpSettings, ./mcpTokens, src/domain (assistantTools, mcpTokens).
+ *
+ * Read only by construction: the tools run inside a Convex query, which
+ * cannot write, over the same scoped snapshot the person's own screens load
+ * (ADR-0025). An HTTP action has no session, so the token is the credential:
+ * it is checked on every request, with the account's state, by
+ * mcpTokens.admit, and again on every tool call by callTool.
+ */
+import { v } from "convex/values";
+import { httpAction, internalQuery, type ActionCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { identityViewer, runTool } from "./assistantTools";
+import {
+  answerMcp,
+  RPC_ERROR,
+  rpcError,
+  type McpReply,
+  type McpToolOutcome,
+} from "./mcpProtocol";
+import { readMcpSettings } from "./mcpSettings";
+import { hashMcpToken, mcpTokenUsable, MCP_RATE_LIMITED } from "./mcpTokens";
+import { assistantToolSpecs } from "../src/domain/assistantTools";
+import { MCP_OFF_MESSAGE } from "../src/domain/mcpTokens";
+
+/** The largest request body accepted, in bytes; a tool call is far smaller. */
+export const MAX_MCP_BODY_BYTES = 65_536;
+
+// What a client waits before retrying a rate-limited request: the minute
+// window's length (mcpTokens.MCP_REQUESTS_PER_MINUTE).
+const RETRY_AFTER_SECONDS = "60";
+const BEARER = /^Bearer\s+(\S+)$/i;
+const JSON_TYPE = "application/json";
+const TOO_LARGE = "Request body too large.";
+const INVALID_TOKEN = "Invalid or expired token.";
+// One fixed text for a tool that failed: the failed query is already logged
+// by Convex with its own detail, so none of it goes to a token holder.
+const TOOL_FAILED = JSON.stringify({
+  error: "The tool could not answer. Try again later.",
+});
+// RFC 6750: no error code when no token came, invalid_token for a bad one.
+const NO_TOKEN = { "WWW-Authenticate": 'Bearer realm="mcp"' };
+const BAD_TOKEN = {
+  "WWW-Authenticate": 'Bearer realm="mcp", error="invalid_token"',
+};
+
+/**
+ * Answers one MCP message posted with `Authorization: Bearer <token>`.
+ *
+ * @returns 403 for any Origin header (browsers may not call it); 415 without
+ *   a JSON Content-Type; 406 for an Accept without JSON; 401 with
+ *   `WWW-Authenticate: Bearer realm="mcp"` for a missing or malformed token
+ *   (before any database call); 413 past MAX_MCP_BODY_BYTES, counted over
+ *   the bytes read, not the Content-Length sent; 403 while MCP is off; 401
+ *   for an unknown, revoked or expired token or a disabled account; 429 with
+ *   Retry-After past the token's rate limit; else as answerMcp. Every
+ *   refusal is a JSON-RPC error without an id.
+ */
+export const serve = httpAction(async (ctx, request) => {
+  const refused = checkTransport(request);
+  if (refused) return refused;
+  const token = bearerToken(request);
+  if (!token) return refuse(401, "Bearer token required.", NO_TOKEN);
+  const hash = await hashMcpToken(token);
+  if (!hash) return refuse(401, INVALID_TOKEN, BAD_TOKEN);
+  const body = await request.arrayBuffer();
+  if (body.byteLength > MAX_MCP_BODY_BYTES) return refuse(413, TOO_LARGE);
+  const admission = await ctx.runMutation(internal.mcpTokens.admit, { hash });
+  if (!admission.ok) return refuseAdmission(admission.refusal);
+  const reply = await answerMcp(
+    new TextDecoder().decode(body),
+    mcpHeaders(request),
+    {
+      specs: assistantToolSpecs(),
+      call: (name, input) => runCallTool(ctx, admission.tokenId, name, input),
+    },
+  );
+  return respond(reply);
+});
+
+/**
+ * Refuses GET and DELETE: this server opens no SSE stream and keeps no
+ * session, as the 2026-07-28 Streamable HTTP transport asks.
+ *
+ * @returns 405 with `Allow: POST`.
+ */
+export const refuseMethod = httpAction(async () =>
+  refuse(405, "Use POST.", { Allow: "POST" }),
+);
+
+/**
+ * Runs one read tool for a token's account, over that account's scoped
+ * snapshot in its active Flight Program. The switch, the token and the
+ * account are read again here, so a call that follows a revocation, a
+ * disabled account or the switch going off by a moment reads nothing.
+ *
+ * @param tokenId - The admitted token.
+ * @param name - The tool's name; an unknown one is answered as a tool error.
+ * @param inputJson - The tool's arguments, as JSON text.
+ * @returns The tool's JSON answer and whether it is a refusal; null when
+ *   MCP is off or the token or its account is no longer usable.
+ */
+export const callTool = internalQuery({
+  args: {
+    tokenId: v.id("mcpTokens"),
+    name: v.string(),
+    inputJson: v.string(),
+  },
+  handler: async (ctx, args): Promise<McpToolOutcome | null> => {
+    if (!(await readMcpSettings(ctx)).enabled) return null;
+    const token = await ctx.db.get(args.tokenId);
+    const user = token && (await ctx.db.get(token.userId));
+    if (!token || !user || !mcpTokenUsable(token, user, Date.now()))
+      return null;
+    const viewer = await identityViewer(ctx, {
+      user,
+      session: { _creationTime: token._creationTime },
+    });
+    return toolOutcome(runTool(viewer, args.name, args.inputJson));
+  },
+});
+
+/**
+ * Words a tool's answer for an MCP client.
+ *
+ * @param text - What runTool returned: JSON text.
+ * @returns The text, and `isError` when it is a refusal: a JSON object whose
+ *   one key is a string `error`. No tool's output has that shape.
+ */
+export function toolOutcome(text: string): McpToolOutcome {
+  return { text, isError: isRefusal(JSON.parse(text)) };
+}
+
+function isRefusal(answer: unknown): boolean {
+  if (typeof answer !== "object" || answer === null) return false;
+  const entries = Object.entries(answer);
+  return (
+    entries.length === 1 &&
+    entries[0][0] === "error" &&
+    typeof entries[0][1] === "string"
+  );
+}
+
+// A tool that cannot answer is a tool error, not a failed request: the
+// client reads the fixed text and carries on.
+async function runCallTool(
+  ctx: ActionCtx,
+  tokenId: Id<"mcpTokens">,
+  name: string,
+  input: { [key: string]: unknown },
+): Promise<McpToolOutcome | null> {
+  try {
+    return await ctx.runQuery(internal.mcp.callTool, {
+      tokenId,
+      name,
+      inputJson: JSON.stringify(input),
+    });
+  } catch {
+    // Convex logs the failed query with its detail; the client gets none.
+    return { text: TOOL_FAILED, isError: true };
+  }
+}
+
+// Browsers send Origin; MCP clients run outside a browser and send none.
+// Refusing every Origin closes DNS rebinding and cross-site calls alike.
+function checkTransport(request: Request): Response | undefined {
+  if (request.headers.has("Origin")) return refuse(403, "Origin not allowed.");
+  const type = request.headers.get("Content-Type") ?? "";
+  if (!type.toLowerCase().startsWith(JSON_TYPE))
+    return refuse(415, "Content-Type must be application/json.");
+  const accept = request.headers.get("Accept");
+  if (accept && !/application\/json|application\/\*|\*\/\*/i.test(accept))
+    return refuse(406, "Accept must include application/json.");
+  const length = Number(request.headers.get("Content-Length") ?? 0);
+  if (length > MAX_MCP_BODY_BYTES) return refuse(413, TOO_LARGE);
+  return undefined;
+}
+
+function bearerToken(request: Request): string {
+  return request.headers.get("Authorization")?.match(BEARER)?.[1] ?? "";
+}
+
+function mcpHeaders(request: Request) {
+  const read = (name: string) => request.headers.get(name) ?? undefined;
+  return {
+    protocolVersion: read("MCP-Protocol-Version"),
+    method: read("Mcp-Method"),
+    name: read("Mcp-Name"),
+  };
+}
+
+function refuseAdmission(refusal: "off" | "unauthorized" | "rate-limited") {
+  if (refusal === "off") return refuse(403, MCP_OFF_MESSAGE);
+  if (refusal === "rate-limited")
+    return refuse(429, MCP_RATE_LIMITED, {
+      "Retry-After": RETRY_AFTER_SECONDS,
+    });
+  return refuse(401, INVALID_TOKEN, BAD_TOKEN);
+}
+
+function refuse(
+  status: number,
+  message: string,
+  headers: Record<string, string> = {},
+): Response {
+  return respond(
+    { status, body: rpcError(undefined, RPC_ERROR.invalidRequest, message) },
+    headers,
+  );
+}
+
+// no-store: a reply carries a person's records and must not be cached.
+function respond(
+  reply: McpReply,
+  headers: Record<string, string> = {},
+): Response {
+  const base = { "Cache-Control": "no-store", ...headers };
+  if (!reply.body)
+    return new Response(null, { status: reply.status, headers: base });
+  return new Response(JSON.stringify(reply.body), {
+    status: reply.status,
+    headers: { ...base, "Content-Type": JSON_TYPE },
+  });
+}

@@ -230,6 +230,9 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
     "Install-wide setup progress, system administrators only.",
   "passwordChange:changeMyPassword":
     "Changes the caller's own password; it takes no user id (passwordChange.test.ts).",
+  "mcp:serve":
+    "Serves one MCP message to the holder of a personal access token, over exactly that owner's scoped snapshot; what it reads is pinned in mcp.test.ts.",
+  "mcp:refuseMethod": "Answers GET and DELETE with 405; it reads nothing.",
   "mcpTokens:list": "Lists the caller's own MCP tokens, never a token or hash.",
   "mcpTokens:create":
     "Creates a token for the caller's own account; what it reads is pinned in mcp.test.ts.",
