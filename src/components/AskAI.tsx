@@ -7,14 +7,17 @@
  * Dependencies: react, react-dom, @tanstack/react-router,
  *   @phosphor-icons/react, src/data/store.ts (useWorkspace), src/domain
  *   (assistantCap, assistantSettings, programs, workspaceSearch),
- *   ./askAiFlow, ./askAiOffer, ./design, ./shellData, src/styles/askAi.css.
+ *   ./askAiFlow, ./askAiModal, ./askAiOffer, ./design, ./shellData,
+ *   src/styles/askAi.css.
  *
  * Search runs on the device over the snapshot the server already scoped, so
  * it works offline and in the demo, and never calls the backend. Typing and
  * Enter only search: one field serves a search on the device and a question
  * that leaves it, so a search habit must not send a record question out. The
  * question, the answer and the search live in component state and end when
- * the sidebar closes. The sidebar is not modal, so people work beside it.
+ * the sidebar closes. Where the page makes room beside it (1200px and up) it
+ * is not modal and people work beside it; where it covers the page it is
+ * modal (./askAiModal).
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -41,6 +44,7 @@ import {
   type Asker,
   type Reply,
 } from "./askAiFlow";
+import { useSidebarModal } from "./askAiModal";
 import {
   askOffer,
   disclosureText,
@@ -67,11 +71,16 @@ const NEAR_CAP_NOTE = `This month's Ask AI budget is over ${Math.round(ASSISTANT
 export function AskAIButton() {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const sidebarId = useId();
-  function close() {
-    setOpen(false);
-    button.current?.focus({ preventScroll: true });
-  }
+  // After the sidebar has let go of the page: while it covers the page the
+  // button is inert and cannot take focus.
+  useEffect(() => {
+    if (wasOpen.current && !open)
+      button.current?.focus({ preventScroll: true });
+    wasOpen.current = open;
+  }, [open]);
+  const close = () => setOpen(false);
   return (
     <>
       <button
@@ -99,8 +108,8 @@ export function AskAIButton() {
 /**
  * The Ask AI sidebar: results of the loaded records as the user types, each
  * linking to its screen, and, where it is on offer, an Ask AI button for a
- * written answer. A non-modal dialog docked to the right; on a phone it
- * fills the screen.
+ * written answer. A dialog docked to the right, beside the page from 1200px
+ * wide and modal over it below that; on a phone it fills the screen.
  *
  * @param props.id - The element id the top-bar button controls.
  * @param props.onClose - Closes it: the close button, Escape inside it, and
@@ -115,6 +124,7 @@ export function AskAIPanel({
   onClose: () => void;
 }) {
   const panel = useSidebarKeys(onClose);
+  const modal = useSidebarModal(panel, onClose);
   const titleId = useId();
   const phone = useBreakpoint() === "phone";
   return (
@@ -123,7 +133,7 @@ export function AskAIPanel({
       id={id}
       className="ask-ai"
       role="dialog"
-      aria-modal="false"
+      aria-modal={modal}
       aria-labelledby={titleId}
     >
       <header className="ask-ai-header">
@@ -142,7 +152,8 @@ export function AskAIPanel({
 }
 
 // Focuses the search once, on open, and closes on Escape pressed inside the
-// sidebar; Escape elsewhere belongs to the page. The listener reads the
+// sidebar; beside the page, Escape elsewhere belongs to the page (where it is
+// modal, askAiModal closes it on Escape anywhere). The listener reads the
 // latest onClose through a ref, so a re-render never steals focus back.
 function useSidebarKeys(onClose: () => void) {
   const panel = useRef<HTMLElement>(null);
