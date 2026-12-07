@@ -4,7 +4,8 @@
  *   per-person hourly and daily limits, the monthly cap (below, at, over,
  *   and $0), and the metering of each call into a row per month, Flight
  *   Program and person at its model's prices, rounded up, and the signal
- *   that a question must stop.
+ *   that a question must stop, and that what members may read about Ask AI
+ *   being on agrees with what admission lets through.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/assistantUsage.ts, convex/_generated, src/domain
  *   (assistantCap, assistantSettings), tests/fixtures (assistantWorld,
@@ -14,7 +15,7 @@
  * also failing, so a reordered check changes the message and fails a test.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import {
   admit as admitFunction,
   record as recordFunction,
@@ -377,6 +378,31 @@ describe("the order of the admission checks", () => {
     await setRate("pilot", "hour", HOURLY_LIMIT);
     await setRate("pilot", "day", DAILY_LIMIT);
     await expectRefusedWithoutSpendingAUse(() => admit("pilot"), HOUR_MESSAGE);
+  });
+});
+
+describe("availability beside admission", () => {
+  const available = async () =>
+    (await world.as("pilot").query(api.assistantSettings.availability, {})).on;
+
+  it("is on exactly when a question gets past the off checks", async () => {
+    expect(await available()).toBe(false);
+    await expect(admit("pilot")).rejects.toThrow(ASSISTANT_OFF_MESSAGE);
+    await saveAssistantSettings(world, { enabled: true });
+    expect(await available()).toBe(false);
+    await expect(admit("pilot")).rejects.toThrow(ASSISTANT_OFF_MESSAGE);
+    await saveAssistantKey(world);
+    expect(await available()).toBe(true);
+    await expect(admit("pilot")).resolves.toBeDefined();
+    await saveAssistantSettings(world, { enabled: false });
+    expect(await available()).toBe(false);
+    await expect(admit("pilot")).rejects.toThrow(ASSISTANT_OFF_MESSAGE);
+  });
+
+  it("is off for a root that is no public https address, as admission is", async () => {
+    await seedUnsafeRoot();
+    expect(await available()).toBe(false);
+    await expect(admit("pilot")).rejects.toThrow(ASSISTANT_BASE_URL_MESSAGE);
   });
 });
 
