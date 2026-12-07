@@ -3,7 +3,8 @@
  *   admission checks and that a refusal spends no rate-limit use, the
  *   per-person hourly and daily limits, the monthly cap (below, at, over,
  *   and $0), and the metering of each call into a row per month, Flight
- *   Program and person at the price of the moment, rounded up.
+ *   Program and person at its model's prices, rounded up, and the signal
+ *   that a question must stop.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/assistantUsage.ts, convex/_generated, src/domain
  *   (assistantCap, assistantSettings), tests/fixtures (assistantWorld,
@@ -64,6 +65,12 @@ const MICROS_PER_DOLLAR = 1_000_000;
 const MAX_QUESTION_LENGTH = 2000;
 // Default prices are $4 and $20 a million tokens.
 const COST_1000_IN_100_OUT = 1000 * 4 + 100 * 20;
+
+/** The model a question was admitted with and the prices typed for it. */
+type AdmittedModel = Pick<
+  AssistantSettings,
+  "model" | "inputUsdPerMillion" | "outputUsdPerMillion"
+>;
 
 let world: TrackingWorld;
 
@@ -446,6 +453,7 @@ describe("metering a call", () => {
       inputTokens: 1000,
       outputTokens: 100,
       sealedKey: await savedKey(),
+      admitted: await admittedModel(),
       ...changes,
     });
 
@@ -456,8 +464,20 @@ describe("metering a call", () => {
     inputTokens: number;
     outputTokens: number;
     sealedKey: string;
+    admitted: AdmittedModel;
   }) {
     return world.t.mutation(internal.assistantUsage.record, args);
+  }
+
+  // The model and prices a question was admitted with, as the action takes
+  // them from the settings it was admitted under.
+  async function admittedModel(): Promise<AdmittedModel> {
+    const row = await world.t.run((ctx) =>
+      ctx.db.query("assistantSettings").unique(),
+    );
+    const { model, inputUsdPerMillion, outputUsdPerMillion } =
+      row?.settings ?? DEFAULT_ASSISTANT_SETTINGS;
+    return { model, inputUsdPerMillion, outputUsdPerMillion };
   }
 
   // The sealed key a question was admitted with, as admit hands it out.
@@ -507,14 +527,42 @@ describe("metering a call", () => {
     expect((await ledger())[0].costMicros).toBe(1);
   });
 
-  it("prices each call at the settings of its moment", async () => {
-    await switchAssistantOn(world);
-    await call();
-    await saveAssistantSettings(world, { inputUsdPerMillion: 8 });
-    await call({ programUuid: OTHER_PROGRAM });
-    const costs = (await ledger()).map((r) => r.costMicros);
-    expect(costs).toEqual([COST_1000_IN_100_OUT, 1000 * 8 + 100 * 20]);
-  });
+  // A price typed after the question was admitted corrects the figure its
+  // calls are metered at; the dearer of the two is used for each of input and
+  // output, so a call is never metered under either.
+  it.each([
+    ["raised", { inputUsdPerMillion: 8, outputUsdPerMillion: 40 }, 8, 40],
+    ["lowered", { inputUsdPerMillion: 1, outputUsdPerMillion: 5 }, 4, 20],
+    ["raised for input only", { inputUsdPerMillion: 8 }, 8, 20],
+    ["raised for output only", { outputUsdPerMillion: 40 }, 4, 40],
+  ])(
+    "prices a call at the dearer of its admitted prices and today's when they are %s",
+    async (_what, change, inputUsd, outputUsd) => {
+      await switchAssistantOn(world);
+      const admitted = await admittedModel();
+      await saveAssistantSettings(world, change);
+      await call({ admitted });
+      expect((await ledger())[0].costMicros).toBe(
+        1000 * inputUsd + 100 * outputUsd,
+      );
+    },
+  );
+
+  // The prices are typed for a model, so once the model has changed the new
+  // prices say nothing about a call that ran on the old one.
+  it.each([
+    ["cheaper", { model: "cheap-model", inputUsdPerMillion: 0.1 }],
+    ["dearer", { model: "dear-model", inputUsdPerMillion: 40 }],
+  ])(
+    "prices a call that ran on another model at its admitted prices, whatever the %s model costs",
+    async (_what, change) => {
+      await switchAssistantOn(world);
+      const admitted = await admittedModel();
+      await saveAssistantSettings(world, change);
+      await call({ admitted });
+      expect((await ledger())[0].costMicros).toBe(COST_1000_IN_100_OUT);
+    },
+  );
 
   it("reports the cap reached, and the warning from 80% of it", async () => {
     await switchAssistantOn(world, { monthlyCapUsd: 1 });
@@ -574,10 +622,23 @@ describe("metering a call", () => {
       expect(await call()).toMatchObject({ stopped: false });
     });
 
-    it("but not when another setting has changed", async () => {
+    it("when the model has changed since the question was admitted", async () => {
       await switchAssistantOn(world);
-      await saveAssistantSettings(world, { inputUsdPerMillion: 8 });
+      const admitted = await admittedModel();
+      await saveAssistantSettings(world, { model: "cheap-model" });
+      expect(await call({ admitted })).toMatchObject({ stopped: true });
+      expect(await ledger()).toMatchObject([{ calls: 1 }]);
       expect(await call()).toMatchObject({ stopped: false });
+    });
+
+    it.each([
+      ["a price", { inputUsdPerMillion: 8 }],
+      ["the cap", { monthlyCapUsd: 50 }],
+    ])("but not when only %s has changed", async (_what, change) => {
+      await switchAssistantOn(world);
+      const admitted = await admittedModel();
+      await saveAssistantSettings(world, change);
+      expect(await call({ admitted })).toMatchObject({ stopped: false });
     });
   });
 

@@ -60,9 +60,11 @@ const EMPTY_ANSWER = "Ask AI found no answer. Try asking another way.";
  * before the provider answers is not metered; one that answers with token
  * counts that cannot be believed is metered by an estimate that errs high.
  *
- * Switching Ask AI off, or changing its provider, API address or key, stops a
- * question before its next call, so one call made while the switch is flipped
- * is the most that gets through. A question already answered is returned.
+ * Switching Ask AI off, or changing its provider, API address, model or key,
+ * stops a question as soon as the call that ends after the change has been
+ * metered, so one call made while the change is flipped is the most that gets
+ * through; that call is metered at the model it ran on. A question already
+ * answered is returned.
  *
  * @param programUuid - The Flight Program the panel was opened in; none for
  *   a system administrator in the unassigned records.
@@ -151,6 +153,7 @@ async function runLoop(
 }
 
 function recordTurn(ctx: ActionCtx, admission: Admission, turn: AssistantTurn) {
+  const { model, inputUsdPerMillion, outputUsdPerMillion } = admission.settings;
   return ctx.runMutation(internal.assistantUsage.record, {
     month: admission.month,
     programUuid: admission.programUuid,
@@ -158,6 +161,7 @@ function recordTurn(ctx: ActionCtx, admission: Admission, turn: AssistantTurn) {
     inputTokens: turn.usage.inputTokens,
     outputTokens: turn.usage.outputTokens,
     sealedKey: admission.sealedKey,
+    admitted: { model, inputUsdPerMillion, outputUsdPerMillion },
   });
 }
 

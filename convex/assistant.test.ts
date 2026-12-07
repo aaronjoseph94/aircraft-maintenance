@@ -95,6 +95,15 @@ const EMPTY_BODY: ChatBody = {
 // The default prices are $4 and $20 a million tokens.
 const INPUT_USD = 4;
 const OUTPUT_USD = 20;
+// What one call costs at the default prices, for the 100 tokens in and 20 out
+// that stubModel reports unless a turn says otherwise.
+const CALL_MICROS = 100 * INPUT_USD + 20 * OUTPUT_USD;
+// What an administrator saves to move to a cheaper model: its own prices.
+const CHEAPER_MODEL = {
+  model: "cheap-model",
+  inputUsdPerMillion: 0.1,
+  outputUsdPerMillion: 0.5,
+};
 
 // The refusal at the cap, written out from the clock rather than imported.
 function budgetUsedUp(): string {
@@ -714,11 +723,66 @@ describe("ask: when Ask AI is changed during a question", () => {
     await expectStoppedAfterOneCall(stub);
   });
 
-  it("goes on when only another setting is changed", async () => {
+  it("stops before the next call once the model is changed", async () => {
+    const stub = changeDuringFirstCall(() =>
+      saveAssistantSettings(world, CHEAPER_MODEL),
+    );
+    await expectStoppedAfterOneCall(stub);
+  });
+
+  // The prices belong to the model, so an administrator who moves to another
+  // model saves its prices with it. The call that was running was made on the
+  // first model and is billed at its prices, whichever way the prices move.
+  it.each([
+    ["a cheaper", CHEAPER_MODEL],
+    [
+      "a dearer",
+      { model: "dear-model", inputUsdPerMillion: 40, outputUsdPerMillion: 200 },
+    ],
+  ])(
+    "meters the call that was running at the old model's prices, not %s model's",
+    async (_what, change) => {
+      changeDuringFirstCall(() => saveAssistantSettings(world, change));
+      await expectRefused(ask(), ASSISTANT_OFF_MESSAGE);
+      expect(calls[0].body.model).toBe("test-model");
+      expect(await ledger()).toMatchObject([{ costMicros: CALL_MICROS }]);
+    },
+  );
+
+  // A price typed mid-question for the same model corrects the figure the
+  // call is metered at. The dearer of the two is used for each of input and
+  // output, so the call is never metered under either.
+  it.each([
+    ["raised", { inputUsdPerMillion: 8, outputUsdPerMillion: 40 }, 8, 40],
+    ["lowered", { inputUsdPerMillion: 1, outputUsdPerMillion: 5 }, 4, 20],
+    ["raised for input only", { inputUsdPerMillion: 8 }, 8, 20],
+    ["raised for output only", { outputUsdPerMillion: 40 }, 4, 40],
+  ])(
+    "meters every call at the dearer prices when they are %s for the same model",
+    async (_what, change, inputUsd, outputUsd) => {
+      stubModel([
+        {
+          tools: [{ name: "list_aircraft" }],
+          hold: () => saveAssistantSettings(world, change),
+        },
+        { text: "done" },
+      ]);
+      expect((await ask()).answer).toBe("done");
+      const call = 100 * inputUsd + 20 * outputUsd;
+      expect(await ledger()).toMatchObject([
+        { calls: 2, costMicros: 2 * call },
+      ]);
+    },
+  );
+
+  it.each([
+    ["a price", { inputUsdPerMillion: 8 }],
+    ["the cap", { monthlyCapUsd: 50 }],
+  ])("goes on when only %s is changed", async (_what, change) => {
     stubModel([
       {
         tools: [{ name: "list_aircraft" }],
-        hold: () => saveAssistantSettings(world, { inputUsdPerMillion: 8 }),
+        hold: () => saveAssistantSettings(world, change),
       },
       { text: "done" },
     ]);

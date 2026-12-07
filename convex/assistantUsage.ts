@@ -11,7 +11,7 @@
  * Neither the question nor the answer is stored: the ledger keeps only who
  * asked, in which program, and the tokens and cost.
  */
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { currentUser } from "./access";
@@ -32,6 +32,7 @@ import {
   capReached,
   capUsedUpMessage,
   usageCostMicros,
+  type TokenPrices,
 } from "../src/domain/assistantCap";
 import {
   ASSISTANT_BASE_URL_MESSAGE,
@@ -114,10 +115,22 @@ export const admit = internalMutation({
   },
 });
 
+// The prices are typed for a model, so the two travel together.
+const admittedModelValidator = v.object({
+  model: v.string(),
+  inputUsdPerMillion: v.number(),
+  outputUsdPerMillion: v.number(),
+});
+type AdmittedModel = Infer<typeof admittedModelValidator>;
+
 /**
- * Adds one provider call's tokens and cost, at the settings' prices now, to
- * the person's ledger row for the month and program. Never stores text. The
- * call is metered even when the question must stop: it was made and billed.
+ * Adds one provider call's tokens and cost to the person's ledger row for the
+ * month and program. Never stores text. The call is metered even when the
+ * question must stop: it was made and billed. It is priced at the prices
+ * typed for the model it ran on: those the question was admitted with, or,
+ * while the model is unchanged, the dearer of those and today's for each of
+ * input and output, so a price corrected mid-question never leaves a call
+ * under either figure.
  *
  * @param month - The cap month the call is counted in, YYYY-MM.
  * @param programUuid - The Flight Program the question was asked in.
@@ -125,11 +138,13 @@ export const admit = internalMutation({
  * @param inputTokens - Tokens read, as reported or estimated.
  * @param outputTokens - Tokens written, as reported or estimated.
  * @param sealedKey - The sealed key the question was admitted with.
+ * @param admitted - The model the question was admitted with, which it keeps
+ *   calling, and the prices typed for it.
  * @returns Whether the month has now reached its cap, whether it has reached
  *   80% of it, and whether the question must stop: Ask AI has been switched
- *   off, or the provider, the API address or the key is no longer the one the
- *   question was admitted with. The loop makes no call after `stopped` or
- *   `capReached`.
+ *   off, or the provider, the API address, the model or the key is no longer
+ *   the one the question was admitted with. The loop makes no call after
+ *   `stopped` or `capReached`.
  */
 export const record = internalMutation({
   args: {
@@ -139,17 +154,21 @@ export const record = internalMutation({
     inputTokens: v.number(),
     outputTokens: v.number(),
     sealedKey: v.string(),
+    admitted: admittedModelValidator,
   },
-  handler: async (ctx, { sealedKey, ...call }) => {
+  handler: async (ctx, { sealedKey, admitted, ...call }) => {
     const stored = await readAssistant(ctx);
-    const costMicros = usageCostMicros(call, stored.settings);
+    const costMicros = usageCostMicros(
+      call,
+      meteredPrices(admitted, stored.settings),
+    );
     await addToLedger(ctx, { ...call, costMicros });
     const spent = await monthSpendMicros(ctx, call.month);
     const { monthlyCapUsd } = stored.settings;
     return {
       capReached: capReached(monthlyCapUsd, spent),
       nearCap: capNearlyReached(monthlyCapUsd, spent),
-      stopped: !isStillAdmitted(stored, sealedKey),
+      stopped: !isStillAdmitted(stored, sealedKey, admitted),
     };
   },
 });
@@ -167,14 +186,44 @@ async function assertProgram(
   return activeProgram(state) ?? "";
 }
 
-// A question may go on while Ask AI is on and holds the very key it was
-// admitted with, saved for the provider and root it still names.
-function isStillAdmitted(stored: StoredAssistant, sealedKey: string) {
+// A question may go on while Ask AI is on, holds the very key it was admitted
+// with, saved for the provider and root it still names, and still calls the
+// model it was admitted with. Prices and the cap are not part of this: they
+// are read fresh by every call.
+function isStillAdmitted(
+  stored: StoredAssistant,
+  sealedKey: string,
+  admitted: AdmittedModel,
+) {
   return (
     stored.settings.enabled &&
     keyMatches(stored) &&
-    stored.row.key === sealedKey
+    stored.row.key === sealedKey &&
+    stored.settings.model === admitted.model
   );
+}
+
+// A call is billed by the model it ran on, and an administrator types that
+// model's prices along with it, so once the model has changed only the prices
+// the question was admitted with describe the call. For the same model a
+// price typed mid-question corrects a figure that was too low or too high;
+// the dearer of the two never meters a call under either, and a lowered price
+// costs at most the question's remaining calls at the old figure.
+function meteredPrices(
+  admitted: AdmittedModel,
+  now: AssistantSettings,
+): TokenPrices {
+  if (now.model !== admitted.model) return admitted;
+  return {
+    inputUsdPerMillion: Math.max(
+      admitted.inputUsdPerMillion,
+      now.inputUsdPerMillion,
+    ),
+    outputUsdPerMillion: Math.max(
+      admitted.outputUsdPerMillion,
+      now.outputUsdPerMillion,
+    ),
+  };
 }
 
 // The key is sent only to the root it was saved for, and that root must still
