@@ -995,6 +995,19 @@ describe("ask: what is metered", () => {
     expect((await ledger())[0].costMicros).toBe(1);
   });
 
+  // Characterizes current behaviour: counts inside the bounds are believed as
+  // reported, so a provider that says no tokens were used is metered at
+  // nothing. Only counts that cannot be believed fall to the estimate.
+  it("believes counts inside the bounds, even a provider that reports none used", async () => {
+    stubModel([
+      { text: "ok", usage: { prompt_tokens: 0, completion_tokens: 0 } },
+    ]);
+    expect((await ask()).answer).toBe("ok");
+    expect(await ledger()).toMatchObject([
+      { calls: 1, inputTokens: 0, outputTokens: 0, costMicros: 0 },
+    ]);
+  });
+
   it("stores no question or answer text anywhere", async () => {
     stubModel([{ text: `Here: ${ANSWER_MARKER}` }]);
     await ask("pilot", `${QUESTION} ${QUESTION_MARKER}`);
