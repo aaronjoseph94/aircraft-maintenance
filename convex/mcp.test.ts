@@ -163,11 +163,13 @@ describe("the transport, before any token is read", () => {
 });
 
 describe("the size of the body", () => {
-  it(`takes ${MAX_MCP_BODY_BYTES} bytes and refuses ${MAX_MCP_BODY_BYTES + 1} with 413`, async () => {
+  // The numbers are written out so a change to the constant is a change here.
+  it("takes 65,536 bytes and refuses 65,537 with 413", async () => {
+    expect(MAX_MCP_BODY_BYTES).toBe(65_536);
     const token = await tokenFor();
-    const atLimit = await callMcp(world, padded(MAX_MCP_BODY_BYTES), token);
+    const atLimit = await callMcp(world, padded(65_536), token);
     expect(atLimit.status).toBe(200);
-    const over = await callMcp(world, padded(MAX_MCP_BODY_BYTES + 1), token);
+    const over = await callMcp(world, padded(65_537), token);
     expect(over.status).toBe(413);
     expect(errorOf(over).message).toBe("Request body too large.");
   });
