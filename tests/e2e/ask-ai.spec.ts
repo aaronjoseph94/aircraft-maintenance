@@ -25,6 +25,11 @@ const UNAVAILABLE =
 // records of more than one kind.
 const SEARCH = "annual";
 const QUESTION = "zz-private-question-0451";
+// Below this width the sidebar covers part of the page (the phone sheet, the
+// tablet panel) and is modal; from it, the page makes room and stays live.
+const OVERLAY_TABLET = { width: 768, height: 1024 };
+// More Tab presses than the sidebar has controls, so a wrap must have shown.
+const TAB_PRESSES = 30;
 // Phone widths where the offline chip, the Ask AI button, the alerts bell
 // and the theme button crowd the product name.
 const NARROW_PHONE_WIDTHS = [360, 380, 400, 420, 450];
@@ -222,6 +227,100 @@ for (const width of NARROW_PHONE_WIDTHS)
       expect(await splitFirstWordRects(page)).toBeLessThanOrEqual(1);
       expect(await sidewaysScroll(page)).toBe(false);
     });
+
+const MODAL_CASES = [
+  { name: "390px", size: PHONE, theme: "light", large: false },
+  { name: "390px in the dark theme", size: PHONE, theme: "dark", large: false },
+  { name: "390px in Larger text", size: PHONE, theme: "light", large: true },
+  { name: "768px", size: OVERLAY_TABLET, theme: "light", large: false },
+] as const;
+
+for (const { name, size, theme, large } of MODAL_CASES)
+  test(`is modal at ${name}: focus stays in it, the page is out of reach, Escape closes and returns focus`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.addInitScript(
+      ([t, l]) => {
+        localStorage.setItem("mr-theme", t);
+        if (l) localStorage.setItem("mr-large-text", "on");
+      },
+      [theme, large] as const,
+    );
+    await openDemo(page);
+    await askButton(page).click();
+    await expect(sidebar(page)).toHaveAttribute("aria-modal", "true");
+    await field(page).fill(SEARCH);
+    await expect(results(page)).toBeVisible();
+    expect(await pageOutsideInert(page)).toBe("all");
+    for (let press = 0; press < TAB_PRESSES; press++) {
+      await page.keyboard.press("Tab");
+      expect(await focusInside(page)).toBe(true);
+    }
+    const close = sidebar(page).getByRole("button", { name: "Close Ask AI" });
+    const last = results(page).getByRole("link").last();
+    await close.focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(last).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(sidebar(page)).toHaveCount(0);
+    await expect(askButton(page)).toBeFocused();
+    expect(await pageOutsideInert(page)).toBe("none");
+  });
+
+test("is not modal at 1440px: the page stays live and Tab can leave the sidebar", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await openDemo(page);
+  await askButton(page).click();
+  await expect(sidebar(page)).toHaveAttribute("aria-modal", "false");
+  expect(await pageOutsideInert(page)).toBe("none");
+  await field(page).fill(SEARCH);
+  await expect(results(page)).toBeVisible();
+  await results(page).getByRole("link").last().focus();
+  await page.keyboard.press("Tab");
+  expect(await focusInside(page)).toBe(false);
+  await sidebar(page).getByRole("button", { name: "Close Ask AI" }).focus();
+  await page.keyboard.press("Shift+Tab");
+  expect(await focusInside(page)).toBe(false);
+  await expect(sidebar(page)).toBeVisible();
+});
+
+test("becomes modal when the window narrows with it open, and frees the page when it widens", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await openDemo(page);
+  await askButton(page).click();
+  await page.getByRole("main").focus();
+  await page.setViewportSize(OVERLAY_TABLET);
+  await expect(sidebar(page)).toHaveAttribute("aria-modal", "true");
+  expect(await pageOutsideInert(page)).toBe("all");
+  expect(await focusInside(page)).toBe(true);
+  await page.setViewportSize(DESKTOP);
+  await expect(sidebar(page)).toHaveAttribute("aria-modal", "false");
+  expect(await pageOutsideInert(page)).toBe("none");
+});
+
+// Whether the things on the page outside the sidebar (the app, and whatever
+// else sits on the body beside it) are all inert, or none is.
+async function pageOutsideInert(page: Page): Promise<"all" | "none" | "some"> {
+  return page.evaluate(() => {
+    const outside = Array.from(document.body.children).filter(
+      (el) => !el.matches(".ask-ai, script, style, link, noscript"),
+    ) as HTMLElement[];
+    const inert = outside.filter((el) => el.inert).length;
+    if (outside.length && inert === outside.length) return "all";
+    return inert === 0 && outside.length ? "none" : "some";
+  });
+}
+
+async function focusInside(page: Page): Promise<boolean> {
+  return page.evaluate(() => !!document.activeElement?.closest(".ask-ai"));
+}
 
 async function openDemo(page: Page, path = "/") {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
