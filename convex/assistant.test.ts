@@ -799,6 +799,24 @@ describe("ask: when Ask AI is changed during a question", () => {
     ]);
     expect((await ask()).answer).toBe("Done.");
   });
+
+  // A change is looked for when a call has been metered, not before one is
+  // sent. The hold of the second call runs once the first has been metered
+  // and its tools have run, where a switch made during that tool round lands:
+  // the second call still goes out, and the question ends after it.
+  it("lets the next call go out when Ask AI is switched off after a call was metered, then stops", async () => {
+    const stub = stubModel([
+      { tools: [{ name: "list_aircraft" }] },
+      {
+        tools: [{ name: "list_aircraft" }],
+        hold: () => saveAssistantSettings(world, { enabled: false }),
+      },
+      { text: "never reached" },
+    ]);
+    await expectRefused(ask(), ASSISTANT_OFF_MESSAGE);
+    expect(stub).toHaveBeenCalledTimes(2);
+    expect(await ledger()).toMatchObject([{ calls: 2 }]);
+  });
 });
 
 describe("ask: what each answer says", () => {
