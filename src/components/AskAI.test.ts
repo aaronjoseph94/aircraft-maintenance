@@ -1,0 +1,329 @@
+/**
+ * Responsibility: Pins what the Ask AI sidebar shows: the top-bar button, the
+ *   dialog, search results with the kind above the title, the Ask AI button
+ *   and the disclosure beside it (or the reason for none), an answer shown as
+ *   text, the budget note and a refusal in an alert; and that only the Ask
+ *   AI button can send. Typing, Enter, focus and Escape need a browser:
+ *   tests/e2e/ask-ai.spec.ts covers them.
+ * Layer: Test. Vitest suite; never shipped in the build.
+ * Dependencies: src/components/AskAI.tsx, askAiOffer.ts, src/data/demo.ts,
+ *   tests/fixtures/menuRoles.ts, src/domain/assistantSettings.ts,
+ *   react-dom/server.
+ *
+ * The server render runs no effects and keeps no state, so the sidebar's
+ * state is seeded through a mocked useState, told apart by its first value:
+ * the open flag is false, the search "", the status undefined, the reply idle.
+ */
+// @vitest-environment node
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { demoSnapshot } from "../data/demo";
+import {
+  DEFAULT_ASSISTANT_SETTINGS,
+  type AssistantStatus,
+} from "../domain/assistantSettings";
+import type { Snapshot } from "../domain/model";
+import { roleSnapshot } from "../../tests/fixtures/menuRoles";
+import { AskAIButton, AskAIPanel } from "./AskAI";
+import type { Reply } from "./askAiFlow";
+import { disclosureText } from "./askAiOffer";
+
+const scene = vi.hoisted(() => ({
+  open: false,
+  query: "",
+  reply: { state: "idle" } as Reply,
+  status: undefined as AssistantStatus | undefined,
+  breakpoint: "desktop",
+}));
+const workspace = {
+  snapshot: demoSnapshot() as Snapshot,
+  online: true,
+  connected: true,
+  demo: false,
+  backend: { askAssistant: vi.fn(), assistantStatus: vi.fn() },
+};
+vi.mock("react", async (original) => {
+  const real = await original<typeof import("react")>();
+  const seeded = (value: unknown) => [value, () => undefined];
+  return {
+    ...real,
+    useState: (initial: unknown) => {
+      if (initial === false) return seeded(scene.open);
+      if (initial === "") return seeded(scene.query);
+      if (initial === undefined) return seeded(scene.status);
+      if ((initial as Reply).state === "idle") return seeded(scene.reply);
+      return real.useState(initial);
+    },
+  };
+});
+vi.mock("react-dom", async (original) => ({
+  ...(await original<typeof import("react-dom")>()),
+  createPortal: (node: ReactNode) => node,
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: (props: { to: string; className?: string; children: ReactNode }) =>
+    createElement(
+      "a",
+      { href: props.to, className: props.className },
+      props.children,
+    ),
+}));
+vi.mock("./design", async (original) => ({
+  ...(await original<typeof import("./design")>()),
+  useBreakpoint: () => scene.breakpoint,
+}));
+vi.mock("../data/store", () => ({
+  useWorkspace: Object.assign(
+    (select: (w: typeof workspace) => unknown) => select(workspace),
+    { getState: () => workspace },
+  ),
+}));
+
+const PROVIDER_LABEL = "Anthropic";
+const UNKNOWN_PROVIDER = "the AI provider your administrator set up";
+const UNAVAILABLE =
+  "Ask AI needs a connection and a provider key from a system administrator. Search still works.";
+const NOT_SET_UP =
+  "Ask AI is not set up. A system administrator can switch it on in Settings → System.";
+const NOT_FOR_VIEW =
+  "Ask AI is not available with your access. Search still works.";
+const HOSTILE = "<img src=x onerror=alert(1)>";
+
+// React writes ' and " as entities, so a message is compared as it is sent.
+const escaped = (text: string) =>
+  text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#x27;");
+const panel = () =>
+  renderToStaticMarkup(createElement(AskAIPanel, { onClose: () => undefined }));
+const askButton = (html: string) =>
+  /<button[^>]*>(?:(?!<\/button>).)*Ask AI<\/button>/s.test(html);
+const status = (
+  settings: Partial<AssistantStatus["settings"]>,
+  configured = true,
+) =>
+  ({
+    settings: { ...DEFAULT_ASSISTANT_SETTINGS, enabled: true, ...settings },
+    configured,
+    spentUsd: 0,
+    nearCap: false,
+    month: "2026-12",
+  }) satisfies AssistantStatus;
+
+beforeEach(() => {
+  scene.open = false;
+  scene.query = "";
+  scene.reply = { state: "idle" };
+  scene.status = undefined;
+  scene.breakpoint = "desktop";
+  workspace.snapshot = demoSnapshot();
+  Object.assign(workspace, { online: true, connected: true, demo: false });
+  vi.stubGlobal("document", { body: {} });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("AskAIButton", () => {
+  it("is a named button that says whether the sidebar is open", () => {
+    const html = renderToStaticMarkup(createElement(AskAIButton));
+    expect(html).toMatch(/<button[^>]*type="button"/);
+    expect(html).toContain('aria-label="Ask AI"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("aria-controls");
+    expect(html).not.toContain('role="dialog"');
+  });
+
+  it("controls the sidebar it has open, a dialog beside the page", () => {
+    scene.open = true;
+    const html = renderToStaticMarkup(createElement(AskAIButton));
+    const controls = html.match(/aria-controls="([^"]+)"/)?.[1];
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain(`<section id="${controls}"`);
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="false"');
+  });
+});
+
+describe("AskAIPanel", () => {
+  it("is named by its heading and offers search and close", () => {
+    const html = panel();
+    const titleId = html.match(/aria-labelledby="([^"]+)"/)?.[1];
+    expect(html).toContain(`<h2 id="${titleId}">Ask AI</h2>`);
+    expect(html).toContain('aria-label="Search or ask a question"');
+    expect(html).toContain('aria-label="Close Ask AI"');
+  });
+
+  it("lets only the Ask AI button send: no submit button in the form", () => {
+    const html = panel();
+    expect(html).not.toContain('type="submit"');
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*disabled=""[^>]*>/);
+  });
+
+  it("enables Ask AI once there is something to ask", () => {
+    scene.query = "  ";
+    expect(panel()).toMatch(/<button[^>]*disabled=""[^>]*>.*Ask AI<\/button>/s);
+    scene.query = "Which aircraft are due?";
+    expect(panel()).not.toMatch(
+      /<button[^>]*disabled=""[^>]*>.*Ask AI<\/button>/s,
+    );
+  });
+});
+
+describe("what the sidebar offers", () => {
+  it("names the provider beside the button for an administrator", () => {
+    scene.status = status({ provider: "anthropic" });
+    const html = panel();
+    expect(askButton(html)).toBe(true);
+    expect(html).toContain(escaped(disclosureText(PROVIDER_LABEL)));
+  });
+
+  it("says where a question goes when the provider is not known", () => {
+    workspace.snapshot = roleSnapshot("mechanic");
+    const html = panel();
+    expect(askButton(html)).toBe(true);
+    expect(html).toContain(escaped(disclosureText(UNKNOWN_PROVIDER)));
+  });
+
+  it("offers no button in the demo or offline, and says why", () => {
+    workspace.demo = true;
+    expect(askButton(panel())).toBe(false);
+    expect(panel()).toContain(escaped(UNAVAILABLE));
+    Object.assign(workspace, { demo: false, online: false });
+    expect(askButton(panel())).toBe(false);
+    expect(panel()).toContain(escaped(UNAVAILABLE));
+  });
+
+  it("offers no button while Ask AI is off or has no key", () => {
+    scene.status = status({ enabled: false });
+    expect(askButton(panel())).toBe(false);
+    expect(panel()).toContain(escaped(NOT_SET_UP));
+    scene.status = status({}, false);
+    expect(panel()).toContain(escaped(NOT_SET_UP));
+  });
+
+  it.each(["owner", "board", "noGroup"] as const)(
+    "offers no button to the %s view, and keeps search",
+    (role) => {
+      workspace.snapshot = roleSnapshot(role);
+      scene.query = "N";
+      const html = panel();
+      expect(askButton(html)).toBe(false);
+      expect(html).toContain(escaped(NOT_FOR_VIEW));
+      expect(html).toContain('aria-label="Search or ask a question"');
+    },
+  );
+});
+
+describe("search results", () => {
+  it("shows the kind above the title, each result a link", () => {
+    scene.query = workspace.snapshot.aircraft[0].registration;
+    const html = panel();
+    expect(html).toContain('aria-label="Matching records"');
+    expect(html.indexOf("ask-ai-kind")).toBeLessThan(
+      html.indexOf("ask-ai-title"),
+    );
+    expect(html).toMatch(/<a href="\/aircraft"[^>]*><span[^>]*>Aircraft</);
+  });
+
+  it("shows no results for one letter and says so for no match", () => {
+    scene.query = "N";
+    expect(panel()).not.toContain("Matching records");
+    expect(panel()).not.toContain("No records match");
+    scene.query = "zzzz-no-such-record";
+    expect(panel()).toContain("No records match. Try Ask AI.");
+  });
+
+  it("lists at most twelve results", () => {
+    const [first] = workspace.snapshot.aircraft;
+    workspace.snapshot.aircraft = Array.from({ length: 15 }, (_, index) => ({
+      ...first,
+      uuid: `bulk-${index}`,
+      registration: `N9${index}BULK`,
+    }));
+    scene.query = "BULK";
+    expect(panel().match(/<li>/g)).toHaveLength(12);
+  });
+
+  it("shows markup in a record as text", () => {
+    workspace.snapshot.aircraft[0].registration = HOSTILE;
+    scene.query = "onerror";
+    const html = panel();
+    expect(html).toContain(escaped(HOSTILE));
+    expect(html).not.toContain("<img");
+  });
+});
+
+describe("an answer", () => {
+  const answered = (answer: string, nearCap = false): Reply => ({
+    state: "answered",
+    answer: { answer, nearCap },
+  });
+
+  it("is shown as text, paragraph by paragraph", () => {
+    const link = "[open it](https://example.test/x)";
+    scene.reply = answered(`First ${HOSTILE}\n\nSecond ${link}`);
+    const html = panel();
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain('<a href="https://example.test');
+    expect(html).toContain(`First ${escaped(HOSTILE)}</p>`);
+    expect(html).toContain(`Second ${link}</p>`);
+  });
+
+  it("reminds people to check the record", () => {
+    scene.reply = answered("N206MA is due soon.");
+    expect(panel()).toContain(
+      "Ask AI reads only what you can see. Check the record before you rely on an answer.",
+    );
+  });
+
+  it("warns near the monthly cap only when the server says so", () => {
+    scene.reply = answered("Done.", true);
+    expect(panel()).toContain("budget is over 80% used");
+    scene.reply = answered("Done.", false);
+    expect(panel()).not.toContain("budget is over");
+  });
+
+  it("is announced politely, with Thinking… while it is on its way", () => {
+    scene.reply = { state: "asking" };
+    const html = panel();
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain("Thinking…");
+    expect(html).toMatch(/disabled=""[^>]*>.*Asking…<\/button>/s);
+  });
+});
+
+describe("a refusal", () => {
+  it.each([
+    "You've asked Ask AI 20 questions this hour. Try again later.",
+    "This month's Ask AI budget is used up; it resets on 1 January.",
+    "The Ask AI provider refused its key. A system administrator can update it in Settings → System.",
+  ])("shows %s as written, in an alert", (message) => {
+    scene.reply = { state: "failed", message };
+    const html = panel();
+    expect(html).toContain(`role="alert"`);
+    expect(html).toContain(escaped(message));
+    expect(html).not.toContain("CONVEX");
+  });
+});
+
+describe("what the sidebar can reach", () => {
+  const source = readFileSync("src/components/AskAI.tsx", "utf8");
+  const flow = readFileSync("src/components/askAiFlow.ts", "utf8");
+
+  it("sends from one place: the Ask AI button's click", () => {
+    expect(source.match(/\bask\(query\)/g)).toHaveLength(1);
+    expect(source).toContain('type="button"');
+    expect(source).toContain("onClick={() => void ask(query)}");
+  });
+
+  it("never renders markup, and keeps a question out of storage and the URL", () => {
+    const FORBIDDEN =
+      /dangerouslySetInnerHTML|innerHTML|localStorage|sessionStorage|indexedDB|setState|enqueue|history|location|navigate|URLSearchParams/;
+    expect(source).not.toMatch(FORBIDDEN);
+    expect(flow).not.toMatch(FORBIDDEN);
+  });
+});

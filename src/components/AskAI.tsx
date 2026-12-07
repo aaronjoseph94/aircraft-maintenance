@@ -1,0 +1,371 @@
+/**
+ * Responsibility: The top bar's Ask AI button and the sidebar it opens: an
+ *   instant search of the loaded records, and a question sent to Ask AI where
+ *   asking is on offer.
+ * Layer: UI. Reads the workspace snapshot; a question leaves the device only
+ *   through the workspace backend, only from the Ask AI button.
+ * Dependencies: react, react-dom, @tanstack/react-router,
+ *   @phosphor-icons/react, src/data/store.ts (useWorkspace), src/domain
+ *   (assistantCap, assistantSettings, programs, workspaceSearch),
+ *   ./askAiFlow, ./askAiOffer, ./design, ./shellData, src/styles/askAi.css.
+ *
+ * Search runs on the device over the snapshot the server already scoped, so
+ * it works offline and in the demo, and never calls the backend. Typing and
+ * Enter only search: one field serves a search on the device and a question
+ * that leaves it, so a search habit must not send a record question out. The
+ * question, the answer and the search live in component state and end when
+ * the sidebar closes. The sidebar is not modal, so people work beside it.
+ */
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Link } from "@tanstack/react-router";
+import { ChatCircleDots } from "@phosphor-icons/react";
+import { useWorkspace } from "../data/store";
+import { ASSISTANT_NEAR_CAP_FRACTION } from "../domain/assistantCap";
+import {
+  ASSISTANT_QUESTION_MAX_LENGTH,
+  ASSISTANT_UNAVAILABLE_MESSAGE,
+  type AssistantAnswer,
+  type AssistantStatus,
+} from "../domain/assistantSettings";
+import { programPermission } from "../domain/programs";
+import {
+  MIN_SEARCH_LENGTH,
+  SEARCH_KIND_LABELS,
+  searchWorkspace,
+  type SearchHit,
+} from "../domain/workspaceSearch";
+import {
+  answerParagraphs,
+  createAsker,
+  type Asker,
+  type Reply,
+} from "./askAiFlow";
+import { askOffer, disclosureText, type AskOffer } from "./askAiOffer";
+import { NoticeBar, RoundButton, SearchField, useBreakpoint } from "./design";
+import { isReducedView } from "./shellData";
+import "../styles/askAi.css";
+
+const ICON_SIZE = 22;
+// Enough to scan without scrolling far; Ask AI covers the rest.
+const RESULT_LIMIT = 12;
+const PERCENT = 100;
+const NEAR_CAP_NOTE = `This month's Ask AI budget is over ${Math.round(ASSISTANT_NEAR_CAP_FRACTION * PERCENT)}% used; a system administrator can raise it in Settings → System.`;
+
+/**
+ * The Ask AI button for the top bar, beside the alerts bell, and the
+ * sidebar it opens and closes. Closing returns focus to the button.
+ *
+ * @returns The button, for every signed-in person; while open, the sidebar,
+ *   rendered on the page body.
+ */
+export function AskAIButton() {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const sidebarId = useId();
+  function close() {
+    setOpen(false);
+    button.current?.focus({ preventScroll: true });
+  }
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="icon-button ask-ai-button"
+        aria-label="Ask AI"
+        aria-expanded={open}
+        aria-controls={open ? sidebarId : undefined}
+        onClick={() => (open ? close() : setOpen(true))}
+      >
+        <AskAIIcon />
+      </button>
+      {/* On the body: the top bar contains its layout, so a fixed child
+          would be placed inside the bar rather than the window. */}
+      {open &&
+        createPortal(
+          <AskAIPanel id={sidebarId} onClose={close} />,
+          document.body,
+        )}
+    </>
+  );
+}
+
+/**
+ * The Ask AI sidebar: results of the loaded records as the user types, each
+ * linking to its screen, and, where it is on offer, an Ask AI button for a
+ * written answer. A non-modal dialog docked to the right; on a phone it
+ * fills the screen.
+ *
+ * @param props.id - The element id the top-bar button controls.
+ * @param props.onClose - Closes it: the close button, Escape inside it, and
+ *   on a phone a followed result, which the sheet would otherwise cover.
+ * @returns The sidebar. Questions and answers are not kept once it closes.
+ */
+export function AskAIPanel({
+  id,
+  onClose,
+}: {
+  id?: string;
+  onClose: () => void;
+}) {
+  const panel = useSidebarKeys(onClose);
+  const titleId = useId();
+  const phone = useBreakpoint() === "phone";
+  return (
+    <section
+      ref={panel}
+      id={id}
+      className="ask-ai"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby={titleId}
+    >
+      <header className="ask-ai-header">
+        <div>
+          <h2 id={titleId}>Ask AI</h2>
+          <p>
+            Search your records, or ask a question about the app or your
+            records.
+          </p>
+        </div>
+        <RoundButton label="Close Ask AI" onClick={onClose} />
+      </header>
+      <AskAIBody onFollow={phone ? onClose : undefined} />
+    </section>
+  );
+}
+
+// Focuses the search once, on open, and closes on Escape pressed inside the
+// sidebar; Escape elsewhere belongs to the page. The listener reads the
+// latest onClose through a ref, so a re-render never steals focus back.
+function useSidebarKeys(onClose: () => void) {
+  const panel = useRef<HTMLElement>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    const element = panel.current;
+    if (!element) return;
+    element.querySelector("input")?.focus();
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onCloseRef.current();
+    }
+    element.addEventListener("keydown", closeOnEscape);
+    return () => element.removeEventListener("keydown", closeOnEscape);
+  }, []);
+  return panel;
+}
+
+function AskAIIcon() {
+  return (
+    <ChatCircleDots size={ICON_SIZE} weight="regular" aria-hidden="true" />
+  );
+}
+
+function AskAIBody({ onFollow }: { onFollow?: () => void }) {
+  const snapshot = useWorkspace((x) => x.snapshot);
+  const [query, setQuery] = useState("");
+  const offer = useAskOffer();
+  const { reply, ask } = useAsker();
+  const results = useRef<HTMLUListElement>(null);
+  const hits = useMemo(
+    () => (snapshot ? searchWorkspace(snapshot, query) : []),
+    [snapshot, query],
+  );
+  return (
+    <div className="ask-ai-body">
+      {/* Enter submits this form, which only moves to the results: the Ask AI
+          button is type="button", so it is the one way to send a question. */}
+      <form
+        className="ask-ai-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          results.current?.querySelector("a")?.focus();
+        }}
+      >
+        <SearchField
+          label="Search or ask a question"
+          value={query}
+          onChange={(text) =>
+            setQuery(text.slice(0, ASSISTANT_QUESTION_MAX_LENGTH))
+          }
+        />
+        {offer.kind === "ask" && (
+          <button
+            type="button"
+            className="button primary"
+            disabled={!query.trim() || reply.state === "asking"}
+            onClick={() => void ask(query)}
+          >
+            <AskAIIcon />
+            {reply.state === "asking" ? "Asking…" : "Ask AI"}
+          </button>
+        )}
+      </form>
+      <AskNote offer={offer} />
+      <AnswerView reply={reply} />
+      <SearchResults
+        query={query}
+        hits={hits}
+        onFollow={onFollow}
+        listRef={results}
+      />
+    </div>
+  );
+}
+
+// What the device knows about asking decides the button; for a system
+// administrator it includes the settings status, whose failure only leaves
+// the provider unknown, since the server refuses a question it cannot answer.
+function useAskOffer(): AskOffer {
+  const snapshot = useWorkspace((x) => x.snapshot);
+  const live = useWorkspace(
+    (x) => x.online && x.connected && !x.demo && !!x.backend,
+  );
+  const status = useAssistantStatus(live && !!snapshot?.user.isAdmin);
+  return askOffer({
+    live,
+    reducedView: !!snapshot && isReducedView(snapshot),
+    mayRead: !!snapshot && programPermission(snapshot, "read"),
+    status,
+  });
+}
+
+function useAssistantStatus(wanted: boolean) {
+  const backend = useWorkspace((x) => x.backend);
+  const [status, setStatus] = useState<AssistantStatus>();
+  useEffect(() => {
+    if (!wanted || !backend) return;
+    let active = true;
+    backend.assistantStatus().then(
+      (value) => active && setStatus(value),
+      // Without a status the provider is unknown and the server decides.
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [backend, wanted]);
+  return status;
+}
+
+// A fresh asker for each open sidebar, dropped with it. The backend is read
+// when a question is sent, so a reconnect needs no new asker.
+function useAsker() {
+  const [reply, setReply] = useState<Reply>({ state: "idle" });
+  const asker = useRef<Asker>(null);
+  useEffect(() => {
+    const created = createAsker(sendQuestion, setReply);
+    asker.current = created;
+    return () => created.dispose();
+  }, []);
+  return { reply, ask: (question: string) => asker.current?.ask(question) };
+}
+
+function sendQuestion(question: string): Promise<AssistantAnswer> {
+  const { backend } = useWorkspace.getState();
+  return backend
+    ? backend.askAssistant(question)
+    : Promise.reject(new Error(ASSISTANT_UNAVAILABLE_MESSAGE));
+}
+
+// Under the field, always: where a question goes, or why there is no button.
+function AskNote({ offer }: { offer: AskOffer }) {
+  if (offer.kind === "message")
+    return <NoticeBar tone="neutral">{offer.text}</NoticeBar>;
+  return <p className="ask-ai-hint">{disclosureText(offer.provider)}</p>;
+}
+
+// An answer is text: each paragraph is a <p> whose characters are shown as
+// they are, so markup or a link in a record, and so in an answer, is never
+// read as either. The live region stays in the page so an answer is heard
+// when it arrives; a refusal is its own alert, with nothing to press in it.
+function AnswerView({ reply }: { reply: Reply }) {
+  return (
+    <>
+      <div className="ask-ai-answer" aria-live="polite">
+        {reply.state === "asking" && <p className="ask-ai-hint">Thinking…</p>}
+        {reply.state === "answered" && <Answer answer={reply.answer} />}
+      </div>
+      {reply.state === "failed" && (
+        <NoticeBar tone="warn" role="alert">
+          {reply.message}
+        </NoticeBar>
+      )}
+    </>
+  );
+}
+
+function Answer({ answer }: { answer: AssistantAnswer }) {
+  return (
+    <>
+      {answerParagraphs(answer.answer).map((paragraph, index) => (
+        <p key={index} className="ask-ai-answer-text">
+          {paragraph}
+        </p>
+      ))}
+      <p className="ask-ai-hint">
+        Ask AI reads only what you can see. Check the record before you rely on
+        an answer.
+      </p>
+      {answer.nearCap && <NoticeBar tone="warn">{NEAR_CAP_NOTE}</NoticeBar>}
+    </>
+  );
+}
+
+function SearchResults(props: {
+  query: string;
+  hits: SearchHit[];
+  onFollow?: () => void;
+  listRef: React.RefObject<HTMLUListElement | null>;
+}) {
+  if (props.query.trim().length < MIN_SEARCH_LENGTH) return null;
+  if (!props.hits.length)
+    return <p className="ask-ai-hint">No records match. Try Ask AI.</p>;
+  return (
+    <ul
+      ref={props.listRef}
+      className="ask-ai-results"
+      aria-label="Matching records"
+    >
+      {props.hits.slice(0, RESULT_LIMIT).map((hit) => (
+        <li key={`${hit.kind}:${hit.uuid}`}>
+          <HitLink hit={hit} onClick={props.onFollow}>
+            <span className="ask-ai-kind">{SEARCH_KIND_LABELS[hit.kind]}</span>
+            <span className="ask-ai-title">{hit.title}</span>
+            {hit.detail && <span className="ask-ai-detail">{hit.detail}</span>}
+          </HitLink>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function HitLink({
+  hit,
+  onClick,
+  children,
+}: {
+  hit: SearchHit;
+  onClick?: () => void;
+  children: React.ReactNode;
+}) {
+  const { link } = hit;
+  const common = { className: "ask-ai-hit", onClick, children };
+  if ("manualUuid" in link)
+    return (
+      <Link
+        {...common}
+        to={link.to}
+        params={{ manualUuid: link.manualUuid }}
+        search={{ page: 1 }}
+      />
+    );
+  if ("item" in link)
+    return <Link {...common} to={link.to} search={{ item: link.item }} />;
+  return <Link {...common} to={link.to} />;
+}
