@@ -3,7 +3,9 @@
  *   system administrator reaches them, that the administrator check comes
  *   before the key is read, that the key is stored sealed, bound to its
  *   provider and API root, and never appears in a response, a table or the
- *   change log, and the stale-form, cap and API-root refusals.
+ *   change log, the stale-form, cap and API-root refusals, and what every
+ *   signed-in member may read (whether Ask AI is on and its provider, and
+ *   nothing else).
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/assistantSettings.ts, convex/assistantStore.ts,
  *   convex/_generated, src/domain (assistantSettings, rejection),
@@ -13,6 +15,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { ASSISTANT_SECRET } from "./assistantStore";
 import { sealSecret } from "./secrets";
 import {
@@ -40,6 +43,7 @@ import {
 } from "../tests/fixtures/trackingWorld";
 
 const NON_ADMINS: Role[] = ["pilot", "untracked", "owner", "board", "outsider"];
+const ALL_ROLES: Role[] = ["admin", ...NON_ADMINS];
 const KEY_FORMAT_MESSAGE =
   "Enter the provider's API key: 16 to 512 letters, digits or symbols, without spaces.";
 // The longest credential key id, so the longest key seals to the longest value.
@@ -164,6 +168,107 @@ async function expectSessionRefused(caller: Caller, sealed: string) {
     }),
   ).rejects.toThrow(SESSION_REFUSAL);
 }
+
+describe("availability, which every signed-in member may read", () => {
+  const ask = (caller: Caller) =>
+    caller.query(api.assistantSettings.availability, {});
+  const switchOtherOn = async () => {
+    await saveAssistantSettings(world, {
+      ...otherSettings(OTHER_ROOT),
+      enabled: true,
+    });
+    await saveAssistantKey(world);
+  };
+
+  it.each(ALL_ROLES)("tells %s it is off before it is set up", async (role) => {
+    const answer = await ask(world.as(role));
+    expect(answer).toStrictEqual({ on: false });
+    expect(Object.keys(answer)).toEqual(["on"]);
+  });
+
+  it.each(ALL_ROLES)(
+    "tells %s it is on, and the provider only",
+    async (role) => {
+      await switchAssistantOn(world);
+      const answer = await ask(world.as(role));
+      expect(answer).toStrictEqual({ on: true, provider: "anthropic" });
+      expect(Object.keys(answer).sort()).toEqual(["on", "provider"]);
+    },
+  );
+
+  it("is on only while it is switched on and a key is saved for it", async () => {
+    await saveAssistantSettings(world, { enabled: true });
+    expect(await ask(world.as("pilot"))).toStrictEqual({ on: false });
+    await saveAssistantKey(world);
+    expect(await ask(world.as("pilot"))).toStrictEqual({
+      on: true,
+      provider: "anthropic",
+    });
+    await saveAssistantSettings(world, { enabled: false });
+    expect(await ask(world.as("pilot"))).toStrictEqual({ on: false });
+  });
+
+  it("goes off when the provider or the API address leaves the key behind", async () => {
+    await switchAssistantOn(world);
+    await saveAssistantSettings(world, {
+      ...otherSettings(OTHER_ROOT),
+      enabled: true,
+    });
+    expect(await ask(world.as("pilot"))).toStrictEqual({ on: false });
+    await saveAssistantKey(world);
+    expect((await ask(world.as("pilot"))).on).toBe(true);
+    await saveAssistantSettings(world, {
+      baseUrl: "https://llm.example.org/v1",
+    });
+    expect(await ask(world.as("pilot"))).toStrictEqual({ on: false });
+  });
+
+  it("names Other and nothing of where its questions go", async () => {
+    await switchOtherOn();
+    const answer = await ask(world.as("pilot"));
+    expect(answer).toStrictEqual({ on: true, provider: "other" });
+    expect(JSON.stringify(answer)).not.toMatch(/example-llm|test-model|https/);
+  });
+
+  it("returns nothing of the key, the model, the prices or the spend", async () => {
+    await switchAssistantOn(world, { monthlyCapUsd: 12.5 });
+    const text = JSON.stringify(await ask(world.as("pilot")));
+    expect(text).toBe('{"on":true,"provider":"anthropic"}');
+    expect(text).not.toContain(ASK_KEY);
+    expect(text).not.toContain("enc:v2");
+  });
+
+  it("changes nothing it reads", async () => {
+    await switchAssistantOn(world);
+    const before = await everyRow(world.t);
+    await ask(world.as("pilot"));
+    await ask(world.as("admin"));
+    expect(await everyRow(world.t)).toBe(before);
+  });
+
+  it("refuses a signed-out caller", async () => {
+    await expect(ask(world.t)).rejects.toThrow(SESSION_REFUSAL);
+  });
+
+  it("refuses a disabled account, and still answers the others", async () => {
+    await world.t.run((ctx) =>
+      ctx.db.patch(world.ids.pilot.userId, { active: false }),
+    );
+    await expect(ask(world.as("pilot"))).rejects.toThrow(SESSION_REFUSAL);
+    await expect(ask(world.as("owner"))).resolves.toStrictEqual({ on: false });
+  });
+
+  it("refuses a caller whose session is gone or has expired", async () => {
+    const sessionOf = (role: Role) =>
+      world.ids[role].subject.split("|")[1] as Id<"authSessions">;
+    await world.t.run(async (ctx) => {
+      await ctx.db.delete(sessionOf("pilot"));
+      await ctx.db.patch(sessionOf("owner"), { expirationTime: Date.now() });
+    });
+    await expect(ask(world.as("pilot"))).rejects.toThrow(SESSION_REFUSAL);
+    await expect(ask(world.as("owner"))).rejects.toThrow(SESSION_REFUSAL);
+  });
+});
 
 describe("the key", () => {
   it("is checked for the administrator before it is read or sealed", async () => {

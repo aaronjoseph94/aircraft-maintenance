@@ -1,8 +1,9 @@
 /**
  * Responsibility: The system administrator's Ask AI settings and provider
- *   key: reading their status and saving them, audited.
- * Layer: Server. A public query, mutation and action over internal steps;
- *   the rules are src/domain/assistantSettings and assistantCap.
+ *   key: reading their status and saving them, audited; and the one answer
+ *   every member may read, whether Ask AI is on and with which provider.
+ * Layer: Server. Public queries, a mutation and an action over internal
+ *   steps; the rules are src/domain/assistantSettings and assistantCap.
  * Dependencies: convex (access, assistantStore, secrets, userErrors,
  *   validators), src/domain (assistantCap, assistantSettings, rejection), zod.
  *
@@ -21,9 +22,10 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { admin, audit } from "./access";
+import { admin, audit, currentUser } from "./access";
 import {
   ASSISTANT_SECRET,
+  availabilityOf,
   keyMatches,
   monthSpendMicros,
   readAssistant,
@@ -44,6 +46,7 @@ import {
   assistantKeySchema,
   assistantSettingsSchema,
   settingsAudit,
+  type AssistantAvailability,
   type AssistantSettings,
   type AssistantStatus,
 } from "../src/domain/assistantSettings";
@@ -76,6 +79,27 @@ export const status = query({
       nearCap: capNearlyReached(stored.settings.monthlyCapUsd, spent),
       month,
     };
+  },
+});
+
+/**
+ * Tells any signed-in member whether Ask AI can answer a question now, so
+ * the sidebar offers it only where it works. Read only.
+ *
+ * What a member can learn from it: that Ask AI is on and which provider
+ * receives their questions. Nothing else leaves: not the address, model,
+ * prices, cap, spend, nor whether a key is saved.
+ *
+ * @returns `{ on: true, provider }` when switched on with a key saved for the
+ *   provider and API root in force (the checks admission makes before it
+ *   counts a question), otherwise `{ on: false }`.
+ * @throws {Error} "An active account and session are required."
+ */
+export const availability = query({
+  args: {},
+  handler: async (ctx): Promise<AssistantAvailability> => {
+    await currentUser(ctx);
+    return availabilityOf(await readAssistant(ctx));
   },
 });
 
