@@ -79,6 +79,12 @@ const ENTRIES = {
     definition:
       "The aircraft cannot fly until a part arrives. A parts request marked AOG is the most urgent kind.",
   },
+  "ask-ai": {
+    term: "Ask AI",
+    topic: "app",
+    definition:
+      "A sidebar in the top bar that searches your records as you type and, once a system administrator switches it on, answers a typed question from the user guide and your own records. It only reads, and an answer can be wrong, so check the record.",
+  },
   ata: {
     term: "ATA chapter",
     topic: "records",
