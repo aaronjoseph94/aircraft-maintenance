@@ -183,34 +183,14 @@ function AskAIBody({ onFollow }: { onFollow?: () => void }) {
   );
   return (
     <div className="ask-ai-body">
-      {/* Enter submits this form, which only moves to the results: the Ask AI
-          button is type="button", so it is the one way to send a question. */}
-      <form
-        className="ask-ai-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          results.current?.querySelector("a")?.focus();
-        }}
-      >
-        <SearchField
-          label="Search or ask a question"
-          value={query}
-          onChange={(text) =>
-            setQuery(text.slice(0, ASSISTANT_QUESTION_MAX_LENGTH))
-          }
-        />
-        {offer.kind === "ask" && (
-          <button
-            type="button"
-            className="button primary"
-            disabled={!query.trim() || reply.state === "asking"}
-            onClick={() => void ask(query)}
-          >
-            <AskAIIcon />
-            {reply.state === "asking" ? "Asking…" : "Ask AI"}
-          </button>
-        )}
-      </form>
+      <AskForm
+        query={query}
+        onQuery={setQuery}
+        offered={offer.kind === "ask"}
+        asking={reply.state === "asking"}
+        ask={ask}
+        results={results}
+      />
       <AskNote offer={offer} />
       <AnswerView reply={reply} />
       <SearchResults
@@ -220,6 +200,47 @@ function AskAIBody({ onFollow }: { onFollow?: () => void }) {
         listRef={results}
       />
     </div>
+  );
+}
+
+// Enter submits this form, which only moves to the results: the Ask AI button
+// is type="button", so it is the one way to send a question.
+function AskForm(props: {
+  query: string;
+  onQuery: (query: string) => void;
+  offered: boolean;
+  asking: boolean;
+  ask: (question: string) => void;
+  results: React.RefObject<HTMLUListElement | null>;
+}) {
+  const { query, onQuery, offered, asking, ask, results } = props;
+  return (
+    <form
+      className="ask-ai-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        results.current?.querySelector("a")?.focus();
+      }}
+    >
+      <SearchField
+        label="Search or ask a question"
+        value={query}
+        onChange={(text) =>
+          onQuery(text.slice(0, ASSISTANT_QUESTION_MAX_LENGTH))
+        }
+      />
+      {offered && (
+        <button
+          type="button"
+          className="button primary"
+          disabled={!query.trim() || asking}
+          onClick={() => void ask(query)}
+        >
+          <AskAIIcon />
+          {asking ? "Asking…" : "Ask AI"}
+        </button>
+      )}
+    </form>
   );
 }
 
