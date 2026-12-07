@@ -286,7 +286,8 @@ describe("reading the body", () => {
   it("stops at the first byte past the limit and cancels the sender", async () => {
     const { stream, seen } = streamOf(Infinity, CHUNK);
     expect(await readBoundedBody(post(stream), 65_536)).toBeNull();
-    // Four chunks fill the limit; the fifth crosses it, and nothing more is read.
+    // Four chunks fill the limit; the fifth crosses it, and nothing more is
+    // read.
     expect(seen.pulled).toBeLessThanOrEqual(5 + 1);
     expect(seen.cancelled).toBe(true);
   });

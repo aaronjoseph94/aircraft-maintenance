@@ -32,7 +32,8 @@ const NOT_ACTIVE_ADMINISTRATOR =
  * device, unlocks the account, forgets its alerted devices and revokes its AI
  * tool tokens, as Administration's reset does. Audits "user.password_reset"
  * as the deploy, with the lockout, session and token counts; the row never
- * holds the password or a hash. All of it is one transaction: a refusal writes nothing.
+ * holds the password or a hash. All of it is one transaction: a refusal
+ * writes nothing.
  *
  * @param email - The administrator's login email; trimmed and lower-cased.
  * @param password - 15 or more characters, not a common one (ADR-0009).

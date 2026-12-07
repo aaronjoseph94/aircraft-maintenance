@@ -250,9 +250,9 @@ export const recordPasswordReset = internalMutation({
  * Flight Programs, name and certifications. A selected program where no
  * chosen group grants read access adds its Observers group. Audits
  * "user.permissions_changed"; disabling ends every session, forgets the
- * account's alerted devices and revokes its AI tool tokens. Certifications are filed as the member's own
- * save files them (`recordCertifications`): a new or changed one waits for
- * approval.
+ * account's alerted devices and revokes its AI tool tokens. Certifications
+ * are filed as the member's own save files them (`recordCertifications`): a
+ * new or changed one waits for approval.
  *
  * @param programUuids - The programs the groups must belong to, when given.
  * @param certificationsPayload - JSON, as `certificationsSchema`.
