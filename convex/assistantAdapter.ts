@@ -31,6 +31,13 @@ export const ASSISTANT_REQUEST_TIMEOUT_MS = 60_000;
  */
 export const MAX_ANSWER_CHARS = MAX_TOOL_RESULT_CHARS;
 /**
+ * The largest assistant turn, as the JSON sent back on every later call:
+ * twice a tool result. A real turn, thinking and its signature included, fits
+ * well inside ASSISTANT_MAX_OUTPUT_TOKENS; a larger one means the provider
+ * ignored its limit, and echoing it would grow every later call's bill.
+ */
+export const MAX_ECHOED_TURN_CHARS = 2 * MAX_TOOL_RESULT_CHARS;
+/**
  * The most tokens, input or output, one call may report. Far above any real
  * call: a larger count is a broken or hostile answer, so it is replaced by the
  * estimate rather than written into the ledger.
@@ -80,8 +87,9 @@ export interface ToolOutcome {
 
 /**
  * How a model's turn ended. "unusable" is a call the provider answered that
- * the app cannot use: its answer had the wrong shape, or reported token counts
- * out of bounds. It is metered by an estimate and then fails the question.
+ * the app cannot use: its answer had the wrong shape, reported token counts
+ * out of bounds, or was larger than MAX_ECHOED_TURN_CHARS. It is metered, by
+ * an estimate unless its counts can be believed, and then fails the question.
  */
 export type TurnStop = "done" | "tools" | "refused" | "truncated" | "unusable";
 
@@ -171,6 +179,17 @@ export function meteredUsage(
     usage: estimatedUsage(requestChars),
     reported: false,
   };
+}
+
+/**
+ * Whether a model's turn is too large to send back on later calls.
+ *
+ * @param echoed - The assistant message as it would be sent back: a chat
+ *   message, or the Messages API content blocks.
+ * @returns True when its JSON is longer than MAX_ECHOED_TURN_CHARS.
+ */
+export function isOversizeTurn(echoed: unknown): boolean {
+  return JSON.stringify(echoed).length > MAX_ECHOED_TURN_CHARS;
 }
 
 /**

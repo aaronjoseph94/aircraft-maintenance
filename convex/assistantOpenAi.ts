@@ -8,14 +8,14 @@
  *
  * The answer is untrusted input: it is parsed against the fields used here
  * and anything else is ignored, so a compatible API's extras cannot break a
- * call. An answer whose shape or token counts cannot be used becomes an
- * "unusable" turn, metered by estimate, rather than an error that skips the
- * meter.
+ * call. An answer whose shape, token counts or size cannot be used becomes an
+ * "unusable" turn, metered, rather than an error that skips the meter.
  */
 import { z } from "zod";
 import {
   ASSISTANT_MAX_OUTPUT_TOKENS,
   ASSISTANT_REQUEST_TIMEOUT_MS,
+  isOversizeTurn,
   meteredUsage,
   providerFailure,
   unusableTurn,
@@ -153,6 +153,8 @@ function readCompletion(answer: unknown, requestChars: number): CompletionRead {
   if (!completion.success || !metered.reported)
     return { turn: unusableTurn(metered.usage) };
   const [{ message, finish_reason }] = completion.data.choices;
+  const wire = wireMessage(message);
+  if (isOversizeTurn(wire)) return { turn: unusableTurn(metered.usage) };
   const toolCalls = (message.tool_calls ?? []).map((call) => ({
     id: call.id,
     name: call.function.name,
@@ -165,11 +167,19 @@ function readCompletion(answer: unknown, requestChars: number): CompletionRead {
       stop: stopOf(finish_reason, Boolean(message.refusal), toolCalls.length),
       usage: metered.usage,
     },
-    wire: {
-      role: "assistant",
-      content: message.content ?? null,
-      ...(message.tool_calls?.length && { tool_calls: message.tool_calls }),
-    },
+    wire,
+  };
+}
+
+// The assistant's turn as it is sent back, without the extras an API added.
+function wireMessage(message: {
+  content?: string | null;
+  tool_calls?: WireToolCall[] | null;
+}): ChatMessage {
+  return {
+    role: "assistant",
+    content: message.content ?? null,
+    ...(message.tool_calls?.length && { tool_calls: message.tool_calls }),
   };
 }
 

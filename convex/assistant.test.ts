@@ -79,8 +79,9 @@ const CAP_REACHED_ANSWER =
   "This month's Ask AI budget ran out before the answer was finished.";
 const EMPTY_ANSWER = "Ask AI found no answer. Try asking another way.";
 const CUT_SHORT = "(The answer was cut short.)";
-// The longest answer sent to the browser.
+// The longest answer sent to the browser, and the largest turn echoed back.
 const MAX_ANSWER_CHARS = 20_000;
+const MAX_TURN_CHARS = 40_000;
 const NO_AIRCRAFT =
   '{"error":"No aircraft with that registration in your workspace."}';
 const TOO_MANY = '{"error":"Only 8 tool calls run per turn; ask for fewer."}';
@@ -633,6 +634,23 @@ describe("ask: the loop of model calls and tool rounds", () => {
     expect((await ledger())[0].calls).toBe(1);
   });
 
+  it("fails a turn over 40,000 characters, metered, and calls no more", async () => {
+    const stub = stubModel([
+      {
+        tools: [
+          {
+            name: "search_records",
+            input: `{"query":"${"a".repeat(MAX_TURN_CHARS)}"}`,
+          },
+        ],
+      },
+      { text: "never reached" },
+    ]);
+    await expectRefused(ask(), UNREACHABLE);
+    expect(stub).toHaveBeenCalledTimes(1);
+    expect(await ledger()).toMatchObject([{ calls: 1, inputTokens: 100 }]);
+  });
+
   it("accepts a tool-call id of exactly 64 characters", async () => {
     stubModel([
       { tools: [{ id: "i".repeat(64), name: "list_aircraft" }] },
@@ -1039,5 +1057,14 @@ describe("ask: the model provider's own protocol", () => {
     expect((await ask()).answer).toBe(
       `${"a".repeat(MAX_ANSWER_CHARS)}\n\n${CUT_SHORT}`,
     );
+  });
+
+  it("fails a turn over 40,000 characters, metered, as the chat path does", async () => {
+    await switchAssistantOn(world);
+    stubMessages({ input_tokens: 100, output_tokens: 20 }, [
+      { type: "text", text: "a".repeat(MAX_TURN_CHARS) },
+    ]);
+    await expectRefused(ask(), UNREACHABLE);
+    expect(await ledger()).toMatchObject([{ calls: 1, inputTokens: 100 }]);
   });
 });

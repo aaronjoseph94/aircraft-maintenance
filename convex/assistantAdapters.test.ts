@@ -33,6 +33,8 @@ const QUESTION = "Which aircraft are due?";
 // The longest a provider call may take, written out so changing the limit
 // fails a test.
 const CALL_TIMEOUT_MS = 60_000;
+// The largest assistant turn, as the JSON sent back on later calls.
+const MAX_TURN_CHARS = 40_000;
 
 const REFUSED_KEY =
   "The Ask AI provider refused its key. A system administrator can update it in Settings → System.";
@@ -323,6 +325,85 @@ describe("openAiConversation", () => {
     );
   });
 
+  describe("a turn over 40,000 characters", () => {
+    const echoOverhead = JSON.stringify({
+      role: "assistant",
+      content: "",
+    }).length;
+    const argumentsOverhead = JSON.stringify({
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        {
+          ...TOOL_CALL,
+          function: { ...TOOL_CALL.function, arguments: "" },
+        },
+      ],
+    }).length;
+
+    const text = (chars: number) =>
+      completion({ content: "a".repeat(chars) }, "stop");
+    const callWith = (chars: number) =>
+      completion(
+        {
+          content: null,
+          tool_calls: [
+            {
+              ...TOOL_CALL,
+              function: {
+                ...TOOL_CALL.function,
+                arguments: "a".repeat(chars),
+              },
+            },
+          ],
+        },
+        "tool_calls",
+      );
+
+    it("takes a turn whose echo is exactly that long", async () => {
+      stubNetwork(text(MAX_TURN_CHARS - echoOverhead));
+      const turn = await openAiConversation(
+        start(OPENAI_ROOT),
+        "max_tokens",
+      ).next(true);
+      expect(turn.stop).toBe("done");
+    });
+
+    it("takes a tool call whose echo is exactly that long", async () => {
+      stubNetwork(callWith(MAX_TURN_CHARS - argumentsOverhead));
+      const turn = await openAiConversation(
+        start(OPENAI_ROOT),
+        "max_tokens",
+      ).next(true);
+      expect(turn.stop).toBe("tools");
+    });
+
+    it.each([
+      ["text", text(MAX_TURN_CHARS - echoOverhead + 1)],
+      ["tool-call arguments", callWith(MAX_TURN_CHARS - argumentsOverhead + 1)],
+    ])(
+      "marks %s one character over unusable, metered by what it reported, and keeps it out of the history",
+      async (_what, answer) => {
+        const stub = stubNetwork(
+          answer,
+          completion({ content: "Hi." }, "stop"),
+        );
+        const conversation = openAiConversation(
+          start(OPENAI_ROOT),
+          "max_tokens",
+        );
+        expect(await conversation.next(true)).toEqual({
+          text: "",
+          toolCalls: [],
+          stop: "unusable",
+          usage: { inputTokens: 50, outputTokens: 10 },
+        });
+        await conversation.next(true);
+        expect(sent(stub, 1).body.messages).toHaveLength(2);
+      },
+    );
+  });
+
   it("does not add an unusable answer to the history", async () => {
     const stub = stubNetwork(
       { choices: [] },
@@ -528,6 +609,59 @@ describe("anthropicConversation", () => {
     const turn = await anthropicConversation(start(ANTHROPIC_ROOT)).next(true);
     expect(turn.stop).toBe("unusable");
     expect(turn.usage.outputTokens).toBe(4096);
+  });
+
+  describe("a turn over 40,000 characters", () => {
+    const textOverhead = JSON.stringify([{ type: "text", text: "" }]).length;
+    const inputOverhead = JSON.stringify([
+      { ...TOOL_USE, input: { q: "" } },
+    ]).length;
+
+    const text = (chars: number) =>
+      anthropicMessage([{ type: "text", text: "a".repeat(chars) }], "end_turn");
+    const callWith = (chars: number) =>
+      anthropicMessage(
+        [{ ...TOOL_USE, input: { q: "a".repeat(chars) } }],
+        "tool_use",
+      );
+
+    it("takes a turn whose echo is exactly that long", async () => {
+      stubNetwork(text(MAX_TURN_CHARS - textOverhead));
+      const turn = await anthropicConversation(start(ANTHROPIC_ROOT)).next(
+        true,
+      );
+      expect(turn.stop).toBe("done");
+    });
+
+    it("takes a tool call whose echo is exactly that long", async () => {
+      stubNetwork(callWith(MAX_TURN_CHARS - inputOverhead));
+      const turn = await anthropicConversation(start(ANTHROPIC_ROOT)).next(
+        true,
+      );
+      expect(turn.stop).toBe("tools");
+    });
+
+    it.each([
+      ["text", text(MAX_TURN_CHARS - textOverhead + 1)],
+      ["a tool call's input", callWith(MAX_TURN_CHARS - inputOverhead + 1)],
+    ])(
+      "marks %s one character over unusable, metered by what it reported, and keeps it out of the history",
+      async (_what, answer) => {
+        const stub = stubNetwork(
+          answer,
+          anthropicMessage([{ type: "text", text: "Hi." }], "end_turn"),
+        );
+        const conversation = anthropicConversation(start(ANTHROPIC_ROOT));
+        expect(await conversation.next(true)).toEqual({
+          text: "",
+          toolCalls: [],
+          stop: "unusable",
+          usage: { inputTokens: 100, outputTokens: 20 },
+        });
+        await conversation.next(true);
+        expect(sent(stub, 1).body.messages).toHaveLength(1);
+      },
+    );
   });
 
   it("marks an answer with no content unusable", async () => {

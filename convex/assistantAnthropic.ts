@@ -9,9 +9,10 @@
  * The SDK is called without streaming: a turn is capped at
  * ASSISTANT_MAX_OUTPUT_TOKENS, well inside one request's timeout. Its only
  * way to the network is the pinned fetch, its logging is off, it never
- * retries, and the root is the provider table's fixed one, never a setting. The assistant's content
- * goes back verbatim on the next call, since thinking blocks must accompany
- * the tool calls they led to.
+ * retries, and the root is the provider table's fixed one, never a setting.
+ * The assistant's content goes back verbatim on the next call, since thinking
+ * blocks must accompany the tool calls they led to; a turn too large to send
+ * back is "unusable".
  */
 import Anthropic from "@anthropic-ai/sdk";
 import type {
@@ -25,6 +26,7 @@ import type {
 import {
   ASSISTANT_MAX_OUTPUT_TOKENS,
   ASSISTANT_REQUEST_TIMEOUT_MS,
+  isOversizeTurn,
   isTokenCount,
   meteredUsage,
   providerFailure,
@@ -166,7 +168,7 @@ function readMessage(
     usage?.output_tokens,
     requestChars,
   );
-  if (!metered.reported || !Array.isArray(message.content))
+  if (!metered.reported || !isUsableContent(message.content))
     return unusableTurn(metered.usage);
   return {
     text: textOf(message.content),
@@ -174,6 +176,11 @@ function readMessage(
     stop: stopOf(message.stop_reason),
     usage: metered.usage,
   };
+}
+
+// A provider's answer may lack its content, or hold more than a turn may.
+function isUsableContent(content: unknown): content is BetaContentBlock[] {
+  return Array.isArray(content) && !isOversizeTurn(content);
 }
 
 // Cache writes and reads are billed as input too, so they join the input count:
