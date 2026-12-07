@@ -131,6 +131,29 @@ describe("the transport, before any token is read", () => {
     }
   });
 
+  it.each([
+    "application/jsonp",
+    "application/json-seq",
+    "application/jsonx; charset=utf-8",
+    "text/application/json",
+    "application/",
+    "json",
+  ])(
+    "refuses the Content-Type %s, which only starts like JSON",
+    async (type) => {
+      const token = await tokenFor();
+      for (const bearer of [token, undefined]) {
+        const answer = await callMcp(world, PING, bearer, {
+          "Content-Type": type,
+        });
+        expect(answer.status, type).toBe(415);
+        expect(errorOf(answer).message).toBe(
+          "Content-Type must be application/json.",
+        );
+      }
+    },
+  );
+
   it("refuses an Origin that names this deployment itself", async () => {
     const answer = await callMcp(world, PING, await tokenFor(), {
       Origin: SITE_URL,
@@ -139,15 +162,17 @@ describe("the transport, before any token is read", () => {
     expect(errorOf(answer).message).toBe("Origin not allowed.");
   });
 
-  it.each(["application/json", "Application/JSON; charset=utf-8"])(
-    "takes the Content-Type %s",
-    async (type) => {
-      const answer = await callMcp(world, PING, await tokenFor(), {
-        "Content-Type": type,
-      });
-      expect(answer.status).toBe(200);
-    },
-  );
+  it.each([
+    "application/json",
+    "Application/JSON; charset=utf-8",
+    "application/json;charset=utf-8",
+    "application/json ; charset=utf-8",
+  ])("takes the Content-Type %s", async (type) => {
+    const answer = await callMcp(world, PING, await tokenFor(), {
+      "Content-Type": type,
+    });
+    expect(answer.status).toBe(200);
+  });
 
   it.each([
     "application/json",

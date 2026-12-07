@@ -189,8 +189,7 @@ async function runCallTool(
 // Refusing every Origin closes DNS rebinding and cross-site calls alike.
 function checkTransport(request: Request): Response | undefined {
   if (request.headers.has("Origin")) return refuse(403, "Origin not allowed.");
-  const type = request.headers.get("Content-Type") ?? "";
-  if (!type.toLowerCase().startsWith(JSON_TYPE))
+  if (mediaType(request) !== JSON_TYPE)
     return refuse(415, "Content-Type must be application/json.");
   const accept = request.headers.get("Accept");
   if (accept && !/application\/json|application\/\*|\*\/\*/i.test(accept))
@@ -198,6 +197,13 @@ function checkTransport(request: Request): Response | undefined {
   const length = Number(request.headers.get("Content-Length") ?? 0);
   if (length > MAX_MCP_BODY_BYTES) return refuse(413, TOO_LARGE);
   return undefined;
+}
+
+// The media type alone, as a type is compared: "application/jsonp" is not
+// JSON, and parameters such as "; charset=utf-8" are not part of it.
+function mediaType(request: Request): string {
+  const type = request.headers.get("Content-Type") ?? "";
+  return type.split(";")[0].trim().toLowerCase();
 }
 
 function bearerToken(request: Request): string {
