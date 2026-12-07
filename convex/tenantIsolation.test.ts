@@ -961,6 +961,13 @@ const CASES: Case[] = [
     "the install's branding images",
     () => ({}),
   ).refuses(ADMIN),
+  callQuery(api.mcpSettings.status, "the MCP switch", () => ({})).refuses(
+    ADMIN,
+  ),
+  callMutation(api.mcpSettings.save, "the MCP switch", () => ({
+    enabled: true,
+    version: 0,
+  })).refuses(ADMIN),
 ];
 
 const ATTACKERS = [
