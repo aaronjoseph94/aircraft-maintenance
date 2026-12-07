@@ -1,0 +1,460 @@
+/**
+ * Responsibility: Pins the MCP endpoint's transport and its gate: which
+ *   requests are refused before a token is read, which tokens are admitted,
+ *   the switch, the per-token allowances, that every answer is uncacheable
+ *   and cross-origin closed, and that no refusal carries a secret, a path or
+ *   a person's details.
+ * Layer: Test. convex-test suite posting to /mcp; never shipped in the build.
+ * Dependencies: vitest, convex/_generated, convex/mcp, convex/mcpTokens,
+ *   src/domain/mcpTokens, tests/fixtures (mcpWorld, toolWorld,
+ *   trackingWorld).
+ *
+ * No test makes a network call: convex-test routes the request in process.
+ * What the tools return for each role is pinned in mcpTools.test.ts.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "./_generated/api";
+import { MAX_MCP_BODY_BYTES } from "./mcp";
+import {
+  MCP_RATE_LIMITED,
+  MCP_REQUESTS_PER_DAY,
+  MCP_REQUESTS_PER_MINUTE,
+} from "./mcpTokens";
+import { DAY, MINUTE } from "./rateLimits";
+import { MCP_OFF_MESSAGE } from "../src/domain/mcpTokens";
+import {
+  SITE_URL,
+  allowMcp,
+  callMcp,
+  createToken,
+  seedMcpWorld,
+  setMcpSwitch,
+  sha256Hex,
+  syntheticToken,
+  type McpAnswer,
+} from "../tests/fixtures/mcpWorld";
+import type { ToolWorld } from "../tests/fixtures/toolWorld";
+import { restoreWorld } from "../tests/fixtures/trackingWorld";
+
+const REALM = 'Bearer realm="mcp"';
+const REALM_INVALID = 'Bearer realm="mcp", error="invalid_token"';
+const INVALID_REQUEST = -32600;
+const SECOND = 1000;
+const PING = { jsonrpc: "2.0", id: 1, method: "ping" };
+
+let world: ToolWorld;
+
+beforeEach(async () => {
+  world = await seedMcpWorld();
+  // Windows are aligned to the epoch: sit well inside a minute so the pinned
+  // clock cannot roll one over mid-test.
+  vi.setSystemTime(Math.floor(Date.now() / MINUTE) * MINUTE + 10 * SECOND);
+  await allowMcp(world);
+});
+afterEach(restoreWorld);
+
+const tokenFor = async (role: "pilot" | "untracked" = "pilot") =>
+  (await createToken(world, role)).token;
+const errorOf = (answer: McpAnswer) =>
+  (answer.json as { error: { code: number; message: string } }).error;
+const padded = (bytes: number) =>
+  JSON.stringify(PING) + " ".repeat(bytes - JSON.stringify(PING).length);
+
+describe("the endpoint's methods", () => {
+  it("answers a POST with a valid token", async () => {
+    const answer = await callMcp(world, PING, await tokenFor());
+    expect(answer.status).toBe(200);
+    expect(answer.json).toEqual({ jsonrpc: "2.0", id: 1, result: {} });
+    expect(answer.headers.get("Content-Type")).toBe("application/json");
+  });
+
+  it("refuses GET and DELETE with 405 and Allow: POST, token or none", async () => {
+    const token = await tokenFor();
+    for (const method of ["GET", "DELETE"]) {
+      const withAndWithout: Record<string, string>[] = [
+        {},
+        { Authorization: `Bearer ${token}` },
+      ];
+      for (const headers of withAndWithout) {
+        const response = await world.t.fetch("/mcp", { method, headers });
+        expect(response.status).toBe(405);
+        expect(response.headers.get("Allow")).toBe("POST");
+        expect(await response.json()).toEqual({
+          jsonrpc: "2.0",
+          error: { code: INVALID_REQUEST, message: "Use POST." },
+        });
+      }
+    }
+  });
+
+  it("has no OPTIONS route, so no preflight is ever answered", async () => {
+    const response = await world.t.fetch("/mcp", { method: "OPTIONS" });
+    expect(response.status).toBe(404);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+  });
+});
+
+describe("the transport, before any token is read", () => {
+  it.each([
+    ["an Origin header", { Origin: "https://example-test.test" }, 403],
+    ["a Content-Type that is not JSON", { "Content-Type": "text/plain" }, 415],
+    ["no Content-Type", { "Content-Type": "" }, 415],
+    ["an Accept without JSON", { Accept: "text/event-stream" }, 406],
+    ["an Accept for HTML", { Accept: "text/html" }, 406],
+  ])("refuses %s, with a token or without", async (_label, headers, status) => {
+    const token = await tokenFor();
+    for (const bearer of [token, undefined]) {
+      const answer = await callMcp(world, PING, bearer, headers);
+      expect(answer.status).toBe(status);
+      expect(errorOf(answer).code).toBe(INVALID_REQUEST);
+    }
+  });
+
+  it("refuses an Origin that names this deployment itself", async () => {
+    const answer = await callMcp(world, PING, await tokenFor(), {
+      Origin: SITE_URL,
+    });
+    expect(answer.status).toBe(403);
+    expect(errorOf(answer).message).toBe("Origin not allowed.");
+  });
+
+  it.each(["application/json", "Application/JSON; charset=utf-8"])(
+    "takes the Content-Type %s",
+    async (type) => {
+      const answer = await callMcp(world, PING, await tokenFor(), {
+        "Content-Type": type,
+      });
+      expect(answer.status).toBe(200);
+    },
+  );
+
+  it.each([
+    "application/json",
+    "application/json, text/event-stream",
+    "application/*",
+    "*/*",
+  ])("takes the Accept %s, and a request with none", async (accept) => {
+    const token = await tokenFor();
+    expect((await callMcp(world, PING, token, { Accept: accept })).status).toBe(
+      200,
+    );
+  });
+});
+
+describe("the size of the body", () => {
+  it(`takes ${MAX_MCP_BODY_BYTES} bytes and refuses ${MAX_MCP_BODY_BYTES + 1} with 413`, async () => {
+    const token = await tokenFor();
+    const atLimit = await callMcp(world, padded(MAX_MCP_BODY_BYTES), token);
+    expect(atLimit.status).toBe(200);
+    const over = await callMcp(world, padded(MAX_MCP_BODY_BYTES + 1), token);
+    expect(over.status).toBe(413);
+    expect(errorOf(over).message).toBe("Request body too large.");
+  });
+
+  it("counts bytes, not characters", async () => {
+    const token = await tokenFor();
+    const filler = "é".repeat(MAX_MCP_BODY_BYTES / 2);
+    const text = `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"${filler}"}}`;
+    expect(text.length).toBeLessThan(MAX_MCP_BODY_BYTES + 100);
+    expect(new TextEncoder().encode(text).length).toBeGreaterThan(
+      MAX_MCP_BODY_BYTES,
+    );
+    expect((await callMcp(world, text, token)).status).toBe(413);
+  });
+
+  it("counts the bytes read when the Content-Length says less", async () => {
+    const token = await tokenFor();
+    const lying = { "Content-Length": "10" };
+    const answer = await callMcp(
+      world,
+      padded(MAX_MCP_BODY_BYTES + 1),
+      token,
+      lying,
+    );
+    expect(answer.status).toBe(413);
+  });
+
+  it("refuses a Content-Length past the limit without reading further", async () => {
+    const answer = await callMcp(world, PING, await tokenFor(), {
+      "Content-Length": String(MAX_MCP_BODY_BYTES + 1),
+    });
+    expect(answer.status).toBe(413);
+  });
+
+  // Characterizes current behaviour: the token's shape is read first, so a
+  // request that sent none is not made to upload a body to be told so.
+  it("answers a request without a token 401, however large its body", async () => {
+    const answer = await callMcp(world, padded(MAX_MCP_BODY_BYTES + 1));
+    expect(answer.status).toBe(401);
+  });
+
+  it("measures the body before the switch is read", async () => {
+    const token = await tokenFor();
+    await setMcpSwitch(world, false);
+    const answer = await callMcp(world, padded(MAX_MCP_BODY_BYTES + 1), token);
+    expect(answer.status).toBe(413);
+  });
+});
+
+describe("the bearer token", () => {
+  const refused = (answer: McpAnswer, realm: string) => {
+    expect(answer.status).toBe(401);
+    expect(answer.headers.get("WWW-Authenticate")).toBe(realm);
+    expect(errorOf(answer).code).toBe(INVALID_REQUEST);
+  };
+
+  it("is required: no Authorization header is 401 with the realm and no error code", async () => {
+    const answer = await callMcp(world, PING);
+    refused(answer, REALM);
+    expect(errorOf(answer).message).toBe("Bearer token required.");
+  });
+
+  // A live token, so only the scheme can be why it is refused.
+  it.each([
+    ["the Basic scheme", (t: string) => `Basic ${t}`],
+    ["a Token scheme", (t: string) => `Token ${t}`],
+    ["a token with no scheme", (t: string) => t],
+    ["a scheme with no token", () => "Bearer"],
+    ["two tokens", (t: string) => `Bearer ${t} ${syntheticToken("b")}`],
+  ])("is not read from %s", async (_label, header) => {
+    const answer = await callMcp(world, PING, undefined, {
+      Authorization: header(await tokenFor()),
+    });
+    expect(answer.status).toBe(401);
+    expect(answer.headers.get("WWW-Authenticate")).toMatch(
+      /^Bearer realm="mcp"/,
+    );
+  });
+
+  it("takes the scheme in any letter case", async () => {
+    const token = await tokenFor();
+    const answer = await callMcp(world, PING, undefined, {
+      Authorization: `bearer ${token}`,
+    });
+    expect(answer.status).toBe(200);
+  });
+
+  it.each([
+    ["too short", `amr_pat_${"a".repeat(42)}`],
+    ["too long", `amr_pat_${"a".repeat(44)}`],
+    ["another prefix", `xyz_pat_${"a".repeat(43)}`],
+    ["a plus sign", `amr_pat_${"a".repeat(42)}+`],
+    ["padding", `amr_pat_${"a".repeat(42)}=`],
+    ["no prefix", "a".repeat(51)],
+  ])(
+    "is refused when malformed (%s), with invalid_token",
+    async (_l, token) => {
+      refused(await callMcp(world, PING, token), REALM_INVALID);
+    },
+  );
+
+  // With the switch off an admitted request answers 403: a malformed token
+  // that answers 401 never reached admission, so no database call was made.
+  it("is refused when malformed before admission reads anything", async () => {
+    const good = await tokenFor();
+    await setMcpSwitch(world, false);
+    expect((await callMcp(world, PING, good)).status).toBe(403);
+    expect((await callMcp(world, PING, syntheticToken())).status).toBe(403);
+    refused(await callMcp(world, PING, "amr_pat_short"), REALM_INVALID);
+    refused(await callMcp(world, PING, `${good}x`), REALM_INVALID);
+  });
+
+  it("is refused when unknown: well shaped, never issued", async () => {
+    refused(await callMcp(world, PING, syntheticToken()), REALM_INVALID);
+  });
+
+  it("is refused once revoked, and a revoked one does not revive", async () => {
+    const token = await tokenFor();
+    const [row] = await world.t.run((ctx) =>
+      ctx.db.query("mcpTokens").collect(),
+    );
+    expect((await callMcp(world, PING, token)).status).toBe(200);
+    await world.as("pilot").mutation(api.mcpTokens.revoke, { id: row._id });
+    refused(await callMcp(world, PING, token), REALM_INVALID);
+    await setMcpSwitch(world, false);
+    await setMcpSwitch(world, true);
+    refused(await callMcp(world, PING, token), REALM_INVALID);
+  });
+
+  it("is refused the moment it expires", async () => {
+    const created = await createToken(world, "pilot");
+    vi.setSystemTime(created.expiresAt - 1);
+    expect((await callMcp(world, PING, created.token)).status).toBe(200);
+    vi.setSystemTime(created.expiresAt);
+    refused(await callMcp(world, PING, created.token), REALM_INVALID);
+  });
+
+  it("is refused once its owner is disabled, and works again only if they are re-enabled", async () => {
+    const token = await tokenFor();
+    const owner = world.ids.pilot.userId;
+    await world.t.run((ctx) => ctx.db.patch(owner, { active: false }));
+    refused(await callMcp(world, PING, token), REALM_INVALID);
+    await world.t.run((ctx) => ctx.db.patch(owner, { active: true }));
+    expect((await callMcp(world, PING, token)).status).toBe(200);
+  });
+
+  it("is refused for an owner whose account is gone", async () => {
+    const token = await tokenFor();
+    await world.t.run((ctx) => ctx.db.delete(world.ids.pilot.userId));
+    refused(await callMcp(world, PING, token), REALM_INVALID);
+  });
+});
+
+describe("the system administrator's switch", () => {
+  it("answers a valid token 403 with the off message while it is off", async () => {
+    const token = await tokenFor();
+    await setMcpSwitch(world, false);
+    const answer = await callMcp(world, PING, token);
+    expect(answer.status).toBe(403);
+    expect(errorOf(answer).message).toBe(MCP_OFF_MESSAGE);
+    expect(answer.headers.get("WWW-Authenticate")).toBeNull();
+  });
+
+  it("stops existing tokens at once, and unrevoked ones work again when it is turned on", async () => {
+    const pilot = await tokenFor();
+    const other = await tokenFor("untracked");
+    expect((await callMcp(world, PING, pilot)).status).toBe(200);
+    await setMcpSwitch(world, false);
+    for (const token of [pilot, other])
+      expect((await callMcp(world, PING, token)).status).toBe(403);
+    await setMcpSwitch(world, true);
+    for (const token of [pilot, other])
+      expect((await callMcp(world, PING, token)).status).toBe(200);
+  });
+
+  it("is off on a deployment where it was never turned on", async () => {
+    const fresh = await seedMcpWorld();
+    const answer = await callMcp(fresh, PING, syntheticToken());
+    expect(answer.status).toBe(403);
+    expect(errorOf(answer).message).toBe(MCP_OFF_MESSAGE);
+  });
+});
+
+describe("a token's allowances", () => {
+  it(`allows ${MCP_REQUESTS_PER_MINUTE} requests a minute and answers the next 429 with Retry-After: 60`, async () => {
+    const token = await tokenFor();
+    for (let i = 0; i < MCP_REQUESTS_PER_MINUTE; i++)
+      expect((await callMcp(world, PING, token)).status).toBe(200);
+    const answer = await callMcp(world, PING, token);
+    expect(answer.status).toBe(429);
+    expect(answer.headers.get("Retry-After")).toBe("60");
+    expect(errorOf(answer).message).toBe(MCP_RATE_LIMITED);
+    vi.setSystemTime(Date.now() + MINUTE);
+    expect((await callMcp(world, PING, token)).status).toBe(200);
+  });
+
+  it("is spent per token: another token, even of the same person, is not slowed", async () => {
+    const busy = await tokenFor();
+    const second = await tokenFor();
+    const theirs = await tokenFor("untracked");
+    for (let i = 0; i < MCP_REQUESTS_PER_MINUTE; i++)
+      await callMcp(world, PING, busy);
+    expect((await callMcp(world, PING, busy)).status).toBe(429);
+    for (const token of [second, theirs])
+      expect((await callMcp(world, PING, token)).status).toBe(200);
+  });
+
+  it(`allows ${MCP_REQUESTS_PER_DAY} requests a day and answers the next 429`, async () => {
+    const token = await tokenFor();
+    const [row] = await world.t.run((ctx) =>
+      ctx.db.query("mcpTokens").collect(),
+    );
+    const now = Date.now();
+    await world.t.run((ctx) =>
+      ctx.db.insert("rateLimits", {
+        key: `mcp:day:${row._id}`,
+        windowStart: now - (now % DAY),
+        count: MCP_REQUESTS_PER_DAY - 1,
+      }),
+    );
+    expect((await callMcp(world, PING, token)).status).toBe(200);
+    const answer = await callMcp(world, PING, token);
+    expect(answer.status).toBe(429);
+    expect(answer.headers.get("Retry-After")).toBe("60");
+    vi.setSystemTime(now - (now % DAY) + DAY + 10 * SECOND);
+    expect((await callMcp(world, PING, token)).status).toBe(200);
+  });
+
+  it("is not spent by a refused request: a bad token, an Origin or a bad body", async () => {
+    const token = await tokenFor();
+    await callMcp(world, PING, syntheticToken());
+    await callMcp(world, PING, token, { Origin: SITE_URL });
+    await callMcp(world, padded(MAX_MCP_BODY_BYTES + 1), token);
+    const counters = await world.t.run((ctx) =>
+      ctx.db.query("rateLimits").collect(),
+    );
+    expect(counters.filter((c) => c.key.startsWith("mcp:"))).toEqual([]);
+  });
+});
+
+describe("every answer", () => {
+  // One request of each kind the endpoint can refuse or serve.
+  async function answers(): Promise<McpAnswer[]> {
+    const token = await tokenFor();
+    const revoked = await tokenFor("untracked");
+    const rows = await world.t.run((ctx) =>
+      ctx.db.query("mcpTokens").collect(),
+    );
+    const row = rows.find((r) => r.userId === world.ids.untracked.userId)!;
+    await world.as("untracked").mutation(api.mcpTokens.revoke, { id: row._id });
+    const get = await world.t.fetch("/mcp", { method: "GET" });
+    return [
+      await callMcp(world, PING, token),
+      await callMcp(world, PING),
+      await callMcp(world, PING, "amr_pat_short"),
+      await callMcp(world, PING, syntheticToken()),
+      await callMcp(world, PING, revoked),
+      await callMcp(world, PING, token, { Origin: SITE_URL }),
+      await callMcp(world, PING, token, { "Content-Type": "text/plain" }),
+      await callMcp(world, PING, token, { Accept: "text/html" }),
+      await callMcp(world, padded(MAX_MCP_BODY_BYTES + 1), token),
+      await callMcp(world, "not json", token),
+      await callMcp(world, { jsonrpc: "2.0", method: "ping" }, token),
+      {
+        status: get.status,
+        headers: get.headers,
+        text: await get.text(),
+        json: null,
+      },
+    ];
+  }
+
+  it("is not to be cached, and carries no cross-origin header", async () => {
+    const all = await answers();
+    expect(new Set(all.map((a) => a.status))).toEqual(
+      new Set([200, 202, 400, 401, 403, 405, 406, 413, 415]),
+    );
+    for (const answer of all) {
+      expect(answer.headers.get("Cache-Control")).toBe("no-store");
+      const crossOrigin = [...answer.headers.keys()].filter((name) =>
+        name.toLowerCase().startsWith("access-control-"),
+      );
+      expect(crossOrigin).toEqual([]);
+    }
+  });
+
+  it("holds no token, hash, email, path or stack in a refusal", async () => {
+    const created = await createToken(world, "managerA", "Scan");
+    const hash = await sha256Hex(created.token);
+    const users = await world.t.run((ctx) => ctx.db.query("users").collect());
+    const secrets = [
+      created.token,
+      created.token.slice("amr_pat_".length),
+      hash,
+      ...users.flatMap((u) =>
+        [u.email, u.name].filter((s): s is string => !!s),
+      ),
+    ];
+    const probes = [
+      ...(await answers()),
+      await callMcp(world, PING, created.token, { Origin: SITE_URL }),
+      await callMcp(world, "x", created.token),
+    ];
+    for (const { text } of probes) {
+      for (const secret of secrets) expect(text).not.toContain(secret);
+      expect(text).not.toMatch(
+        /example\.test|node_modules|\.tsx?:|\bat \w+ \(|Error:|\/home\/|convex\//,
+      );
+    }
+  });
+});
