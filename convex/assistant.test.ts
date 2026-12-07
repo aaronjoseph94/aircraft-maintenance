@@ -231,7 +231,10 @@ async function failureOf(attempt: Promise<unknown>) {
 
 async function expectRefused(attempt: Promise<unknown>, message: string) {
   const failure = await failureOf(attempt);
-  expect(failure.data ?? failure.message).toContain(message);
+  // A ConvexError carries its text alone; a plain error's message is wrapped
+  // by the platform, so only that one can be matched as contained.
+  if (failure.data === undefined) expect(failure.message).toContain(message);
+  else expect(failure.data).toBe(message);
   const everything = JSON.stringify(failure) + failure.message;
   expect(everything).not.toContain(ASK_KEY);
   expect(everything).not.toContain(PROVIDER_MARKER);
