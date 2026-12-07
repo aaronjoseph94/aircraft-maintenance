@@ -67,18 +67,18 @@ A deployment cannot raise these. Source: [Convex limits](https://docs.convex.dev
 
 What bounds one question, and so the bill. The release sets them; only the monthly cap and the prices differ by install, in Settings → System → Ask AI. The reasons are in [ADR-0024](../../adr/0024-ask-ai-sends-questions-to-an-outside-provider.md).
 
-| Limit                           | Value                                                                                                          |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| A question                      | 2,000 characters                                                                                               |
-| Questions one person may ask    | 20 an hour and 100 a day; the day resets at 00:00 UTC                                                          |
-| Provider calls for one question | At most 5: the first, and one after each of at most 4 rounds of tool calls                                     |
-| Tool calls in a round           | 8 run; more get a fixed refusal. Each input is at most 4,000 characters                                        |
-| What a tool returns             | At most 25 items in a list, 280 characters in a text and 20,000 characters in a result                         |
-| An answer                       | 4,096 output tokens; one cut short says so                                                                     |
-| Waiting for the provider        | 60 seconds an attempt; the Anthropic client retries a failed call once, so a question waits 10 minutes at most |
-| The provider's reply            | Read up to 1 MiB                                                                                               |
-| The monthly cap                 | $0 to $200, whole install, by UTC month; the default is $25. System administrators are warned at 80%           |
-| Prices                          | Above $0 and at most $1,000 per million tokens; the release's list, editable in Settings                       |
+| Limit                           | Value                                                                                                |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| A question                      | 2,000 characters                                                                                     |
+| Questions one person may ask    | 20 an hour and 100 a day; the day resets at 00:00 UTC                                                |
+| Provider calls for one question | At most 5: the first, and one after each of at most 4 rounds of tool calls                           |
+| Tool calls in a round           | 8 run; more get a fixed refusal. Each input is at most 4,000 characters                              |
+| What a tool returns             | At most 25 items in a list, 280 characters in a text and 20,000 characters in a result               |
+| An answer                       | 4,096 output tokens; one cut short says so                                                           |
+| Waiting for the provider        | 60 seconds a call, and a failed call is not retried: at most 5 requests and 5 minutes a question     |
+| The provider's reply            | Read up to 1 MiB                                                                                     |
+| The monthly cap                 | $0 to $200, whole install, by UTC month; the default is $25. System administrators are warned at 80% |
+| Prices                          | Above $0 and at most $1,000 per million tokens; the release's list, editable in Settings             |
 
 Spend can pass the cap by at most one provider call for each question in flight when the cap is crossed: a call is metered after it returns. One call is bounded by 4,096 output tokens and by an input that grows by at most 8 results of 20,000 characters a round.
 
