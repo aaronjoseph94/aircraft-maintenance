@@ -75,6 +75,7 @@ import type * as mailer from "../mailer.js";
 import type * as management from "../management.js";
 import type * as manuals from "../manuals.js";
 import type * as mcpSettings from "../mcpSettings.js";
+import type * as mcpTokens from "../mcpTokens.js";
 import type * as memberships from "../memberships.js";
 import type * as migrations from "../migrations.js";
 import type * as operations from "../operations.js";
@@ -200,6 +201,7 @@ declare const fullApi: ApiFromModules<{
   management: typeof management;
   manuals: typeof manuals;
   mcpSettings: typeof mcpSettings;
+  mcpTokens: typeof mcpTokens;
   memberships: typeof memberships;
   migrations: typeof migrations;
   operations: typeof operations;

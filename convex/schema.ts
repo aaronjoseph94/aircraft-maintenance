@@ -1038,7 +1038,11 @@ export default defineSchema({
     revokedAt: v.optional(v.number()),
   })
     .index("hash", ["hash"])
-    .index("user", ["userId"]),
+    // Both read only unrevoked rows (revokedAt equal to undefined), which a
+    // person's expired-but-unrevoked tokens keep few, so no revocation path
+    // scans the revoked history that grows with every create and revoke.
+    .index("user", ["userId", "revokedAt"])
+    .index("revoked", ["revokedAt"]),
 });
 
 /** A table of one setting's versions, read newest first by `version`. */

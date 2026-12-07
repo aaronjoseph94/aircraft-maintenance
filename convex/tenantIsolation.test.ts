@@ -230,6 +230,11 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
     "Install-wide setup progress, system administrators only.",
   "passwordChange:changeMyPassword":
     "Changes the caller's own password; it takes no user id (passwordChange.test.ts).",
+  "mcpTokens:list": "Lists the caller's own MCP tokens, never a token or hash.",
+  "mcpTokens:create":
+    "Creates a token for the caller's own account; what it reads is pinned in mcp.test.ts.",
+  "mcpTokens:revoke":
+    "Revokes only the caller's own token; anyone else's reads as not found (mcpTokens.test.ts).",
 };
 const HISTORY_LISTS = [
   api.history.flights,
