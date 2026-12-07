@@ -1,9 +1,9 @@
 /**
  * Responsibility: Pins a user's own password change: only the signed-in
- *   person's password changes, the current password is checked against the
- *   sign-in limit, the new one meets the reset rules, other sessions and
- *   alerted devices end, and the whole change, its audit row included, lands
- *   in one transaction.
+ *   person's password changes, the current password is bounded and checked
+ *   against the sign-in limit, the new one meets the reset rules, other
+ *   sessions and alerted devices end, and the whole change, its audit row
+ *   included, lands in one transaction.
  * Layer: Test. convex-test suite through the real sign-in library; never
  *   shipped in the build.
  * Dependencies: @convex-dev/auth, jose, convex (passwordChange, auth, access,
@@ -12,7 +12,7 @@
 import { convexTest, type TestConvex } from "convex-test";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { exportPKCS8, generateKeyPair } from "jose";
-import { createAccount } from "@convex-dev/auth/server";
+import { createAccount, retrieveAccount } from "@convex-dev/auth/server";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -31,6 +31,13 @@ vi.setConfig({ testTimeout: 60_000 });
 vi.mock("./access", async (importOriginal) => {
   const real = await importOriginal<typeof import("./access")>();
   return { ...real, audit: vi.fn(real.audit) };
+});
+
+// Lets a test see whether the current password was handed to the library, which
+// hashes it; every call runs the real check.
+vi.mock("@convex-dev/auth/server", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@convex-dev/auth/server")>();
+  return { ...real, retrieveAccount: vi.fn(real.retrieveAccount) };
 });
 
 const modules = import.meta.glob([
@@ -55,6 +62,10 @@ const NEIGHBOUR = "neighbour@example.test";
 const PASSWORD = "correct-horse-battery-1";
 const NEW_PASSWORD = "a long unusual phrase";
 const DAY_MS = 86_400_000;
+// The longest current password the change accepts, spelled out here so moving
+// the limit fails the test. Sign-in never applies the rules, so a password set
+// before today's 128-character rule can be this long.
+const LONGEST_CURRENT_PASSWORD = 1_024;
 // The user-facing refusals, spelled out so a reworded one fails here.
 const WRONG_CURRENT = "Current password is incorrect.";
 const UNCHANGED = "Choose a new password that differs from the current one.";
@@ -67,14 +78,14 @@ const NOT_AN_ADMINISTRATOR =
  * A pilot with a password login signed in on two devices, a neighbour with a
  * session of their own, and the client of the pilot's first session.
  */
-async function fixture() {
+async function fixture(pilotPassword = PASSWORD) {
   const t: Deployment = convexTest(schema, modules);
   const [pilot, neighbour] = [
-    await createLogin(t, EMAIL),
+    await createLogin(t, EMAIL, pilotPassword),
     await createLogin(t, NEIGHBOUR),
   ];
-  await signIn(t, EMAIL, PASSWORD);
-  await signIn(t, EMAIL, PASSWORD);
+  await signIn(t, EMAIL, pilotPassword);
+  await signIn(t, EMAIL, pilotPassword);
   const [here, elsewhere] = await sessionsOf(t, pilot);
   const neighbourSession = await startSession(t, neighbour);
   const me = t.withIdentity({ subject: `${pilot}|${here}` });
@@ -82,13 +93,13 @@ async function fixture() {
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
-const createLogin = (t: Deployment, email: string) =>
+const createLogin = (t: Deployment, email: string, secret = PASSWORD) =>
   t.action(
     async (ctx) =>
       (
         await createAccount(ctx, {
           provider: "password",
-          account: { id: email, secret: PASSWORD },
+          account: { id: email, secret },
           profile: {
             name: email,
             email,
@@ -389,6 +400,53 @@ it("refuses a wrong current password with its fixed message and counts one faile
   expect(await attemptsLeft(f.t)).toEqual([MAX_FAILED_SIGN_INS_PER_HOUR - 1]);
   await expectUnchanged(f, hashes);
   expect((await signIn(f.t, EMAIL, PASSWORD)).tokens).toBeTruthy();
+});
+
+it("refuses an over-long current password with the wrong-password text before the library hashes it, spending no attempt", async () => {
+  const f = await fixture();
+  const hashes = await passwordHashes(f.t);
+  vi.mocked(retrieveAccount).mockClear();
+
+  for (const length of [LONGEST_CURRENT_PASSWORD + 1, 2_000_000]) {
+    const tooLong = "p".repeat(length);
+    await expectRefusedWith(change(f.me, tooLong), WRONG_CURRENT, [
+      tooLong,
+      NEW_PASSWORD,
+    ]);
+  }
+
+  expect(retrieveAccount).not.toHaveBeenCalled();
+  expect(await attemptsLeft(f.t)).toEqual([]);
+  await expectUnchanged(f, hashes);
+});
+
+it("still changes the password when the current one is exactly the longest accepted", async () => {
+  const longest = "p".repeat(LONGEST_CURRENT_PASSWORD);
+  const f = await fixture(longest);
+  vi.mocked(retrieveAccount).mockClear();
+
+  await change(f.me, longest);
+
+  expect(retrieveAccount).toHaveBeenCalledOnce();
+  expect(await sessionsOf(f.t, f.pilot)).toEqual([f.here]);
+  expect((await signIn(f.t, EMAIL, NEW_PASSWORD)).tokens).toBeTruthy();
+});
+
+it("refuses an over-long new password with the length rule before the current password is hashed", async () => {
+  const f = await fixture();
+  const hashes = await passwordHashes(f.t);
+  const tooLong = "n".repeat(2_000_000);
+  vi.mocked(retrieveAccount).mockClear();
+
+  await expectRefusedWith(
+    change(f.me, PASSWORD, tooLong),
+    PASSWORD_LENGTH_MESSAGE,
+    [PASSWORD, tooLong],
+  );
+
+  expect(retrieveAccount).not.toHaveBeenCalled();
+  expect(await attemptsLeft(f.t)).toEqual([]);
+  await expectUnchanged(f, hashes);
 });
 
 it("counts a wrong current password and a wrong sign-in against one limit", async () => {

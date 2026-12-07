@@ -45,6 +45,12 @@ import {
 // The sentence access.ts gives every caller without a current session.
 const SESSION_REQUIRED = "An active account and session are required.";
 
+// Sign-in never applies the password rules, so a password set before today's
+// 128-character limit may be longer; this stays generous for those. Past it the
+// value is refused as wrong before the library hashes it, so an oversized
+// value costs the server no hashing and the person no failed attempt.
+const CURRENT_PASSWORD_MAX_UNITS = 1_024;
+
 // retrieveAccount throws a plain Error whose message is the library's reason.
 // The failed attempt is counted in its own committed mutation first, so
 // turning the Error into a refusal here keeps the count.
@@ -65,7 +71,8 @@ interface PasswordOwner {
  * keeping the session that made the change and ending the user's others.
  *
  * @param currentPassword - Checked like a sign-in, so a wrong one counts
- *   toward the failed-sign-in limit.
+ *   toward the failed-sign-in limit; one over 1,024 UTF-16 units is refused as
+ *   wrong without being checked or counted.
  * @param newPassword - 15 or more characters, not a common one (ADR-0009).
  * @throws {Error} "An active account and session are required."
  * @throws {ConvexError} PASSWORD_UNCHANGED, then the password rules' refusal,
@@ -76,6 +83,8 @@ export const changeMyPassword = action({
   args: { currentPassword: v.string(), newPassword: v.string() },
   handler: async (ctx, { currentPassword, newPassword }): Promise<void> => {
     const owner = await ctx.runQuery(internal.passwordChange.passwordOwner, {});
+    if (currentPassword.length > CURRENT_PASSWORD_MAX_UNITS)
+      throw new ConvexError(CURRENT_PASSWORD_WRONG);
     if (newPassword === currentPassword)
       throw new ConvexError(PASSWORD_UNCHANGED);
     assertNewPassword(newPassword, owner.email);
