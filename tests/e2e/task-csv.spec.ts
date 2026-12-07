@@ -2,7 +2,8 @@
  * Responsibility: Pins the Jobs CSV import: the sample task file lands on one
  *   template or inspection, keeps its task metadata and maintenance-data
  *   references, a second import of the same file is refused, and a file
- *   that is not UTF-8 is refused in plain words.
+ *   that is not UTF-8 is refused in plain words, and the dialog's two titled
+ *   steps and the hints that follow its destination.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:path.
  */
@@ -77,6 +78,35 @@ test("refuses a Windows-1252 task file, saying how to save it as UTF-8", async (
   await expect(dialog.getByRole("alert")).toHaveText(
     'This file is not UTF-8 text. Save it as "CSV UTF-8 (Comma delimited)" in Excel, or as CSV with UTF-8 encoding in another spreadsheet, and choose it again.',
   );
+});
+
+test("the import dialog has two titled steps and hints that follow the destination", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/inspections");
+  const dialog = await openTaskImport(page);
+  await expect(
+    dialog.getByRole("heading", { name: "1. Destination", exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("heading", { name: "2. File", exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Download CSV format", exact: true }),
+  ).toBeVisible();
+  const kind = dialog.getByLabel("Attach whole file to");
+  const forInspection = "Each row becomes an unsigned draft job card.";
+  const forTemplate =
+    "Reusable tasks for future inspections only. For an existing one, pick Existing inspection.";
+  await expect(dialog.getByText(forInspection)).toBeVisible();
+  await expect(dialog.getByText(forTemplate)).toHaveCount(0);
+  await kind.selectOption("template");
+  await expect(dialog.getByText(forTemplate)).toBeVisible();
+  await expect(dialog.getByText(forInspection)).toHaveCount(0);
+  await expect(
+    dialog.getByText("References stay as text, with no PDF link."),
+  ).toBeVisible();
 });
 
 /** Saves an hour-limited template for the 441 and returns its editor. */

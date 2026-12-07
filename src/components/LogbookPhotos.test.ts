@@ -142,4 +142,18 @@ describe("LogbookPhotoPrompt", () => {
     expect(html).toContain("Add a photo of the logbook line");
     expect(html).toContain(">Done<");
   });
+
+  it("puts the photo control and Done in one row under the sentence", () => {
+    workspace = {
+      snapshot: demoSnapshot(),
+      pendingPhotos: [],
+      attachLogbookPhoto: vi.fn(),
+    };
+    const html = renderToStaticMarkup(
+      h(LogbookPhotoPrompt, { target: TARGET, onDismiss: () => undefined }),
+    );
+    expect(html).toMatch(
+      /<\/span><div class="lp-prompt-actions">.*Add a photo of the logbook line.*>Done<\/button><\/div>/s,
+    );
+  });
 });

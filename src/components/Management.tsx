@@ -2302,14 +2302,16 @@ function InventoryDialog(props: DialogProps) {
   };
   return (
     <Modal title={dialogTitle(move, kind)} onClose={close}>
-      <p>
-        Flight Program:{" "}
-        {s.programs?.find((p) => p.uuid === s.activeProgramUuid)?.name ??
-          "Unassigned"}
-      </p>
-      {record &&
-        (record.kind === "stock" || record.kind === "component") &&
-        !move && <InventoryPrintButtons item={record} />}
+      <div className="mx-dialog-head">
+        <p>
+          Flight Program:{" "}
+          {s.programs?.find((p) => p.uuid === s.activeProgramUuid)?.name ??
+            "Unassigned"}
+        </p>
+        {record &&
+          (record.kind === "stock" || record.kind === "component") &&
+          !move && <InventoryPrintButtons item={record} />}
+      </div>
       {!record && kind === "stock" && (
         <NewItemCategory writable={writable} files={files} />
       )}
@@ -2553,14 +2555,46 @@ function StockFields({ stock, files, view }: DialogProps) {
   const item = record?.kind === "stock" ? record : undefined;
   return (
     <>
-      <StockIdentityFields record={record} />
-      <StockCategoryFields record={record} newCategory={files.newCategory} />
-      <StockConditionFields record={record} locations={stock.locations} />
+      <FormSection title="Item">
+        <div className="form-grid">
+          <StockIdentityFields record={record} />
+          <StockCategoryFields
+            record={record}
+            newCategory={files.newCategory}
+          />
+        </div>
+      </FormSection>
+      <FormSection title="Stock">
+        <div className="form-grid">
+          <StockConditionFields record={record} locations={stock.locations} />
+          <StockLevelFields item={item} />
+        </div>
+      </FormSection>
+      <FormSection title="Purchase">
+        <PurchaseFields item={item} />
+      </FormSection>
+      {!record && <NewStockAttachments files={files} />}
+      <p className="muted">
+        Qty is the counted balance. Use Move stock for receipts and issues;
+        changes are logged.
+      </p>
+    </>
+  );
+}
+
+function StockLevelFields({ item }: { item: Stock | undefined }) {
+  return (
+    <>
       <NumberField
         name="quantity"
         label="Qty"
         initial={item ? item.quantity : 0}
         required
+      />
+      <NumberField
+        name="minimum"
+        label="Reorder at or below"
+        initial={item ? item.minimum : 0}
       />
       <Field
         label="Expiration date"
@@ -2572,18 +2606,22 @@ function StockFields({ stock, files, view }: DialogProps) {
           defaultValue={item ? item.expirationDate : undefined}
         />
       </Field>
-      <NumberField
-        name="minimum"
-        label="Reorder at or below"
-        initial={item ? item.minimum : 0}
-      />
-      <PurchaseFields item={item} />
-      {!record && <NewStockAttachments files={files} />}
-      <p className="muted">
-        Qty is the counted balance. Use Move stock for receipts and issues;
-        changes are logged.
-      </p>
     </>
+  );
+}
+
+function FormSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="mx-form-section">
+      <h3>{title}</h3>
+      {children}
+    </section>
   );
 }
 
@@ -2633,7 +2671,7 @@ function StockCategoryFields({
       ) : (
         <input type="hidden" name="category" value={newCategory} />
       )}
-      <label>
+      <label className="mx-check">
         <input
           type="checkbox"
           name="oil"

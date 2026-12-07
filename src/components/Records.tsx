@@ -211,9 +211,9 @@ type QueuedEntry = Workspace["queue"][number];
  * an aircraft and a status, with a link to the Sync center while the user's
  * flights wait on this device.
  *
- * @returns Summary figures, two weekly charts (Hobbs hours and count) above
- *   a phone's width, then the flights, 10 a page: stacked rows on a phone,
- *   otherwise a sortable table; a filter or sort change returns to page 1.
+ * @returns Summary figures, then the flights, 10 a page: stacked rows on a
+ *   phone, otherwise a sortable table followed by two weekly charts (Hobbs
+ *   hours and count); a filter or sort change returns to page 1.
  *   Load older adds the flights the workspace's window leaves out, filtered
  *   by aircraft and status on the server (H2). The search, figures, charts
  *   and status counts (by search and aircraft) cover the flights loaded, as a
@@ -264,18 +264,19 @@ export function Flights() {
 }
 
 // Load older stays under the pager on every page, so the flights the
-// workspace leaves out are always one press away.
+// workspace leaves out are always one press away. The charts summarise the
+// list, so they follow it rather than push the flights below the fold.
 function FlightLogBody({ view, log }: { view: FlightLogView; log: FlightLog }) {
   const phone = useBreakpoint() === "phone";
   return (
     <>
       {!!view.filters.search && <SearchScope view={view} />}
-      {!phone && <FlightLogCharts flights={view.rows.flights} />}
       <FlightList log={log} phone={phone} />
       <HistoryPager
         pages={view.older}
         summary={windowSummary("flights", view.olderCount, "flight")}
       />
+      {!phone && <FlightLogCharts flights={view.rows.flights} />}
     </>
   );
 }
@@ -414,11 +415,20 @@ function FlightToolbar({
   pending: number;
   view: FlightLogView;
 }) {
-  const { filters, change, rows } = view;
+  const { filters, change } = view;
   return (
     <Toolbar
-      className="rise"
-      end={!!pending && <PendingFlightsLink count={pending} />}
+      className="rec-toolbar"
+      end={
+        <>
+          <FlightStatusSegments
+            value={filters.status}
+            counts={view.rows.counts}
+            onChange={(status) => change({ status })}
+          />
+          {!!pending && <PendingFlightsLink count={pending} />}
+        </>
+      }
     >
       <SearchField
         className="rec-search"
@@ -433,16 +443,29 @@ function FlightToolbar({
         value={filters.aircraftUuid}
         onChange={(aircraftUuid) => change({ aircraftUuid })}
       />
-      <Segmented
-        label="Flight status"
-        value={filters.status}
-        onChange={(status) => change({ status: status as FlightStatusFilter })}
-        options={FLIGHT_FILTERS.map((o) => ({
-          ...o,
-          count: rows.counts[o.value] || undefined,
-        }))}
-      />
     </Toolbar>
+  );
+}
+
+function FlightStatusSegments({
+  value,
+  counts,
+  onChange,
+}: {
+  value: FlightStatusFilter;
+  counts: FlightLogView["rows"]["counts"];
+  onChange: (status: FlightStatusFilter) => void;
+}) {
+  return (
+    <Segmented
+      label="Flight status"
+      value={value}
+      onChange={(status) => onChange(status as FlightStatusFilter)}
+      options={FLIGHT_FILTERS.map((o) => ({
+        ...o,
+        count: counts[o.value] || undefined,
+      }))}
+    />
   );
 }
 
@@ -481,7 +504,7 @@ function FlightList({ log, phone }: { log: FlightLog; phone: boolean }) {
     );
   if (!phone) return <FlightTable log={log} />;
   return (
-    <div className="ds-rows rec-flight-cards rise">
+    <div className="ds-rows rec-flight-cards">
       <div key={log.table.motionKey} className="dt-body">
         {log.flights.map((f) => (
           <article className="rec-flight-card" key={f.uuid}>
@@ -522,14 +545,20 @@ function FlightCard({ log, flight: f }: FlightProps) {
         <h3>Logbook page</h3>
         <LogbookPhotoStrip target={photoTarget(f)} label={FLIGHT_PHOTO_LABEL} />
       </div>
-      {log.correct && (
-        <CorrectButton
-          flight={f}
-          correct={log.correct}
-          className="button small rec-card-action"
-        />
-      )}
+      <FlightCardActions log={log} flight={f} />
     </>
+  );
+}
+
+// A card ends in one line of actions. The row hides when empty (records.css):
+// a pilot has no Correct.
+function FlightCardActions({ log, flight: f }: FlightProps) {
+  return (
+    <div className="rec-card-actions">
+      {log.correct && (
+        <CorrectButton flight={f} correct={log.correct} className="button" />
+      )}
+    </div>
   );
 }
 
@@ -593,7 +622,7 @@ function Fact({ term, children }: { term: string; children: ReactNode }) {
 
 function FlightTable({ log }: { log: FlightLog }) {
   return (
-    <section className="ds-rows rec-table-card rise">
+    <section className="ds-rows rec-table-card">
       <div className="rec-table-scroll">
         <table className="rec-table data-table">
           <FlightTableHead log={log} />
@@ -720,7 +749,7 @@ function RouteCell({
   aircraft?: Aircraft;
 }) {
   return (
-    <td>
+    <td className="rec-route-cell">
       <span className="rec-route">
         <Place code={f.origin} />
         <ArrowRight size={14} aria-hidden="true" />
@@ -1465,7 +1494,6 @@ function AircraftFilter({
 }) {
   return (
     <Toolbar
-      className="rise"
       end={
         aircraftUuid && (
           <ExportRecordsPackage state={s} aircraftUuid={aircraftUuid} />

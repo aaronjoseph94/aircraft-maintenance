@@ -214,6 +214,12 @@ summary {
   border-color: transparent;
   color: var(--blue-on-soft);
 }
+/* The emphasised action inside a list row. A soft blue fill would vanish on
+ * the row's blue highlight, so it is outlined instead. */
+.button.accent {
+  border-color: var(--blue);
+  color: var(--blue-ink);
+}
 .button.danger {
   color: var(--danger);
 }
@@ -470,6 +476,116 @@ fieldset {
 @media (max-width: 759px) {
   .form-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Address card (AddressFields.tsx): an inset tile on the sheet colour, the
+ * place laid out as it is written on an envelope, then the contact. */
+.address-fields {
+  min-width: 0;
+  margin: 4px 0 16px;
+  padding: 18px 20px;
+  border: 0;
+  border-radius: var(--radius-tile);
+  background: var(--surface2);
+}
+/* A floated legend sits inside the tile instead of on its edge. Everything
+ * after it clears the float: a hidden input can come first, and clearing
+ * only the next sibling left the grid squeezed beside the legend. */
+.address-fields > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 0;
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+.address-fields > legend ~ * {
+  clear: both;
+}
+.address-fields > p.muted {
+  margin: 0 0 14px;
+}
+.address-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0 12px;
+}
+.address-grid > .field {
+  grid-column: span 12;
+  margin-bottom: 12px;
+}
+.address-grid > .address-street {
+  grid-column: span 8;
+}
+.address-grid > .address-street2 {
+  grid-column: span 4;
+}
+.address-grid
+  > :is(.address-city, .address-region, .address-postalCode, .address-country) {
+  grid-column: span 6;
+}
+.address-grid > .address-email {
+  grid-column: span 7;
+}
+.address-grid > .address-phone {
+  grid-column: span 5;
+}
+.address-subhead {
+  margin: 4px 0 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 13.5px;
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+.address-actions {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.address-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.address-status {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.address-status[data-confirmed="true"] {
+  color: var(--good);
+}
+.address-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.address-preview p {
+  white-space: pre-line;
+  color: var(--text);
+}
+.address-credit {
+  margin: 0;
+}
+@media (max-width: 759px) {
+  .address-fields {
+    padding: 16px;
+  }
+  .address-grid > .field {
+    grid-column: span 12;
+  }
+  .address-grid > :is(.address-region, .address-postalCode) {
+    grid-column: span 6;
   }
 }
 .field {
@@ -757,6 +873,40 @@ input[type="radio"] {
 .management-toolbar {
   margin-bottom: 1rem;
 }
+/* Record history (ManagementShared.tsx) folds behind its heading. */
+.record-history {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.record-history > details > summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+.record-history > details > summary::-webkit-details-marker {
+  display: none;
+}
+.record-history > details > summary h3 {
+  margin: 0;
+}
+/* What the closed fold says about the record's changes; the caret stays at
+ * the far end. */
+.record-history-state {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.record-history > details > summary svg {
+  color: var(--muted);
+  transition: rotate var(--dur-fast);
+}
+.record-history > details[open] > summary svg {
+  rotate: 180deg;
+}
 .management-event {
   border-top: 1px solid var(--border);
   padding: 1rem 0;
@@ -841,65 +991,97 @@ input[type="radio"] {
   display: block;
   margin-top: 5px;
 }
-.preflight-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin: 14px 0;
-}
-.preflight-metric {
+/* Start flight's maintenance summary (PreflightMaintenance.tsx). The tiles
+ * are the flight form's reading tiles; the label names the state and the
+ * shared status dot repeats it. */
+.preflight-maintenance {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px;
-  border-radius: var(--radius-tile);
-  background: var(--surface2);
+  gap: var(--space-3);
+  min-width: 0;
 }
-.preflight-metric > span,
-.preflight-metric > small {
-  color: var(--muted);
-  font-size: 13px;
-}
-.preflight-metric > strong {
-  font-size: 28px;
-  font-weight: var(--fw-light);
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-/* The label names the state; the wash and bar only repeat it. */
 .preflight-metric.attention {
-  background: var(--danger-bg);
-  box-shadow: inset 4px 0 0 var(--danger-dot);
+  --pill-dot: var(--danger-dot);
 }
 .preflight-metric.upcoming {
-  background: var(--warn-bg);
-  box-shadow: inset 4px 0 0 var(--warn-dot);
+  --pill-dot: var(--warn-dot);
 }
+/* A label may wrap; it takes the spare height so the values line up, and
+ * its dot stays on the first line. */
+.preflight-metric > dt {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  flex-grow: 1;
+}
+.preflight-metric > dt > .ds-pill-dot {
+  margin-top: calc((1.35em - 8px) / 2);
+}
+/* Disclosures read like the app's other expandable sections: an ink title
+ * with a turning caret, on a bordered tile. */
 .preflight-review-details {
-  margin: 10px 0;
-  padding: 0 18px;
+  margin: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-tile);
   background: var(--surface);
 }
-.preflight-review-details[open] {
-  padding-bottom: 12px;
-}
 .preflight-review-details > summary {
   display: flex;
   align-items: center;
-  min-height: 48px;
-  cursor: pointer;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-tile);
+  color: var(--text);
+  font-size: 15px;
   font-weight: var(--fw-medium);
+  line-height: 1.4;
+  list-style: none;
+  transition: background-color var(--dur-fast);
+}
+.preflight-review-details > summary::-webkit-details-marker {
+  display: none;
+}
+.preflight-review-details[open] > summary {
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-tile) var(--radius-tile) 0 0;
+}
+@media (hover: hover) {
+  .preflight-review-details > summary:hover {
+    background: var(--row-hover-bg);
+  }
+}
+.preflight-review-caret {
+  margin-left: auto;
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--dur) var(--ease);
+}
+.preflight-review-details[open] .preflight-review-caret {
+  transform: rotate(180deg);
+}
+.preflight-review-body {
+  padding: var(--space-2) var(--space-4) var(--space-3);
+}
+.preflight-review-body > p {
+  margin: 0;
+  padding: var(--space-3) 0;
   font-size: 14.5px;
+  line-height: 1.45;
 }
-.preflight-review-details > summary:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 4px;
+.preflight-review-body > p + p {
+  border-top: 1px solid var(--border);
 }
-@media (max-width: 600px) {
-  .preflight-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+/* The page-wide "anywhere" wrap split words letter by letter in this narrow
+ * table on a phone; whole words wrap, and the table scrolls if it must. */
+.preflight-review-body .inspection-table :is(th, td) {
+  padding: var(--space-3);
+  overflow-wrap: break-word;
+}
+@media (prefers-reduced-motion: reduce) {
+  .preflight-review-details > summary,
+  .preflight-review-caret {
+    transition: none;
   }
 }
 /* On phones, keep each row's identifying first column in view while the

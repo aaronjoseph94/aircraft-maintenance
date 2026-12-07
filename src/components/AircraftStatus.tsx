@@ -194,7 +194,7 @@ function OverrideReasonField({
 }) {
   return (
     <Field
-      label="Override reason (maintenance or administrator)"
+      label="Override reason"
       hint={`At least ${MIN_OVERRIDE_REASON} characters. Recorded on the flight and in the aircraft history; administrators and maintenance are notified.`}
     >
       <textarea

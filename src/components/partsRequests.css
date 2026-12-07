@@ -4,12 +4,33 @@
  * Dependencies: src/styles/tokens.css (colours, radii),
  *   src/styles.css (.management-actions, .management-toolbar).
  */
+/* The editor reads in three labelled parts: what the request is, how it is
+ * ordered and delivered, then the items. Three columns keep each select wide
+ * enough to show its choice. */
+.request-section {
+  padding-block: 20px 4px;
+  border-top: 1px solid var(--border);
+}
+.request-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.request-section > h3 {
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+}
+.request-context {
+  margin: -8px 0 16px;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
 .parts-requests .request-grid,
 .request-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 12px;
-  margin: 12px 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 14px;
+  margin: 0 0 4px;
 }
 .request-line {
   padding: 18px;
@@ -44,8 +65,27 @@
   gap: 10px;
   margin-bottom: 12px;
 }
+.request-grid.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+/* The delivery picker is an inset tile, like the items below it, not a
+ * raised card inside the dialog. */
+.request-section .panel {
+  margin: 8px 0 16px;
+  border: 0;
+  border-radius: var(--radius-tile);
+  background: var(--surface2);
+  box-shadow: none;
+}
+@media (max-width: 899px) {
+  .request-grid,
+  .request-grid.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 600px) {
-  .request-grid {
+  .request-grid,
+  .request-grid.four {
     grid-template-columns: 1fr;
   }
 }

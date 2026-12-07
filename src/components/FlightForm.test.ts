@@ -188,7 +188,7 @@ it("shows grounding reasons, asks maintenance or an administrator for an overrid
   const html = render("preflight", false);
   expect(html).toContain("N206DF is grounded.");
   expect(html).toContain("Open discrepancy: Alternator inoperative");
-  expect(html).toContain("Override reason (maintenance or administrator)");
+  expect(html).toContain("Override reason");
   // Administrators stay enabled with a required override field.
   expect(html).toContain("<form><fieldset>");
   expect(html).toMatch(/<textarea[^>]*minLength="10"[^>]*required/);
@@ -230,7 +230,7 @@ it("shows grounding reasons, asks maintenance or an administrator for an overrid
       onDone: () => {},
     }),
   );
-  expect(mechanic).toContain("Override reason (maintenance or administrator)");
+  expect(mechanic).toContain("Override reason");
   expect(mechanic).toContain("<form><fieldset>");
 });
 it("lets a pilot end a flight the aircraft was grounded after it began, to be held", async () => {

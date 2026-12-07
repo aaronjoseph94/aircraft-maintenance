@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins the core maintenance screens: a recurring inspection
  *   completed with history kept, component install, removal and overhaul,
- *   stock balances and over-issue, component baselines and service
- *   requirements, and inspection tracking choices.
+ *   stock balances and over-issue, the stock item editor's titled parts
+ *   and top row, component baselines and service requirements, and
+ *   inspection tracking choices.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, src/domain/model (localDate),
  *   tests/fixtures/workOrderTasks.
@@ -67,6 +68,7 @@ test("creates a recurring inspection, completes it, and preserves history", asyn
   await expect(
     page.getByLabel("ATA Chapter", { exact: true }).locator("option:checked"),
   ).toHaveText("ATA 05: Time Limits / Maintenance Checks");
+  await page.getByText("Record history", { exact: true }).click();
   await expect(
     page.getByText("Inspection completed and signed", { exact: true }),
   ).toBeVisible();
@@ -166,6 +168,7 @@ test("manages stock balances, rejects over-issue, and disables offline writes", 
   await expect(page.getByLabel("Cost", { exact: true })).toHaveValue("123.45");
   await expect(page.getByLabel("Qty", { exact: true })).toHaveValue("7");
   // The record's history names each change in words, not by its stored key.
+  await page.getByText("Record history", { exact: true }).click();
   const history = page.getByRole("dialog").locator(".management-event");
   await expect(history.first()).toContainText("Record · save");
   await expect(history.getByText("record.save")).toHaveCount(0);
@@ -199,6 +202,48 @@ test("manages stock balances, rejects over-issue, and disables offline writes", 
     page.getByRole("button", { name: "New stock item" }),
   ).toBeDisabled();
   await expect(row.getByRole("button", { name: "Move stock" })).toBeDisabled();
+});
+
+test("the stock item editor reads in titled parts, with the oil checkbox on its own row", async ({
+  page,
+}) => {
+  await openScreen(page, "Inventory");
+  await addLocation(page);
+  await page.getByRole("button", { name: "New stock item" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator(".mx-form-section > h3")).toHaveText([
+    "Item",
+    "Stock",
+    "Purchase",
+  ]);
+  const stock = dialog.locator(".mx-form-section", {
+    has: page.getByRole("heading", { name: "Stock", exact: true }),
+  });
+  await expect(stock.getByLabel("Qty", { exact: true })).toBeVisible();
+  await expect(stock.getByLabel("Reorder at or below")).toBeVisible();
+  const oil = dialog.locator("label.mx-check", { hasText: "Engine oil" });
+  await expect(oil).toHaveCSS("grid-column-end", "-1");
+  await expect(oil).toHaveCSS("min-height", "44px");
+});
+
+test("a saved stock item shares its top row between the Flight Program line and Print Label", async ({
+  page,
+}) => {
+  await openScreen(page, "Inventory");
+  await addLocation(page);
+  await page.getByRole("button", { name: "New stock item" }).click();
+  await page.getByLabel("Part number", { exact: true }).fill("HEAD-1");
+  await page.getByLabel("Description", { exact: true }).fill("Head row item");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page
+    .getByRole("row")
+    .filter({ hasText: "HEAD-1" })
+    .getByRole("button", { name: "Details", exact: true })
+    .click();
+  const head = page.getByRole("dialog").locator(".mx-dialog-head");
+  await expect(head).toContainText("Flight Program:");
+  await expect(head.getByRole("button", { name: "Print Label" })).toBeVisible();
 });
 
 test("records legacy component fields, verified baselines, and separate service requirements", async ({
@@ -417,6 +462,17 @@ test("inspection tracking toggles and saves before opening linked requests", asy
     }),
   ).toBeVisible();
 });
+
+/** Adds a storage location, which a stock item needs before it can be made. */
+async function addLocation(page: Page) {
+  await page.getByRole("button", { name: "New location" }).click();
+  await page.getByLabel("Location name").fill("Main hangar");
+  await page
+    .getByLabel("Location address — Street address", { exact: true })
+    .fill("Workshop");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+}
 
 /** Records a workshop overhaul as a service event on the open component. */
 async function recordOverhaul(page: Page) {

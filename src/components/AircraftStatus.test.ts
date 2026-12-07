@@ -158,8 +158,17 @@ describe("DispatchGate", () => {
     const html = renderGate(grounded());
     expect(html).toContain("is grounded.");
     expect(html).toContain('minLength="10" maxLength="1000" required=""');
-    expect(html).toContain("Override reason (maintenance or administrator)");
+    expect(html).toContain("Override reason");
     expect(html).not.toContain(NO_OVERRIDE);
+  });
+
+  it("names the override field just Override reason, with who may use it in the hint", () => {
+    const html = renderGate(grounded());
+    expect(html).toMatch(
+      /<label for="[^"]+">Override reason<\/label><textarea/,
+    );
+    expect(html).not.toContain("(maintenance or administrator)");
+    expect(html).toContain("administrators and maintenance are notified");
   });
 
   it("asks maintenance on the aircraft for the same reason", () => {

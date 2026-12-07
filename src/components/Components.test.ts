@@ -1,7 +1,9 @@
 /**
  * Responsibility: Pins how the Components screen groups, searches and flags
- *   components, how a limit it cannot compute fails it, and what the
- *   component, requirement and service forms save and refuse.
+ *   components, that a row's Add Service/Inspections button is outlined,
+ *   how a limit it cannot compute fails it, what the component, requirement
+ *   and service forms save and refuse, and the classes that space the
+ *   component form's attachments and tag fold.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Components.tsx, src/data/demo.ts,
  *   src/domain (components, model), convex/values, react-dom/server.
@@ -217,6 +219,27 @@ describe("the component list", () => {
   });
 });
 
+describe("the component row's Add Service/Inspections button", () => {
+  // A soft fill would vanish on a highlighted row, so it is outlined.
+  it("is outlined, not soft, in every row that can be serviced", () => {
+    const cells = page().match(
+      /<td role="cell" class="mx-cell-actions">.*?<\/td>/g,
+    );
+    const classes = (cells ?? []).flatMap((cell) =>
+      [
+        ...cell.matchAll(
+          /<button class="([^"]*)"[^>]*>(?:<svg.*?<\/svg>)?Add Service\/Inspections</g,
+        ),
+      ].map((m) => m[1].split(" ")),
+    );
+    expect(classes.length).toBeGreaterThan(0);
+    for (const names of classes) {
+      expect(names).toContain("accent");
+      expect(names).not.toContain("soft");
+    }
+  });
+});
+
 describe("requirement statuses", () => {
   it("fails on a limit it cannot compute (Characterizes current behaviour)", () => {
     const early = component("early", {
@@ -313,6 +336,19 @@ describe("ComponentForm attachments", () => {
     );
     await render([fileOf("a.pdf")]).onSubmit(fields(NEW_SPARE));
     expect(hooks.updates[2]).toEqual(["Upload failed."]);
+  });
+});
+
+describe("ComponentForm spacing hooks", () => {
+  it("gives the attachments block and the folded tag fields their own classes", () => {
+    hooks.seeds = [[], undefined, ""];
+    const html = renderToStaticMarkup(createElement(ComponentForm, { onDone }));
+    expect(html).toContain(
+      '<section class="component-attachments" aria-label="8130 / supporting attachments"><h3>8130 / supporting attachments</h3><p class="muted">Uploaded on save.',
+    );
+    expect(html).toContain(
+      '<details class="component-tag-details"><summary>Incoming component tag / 8130 details</summary>',
+    );
   });
 });
 

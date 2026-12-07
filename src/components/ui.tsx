@@ -210,21 +210,29 @@ export function useRevealError(error: string) {
  * A component child gets them as its `id` and `aria-describedby` props: it
  * must pass both to its control, or the label and hint are silently unlinked.
  *
+ * @param props.group - Heard by screen readers before the label, as
+ *   "<group> — <label>", but not shown: for a field under a heading that
+ *   already names the group.
  * @returns The `.field` wrapper with its label, control and hint.
  */
 export function Field({
   label,
+  group,
   children,
   hint,
 }: {
   label: string;
+  group?: string;
   children: ReactNode;
   hint?: string;
 }) {
   const id = useId();
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>
+        {group && <span className="sr-only">{group} — </span>}
+        {label}
+      </label>
       {isValidElement<{ id?: string; "aria-describedby"?: string }>(children)
         ? cloneElement(children, {
             id,

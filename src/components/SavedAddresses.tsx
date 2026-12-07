@@ -412,9 +412,11 @@ function applySaved(p: Picker, saved: SavedAddress) {
   p.setError("");
 }
 
+// The picker's heading already names the address, so its fields show only
+// their own name.
 function SourceField({ p, view }: PartProps) {
   return (
-    <Field label={`${view.label} — Use inventory location address?`}>
+    <Field group={view.label} label="Use inventory location address?">
       <select
         disabled={view.offline || !p.loaded}
         value={p.mode}
@@ -433,7 +435,7 @@ function SourceField({ p, view }: PartProps) {
 function SavedField({ p, view }: PartProps) {
   const { value, matched, hasCurrent } = view;
   return (
-    <Field label={`${view.label} — Saved address`}>
+    <Field group={view.label} label="Saved address">
       <select
         disabled={view.offline}
         value={matched?.uuid ?? (hasCurrent ? CURRENT_CHOICE : "")}

@@ -1,7 +1,9 @@
 /**
- * Responsibility: Pins the AD register: the Word report import, the sort
- *   cycle and paging of a group, recurring compliance and its PDF, one-time limits and corrections, the FAA key
- *   settings and search prefill, and the applicability statuses.
+ * Responsibility: Pins the AD register: the Word report import and its
+ *   Other import options menu, the Add AD dialog's footer, the sort cycle
+ *   and paging of a group, recurring compliance and its PDF, one-time
+ *   limits and corrections, the FAA key settings and search prefill, the
+ *   applicability statuses, and the phone layout of an AD's task rows.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:fs, node:path, fflate,
  *   tests/fixtures/ad-report-tables.json.
@@ -26,6 +28,9 @@ const DOCX_TYPE =
 const PHONE = { width: 390, height: 844 };
 // The smallest tap target the owner's standard allows on phones.
 const MIN_TARGET = 44;
+// About 25 characters of body type: narrower than this, a task's words break
+// a few letters to the line and the row runs thousands of pixels tall.
+const MIN_TASK_TEXT_WIDTH = 200;
 
 /** A report to upload: its file name and its bytes. */
 interface Report {
@@ -410,6 +415,113 @@ test("AD numbers and FAA links are 44 px tap targets on a phone", async ({
     const box = await target.boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(MIN_TARGET);
   }
+});
+
+test("an AD's task text keeps its width beside its buttons on a phone", async ({
+  page,
+}) => {
+  const dialog = await fillRecurringHoursAD(
+    page,
+    "2026-01-01",
+    "Inspect hinge",
+  );
+  await saveAD(dialog);
+  await page.setViewportSize(PHONE);
+  await openFirstRegisterGroup(page);
+  await page.getByRole("button", { name: "Details for AD 2026-01-01" }).click();
+  const details = page.getByRole("dialog");
+  const text = details
+    .getByText("Inspect fittings per paragraph (g)", { exact: true })
+    .locator("xpath=..");
+  await expect(text).toBeAttached();
+  const box = await text.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(MIN_TASK_TEXT_WIDTH);
+  const buttons = details.getByRole("button", {
+    name: /^(Record compliance|Add to work order)$/,
+  });
+  for (const button of await buttons.all()) {
+    const target = await button.boundingBox();
+    expect(target?.height).toBeGreaterThanOrEqual(MIN_TARGET);
+    expect((target?.x ?? 0) + (target?.width ?? 0)).toBeLessThanOrEqual(
+      PHONE.width,
+    );
+  }
+  const pageWidth = await page.evaluate(
+    () => document.documentElement.scrollWidth,
+  );
+  expect(pageWidth).toBeLessThanOrEqual(PHONE.width);
+});
+
+test("Save AD is the Add AD dialog's only primary button and sits in its footer", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Add AD", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog
+      .locator(".form-footer")
+      .getByRole("button", { name: "Save AD", exact: true }),
+  ).toBeVisible();
+  await expect(dialog.locator("button.primary")).toHaveCount(1);
+  await expect(dialog.locator("button.primary")).toHaveText("Save AD");
+});
+
+test("Other import options closes on Escape and returns focus to its button", async ({
+  page,
+}) => {
+  const more = page.locator("summary", { hasText: "Other import options" });
+  const wordImport = page.getByText("Import Word report");
+  await more.click();
+  await expect(wordImport).toBeVisible();
+  // Focus moves into the panel first, so the return to the button is seen.
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Import AD Word report")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(wordImport).toBeHidden();
+  await expect(more).toBeFocused();
+});
+
+test("Other import options stays open for a click inside it", async ({
+  page,
+}) => {
+  const more = page.locator("summary", { hasText: "Other import options" });
+  const wordImport = page.getByText("Import Word report");
+  await more.click();
+  await expect(wordImport).toBeVisible();
+  // The panel's top padding: inside the menu, on no control.
+  await page.locator(".ops-more-menu").click({ position: { x: 115, y: 3 } });
+  await expect(wordImport).toBeVisible();
+});
+
+test("Other import options closes on an outside click that still reaches its target", async ({
+  page,
+}) => {
+  const more = page.locator("summary", { hasText: "Other import options" });
+  const wordImport = page.getByText("Import Word report");
+  await more.click();
+  await expect(wordImport).toBeVisible();
+  await page
+    .getByRole("heading", { name: "Airworthiness directives", exact: true })
+    .click();
+  await expect(wordImport).toBeHidden();
+  await more.click();
+  await expect(wordImport).toBeVisible();
+  await page.getByRole("button", { name: "Add AD", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(wordImport).toBeHidden();
+});
+
+test("Other import options closes when the main menu opens", async ({
+  page,
+}) => {
+  const more = page.locator("summary", { hasText: "Other import options" });
+  const wordImport = page.getByText("Import Word report");
+  await more.click();
+  await expect(wordImport).toBeVisible();
+  const maintain = page.getByRole("button", { name: "Maintain" });
+  await maintain.click();
+  await expect(maintain).toHaveAttribute("aria-expanded", "true");
+  await expect(wordImport).toBeHidden();
 });
 
 /** Opens a new AD with one recurring action due at 2300 hours, every 100. */

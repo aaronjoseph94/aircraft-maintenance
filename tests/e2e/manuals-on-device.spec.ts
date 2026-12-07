@@ -6,9 +6,14 @@
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, jspdf.
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { jsPDF } from "jspdf";
 import { openAccount, openScreen } from "../fixtures/shell";
+
+// The narrowest phone the app supports, and the most lines the chip's
+// warning may take there: it drops below the counts instead of squeezing.
+const NARROWEST_PHONE = 320;
+const MOST_WARNING_LINES = 2;
 
 test("keeps a manual on this device and opens it offline from the library and an inspection reference", async ({
   page,
@@ -23,6 +28,13 @@ test("keeps a manual on this device and opens it offline from the library and an
   await page.reload();
   const summary = page.getByRole("region", { name: "Manuals on this device" });
   await expect(summary).toContainText("None kept yet");
+  // A chip at the end of the search bar, not a card of its own.
+  const search = await page
+    .getByLabel("Search manuals", { exact: true })
+    .boundingBox();
+  const chip = await summary.boundingBox();
+  expect(chip!.x).toBeGreaterThan(search!.x + search!.width);
+  expect(Math.abs(chip!.y - search!.y)).toBeLessThan(search!.height);
 
   await row.getByRole("button", { name: "Keep on this device" }).click();
   await expect(row.getByText("On this device", { exact: true })).toBeVisible();
@@ -88,8 +100,10 @@ test("keeps a manual on this device and opens it offline from the library and an
     .getByRole("button", { name: "Remove from this device", exact: true })
     .click();
   await expect(
-    viewer.getByRole("region", { name: "This device" }),
-  ).toContainText("Not on this device");
+    viewer
+      .getByRole("region", { name: "This device" })
+      .getByText("On this device", { exact: true }),
+  ).toHaveCount(0);
   // Keeping a manual downloads it, which needs the connection that is off.
   await expect(
     viewer.getByRole("button", { name: "Keep on this device" }),
@@ -115,8 +129,21 @@ test("keeps a manual from the viewer and removes kept manuals on sign-out", asyn
   const { row } = await uploadManual(page, "Sign-out manual");
   await row.getByRole("link", { name: "Open manual", exact: true }).click();
   const panel = page.getByRole("region", { name: "This device" });
-  await expect(panel).toContainText("Not on this device");
-  await panel.getByRole("button", { name: "Keep on this device" }).click();
+  await expect(panel.getByText("On this device", { exact: true })).toHaveCount(
+    0,
+  );
+  // The device action follows Download PDF in the same row.
+  const download = await page
+    .getByRole("link", { name: "Download PDF", exact: true })
+    .boundingBox();
+  const keep = await panel
+    .getByRole("button", { name: /^Keep on this device · / })
+    .boundingBox();
+  expect(keep!.x).toBeGreaterThan(download!.x + download!.width);
+  expect(Math.abs(keep!.y - download!.y)).toBeLessThan(download!.height);
+  await panel
+    .getByRole("button", { name: /^Keep on this device · \d+\.\d [MG]B$/ })
+    .click();
   await expect(panel).toContainText("On this device");
   await expect(
     panel.getByRole("button", { name: "Remove from this device" }),
@@ -143,6 +170,52 @@ test("keeps a manual from the viewer and removes kept manuals on sign-out", asyn
   ).toBeVisible();
 });
 
+test("the chip says in words that kept manuals may be cleared, and fits a phone", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const chip = await keepWithUnprotectedStorage(page, "Phone chip manual");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const words = chip.getByText("May be cleared if storage runs low", {
+    exact: true,
+  });
+  await expect(words).toBeVisible();
+  const box = (await words.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+});
+
+test("the chip keeps its icon's size and its words whole on the narrowest phone with Larger text", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const chip = await keepWithUnprotectedStorage(page, "Narrow chip manual");
+  await page.evaluate(() =>
+    document.documentElement.classList.add("large-text"),
+  );
+  await page.setViewportSize({ width: 1440, height: 844 });
+  const natural = await iconWidth(chip);
+  await page.setViewportSize({ width: NARROWEST_PHONE, height: 844 });
+  expect(await iconWidth(chip)).toBeGreaterThanOrEqual(natural - 0.5);
+  // The icon never gives up width to the words, and no rule lets a word
+  // break: these hold at every width, not only where the page reaches them.
+  await expect(chip.locator("svg")).toHaveCSS("flex-shrink", "0");
+  await expect(chip.locator(".manual-keep-warning")).toHaveCSS(
+    "overflow-wrap",
+    "normal",
+  );
+  const warning = await warningLayout(chip);
+  expect(warning.cutWords).toEqual([]);
+  expect(warning.lines).toBeLessThanOrEqual(MOST_WARNING_LINES);
+  const box = (await chip.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(NARROWEST_PHONE);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(NARROWEST_PHONE);
+});
+
 test("says why an online manual did not download, not the browser's error", async ({
   page,
 }) => {
@@ -166,6 +239,55 @@ test("says why an online manual did not download, not the browser's error", asyn
 });
 
 /** Opens the demo with the service worker controlling the page. */
+/**
+ * Keeps one manual in a plain browser tab, which will not promise to keep
+ * the storage, so the library's chip carries its clean-up warning.
+ *
+ * @returns The chip, once it shows the warn tone.
+ */
+async function keepWithUnprotectedStorage(page: Page, title: string) {
+  await page.addInitScript(() => {
+    navigator.storage.persisted = async () => false;
+    navigator.storage.persist = async () => false;
+  });
+  await openDemo(page);
+  const { row } = await uploadManual(page, title);
+  await row.getByRole("button", { name: "Keep on this device" }).click();
+  await expect(row.getByText("On this device", { exact: true })).toBeVisible();
+  const chip = page.getByRole("region", { name: "Manuals on this device" });
+  await expect(chip).toHaveAttribute("data-tone", "warn");
+  return chip;
+}
+
+/** The chip's icon width in pixels, as drawn. */
+function iconWidth(chip: Locator): Promise<number> {
+  return chip
+    .locator("svg")
+    .evaluate((icon) => icon.getBoundingClientRect().width);
+}
+
+/**
+ * Where the chip's warning breaks: the lines it takes and the words a line
+ * break cuts in two (a word's own text range spans more than one line).
+ */
+function warningLayout(chip: Locator) {
+  return chip.locator(".manual-keep-warning").evaluate((warning) => {
+    const text = warning.firstChild as Text;
+    const tops = (range: Range) =>
+      new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+    const whole = document.createRange();
+    whole.selectNodeContents(warning);
+    const cutWords: string[] = [];
+    for (const word of text.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      if (tops(range).size > 1) cutWords.push(word[0]);
+    }
+    return { lines: tops(whole).size, cutWords };
+  });
+}
+
 async function openDemo(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");

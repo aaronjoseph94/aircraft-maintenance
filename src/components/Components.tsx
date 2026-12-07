@@ -1338,9 +1338,14 @@ function AttachmentSection({
   onChange: (files: File[]) => void;
 }) {
   return (
-    <section aria-label="8130 / supporting attachments">
+    <section
+      className="component-attachments"
+      aria-label="8130 / supporting attachments"
+    >
       <h3>8130 / supporting attachments</h3>
-      <p>Uploaded on save. PDF, JPEG, PNG or WebP, up to 7 MiB each.</p>
+      <p className="muted">
+        Uploaded on save. PDF, JPEG, PNG or WebP, up to 7 MiB each.
+      </p>
       <InventoryFilePicker files={files} onChange={onChange} />
     </section>
   );
@@ -1350,7 +1355,7 @@ function AttachmentSection({
 // from the component's own.
 function IncomingTagFields({ record }: { record?: Component }) {
   return (
-    <details>
+    <details className="component-tag-details">
       <summary>Incoming component tag / 8130 details</summary>
       <p>
         Source aircraft and removal details, if known. Attach the 8130 now or
@@ -2782,7 +2787,7 @@ function ComponentActionsCell({
       </button>
       {canMaintain(screen.s, c) && (
         <button
-          className="button soft small"
+          className="button accent small"
           disabled={!screen.writable}
           onClick={() => screen.open(c, "service")}
         >

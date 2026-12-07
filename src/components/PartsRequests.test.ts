@@ -656,6 +656,91 @@ describe("request editor", () => {
     expect(ui.fields.get("Existing serialized component")!.value).toBe("pump");
   });
 
+  it("groups the form into Request, Ordering and Items, in that order", () => {
+    open({ kind: "stock", uuid: "tire", workOrderUuid: "" });
+    const html = render();
+    const form = html.slice(html.indexOf("<fieldset>"));
+    const headings = [
+      ...form.matchAll(/<section class="request-section"><h3>([^<]*)/g),
+    ];
+    expect(headings.map((m) => m[1])).toEqual(["Request", "Ordering", "Items"]);
+    const at = (text: string) => form.indexOf(text);
+    expect(at("Request type")).toBeLessThan(at("<h3>Ordering</h3>"));
+    expect(at("<h3>Ordering</h3>")).toBeLessThan(at("Inventory location"));
+    expect(at("Inventory location")).toBeLessThan(at("<h3>Items</h3>"));
+    expect(at("<h3>Items</h3>")).toBeLessThan(at("Part number"));
+  });
+
+  // Characterizes current behaviour: the fields each titled part of a stock
+  // request offers, so a field dropped in a regrouping is noticed.
+  it("offers each titled part's fields for a stock request", () => {
+    open({ kind: "stock", uuid: "tire", workOrderUuid: "" });
+    const form = render();
+    const sections = form
+      .split('<section class="request-section">')
+      .slice(1)
+      .map((part) => ({
+        title: /^<h3>([^<]*)/.exec(part)?.[1],
+        labels: [...part.matchAll(/<label[^>]*>([^<]*)<\/label>/g)].map(
+          (m) => m[1],
+        ),
+      }));
+    expect(sections).toEqual([
+      {
+        title: "Request",
+        labels: [
+          "Request type",
+          "Priority",
+          "Engineer / requester",
+          "Request date",
+          "Required by",
+          "Anticipated timeframe",
+        ],
+      },
+      {
+        title: "Ordering",
+        labels: ["Inventory location", "Currency", "Aircraft year (if known)"],
+      },
+      {
+        title: "Items",
+        labels: [
+          "Part number",
+          "Alternate part number",
+          "Part name",
+          "Quantity",
+          "IPC / manual reference",
+          "Ordering notes",
+        ],
+      },
+    ]);
+  });
+
+  it("names the record in one quiet line, with its aircraft when it has one", () => {
+    open({ kind: "stock", uuid: "tire", workOrderUuid: "" });
+    expect(render()).toContain(
+      '<p class="request-context">Inventory: TIRE</p>',
+    );
+    expect(render()).not.toContain("Inventory stock request");
+  });
+
+  it("adds the aircraft to the record line, as registration and serial", () => {
+    const [inspection] = s.inspections;
+    const aircraft = s.aircraft.find(
+      (a) => a.uuid === inspection.aircraftUuid,
+    )!;
+    open({ kind: "inspection", uuid: inspection.uuid, workOrderUuid: "" });
+    const line = render().match(/<p class="request-context">([^<]*)<\/p>/)?.[1];
+    expect(line).toContain(
+      `${aircraft.registration} · ${aircraft.make} ${aircraft.model} · Aircraft S/N ${aircraft.serial}`,
+    );
+  });
+
+  it("leaves the line out when the Request for list already names the record", () => {
+    render(h(PartsRequests));
+    click("New request");
+    expect(render()).not.toContain("request-context");
+  });
+
   it("asks for parts, not a repair, for an installed component", () => {
     s.management = s.management!.map((r) =>
       r.uuid === "pump" ? { ...r, installed: true } : r,

@@ -1,0 +1,75 @@
+/*
+ * Responsibility: The jobs CSV import dialog's look: the lead line, the two
+ *   titled steps, the column hint row and the file picker.
+ * Layer: UI. Styles for src/components/TaskCsvImport.tsx.
+ * Dependencies: src/styles/tokens.css, src/styles.css (.field, .button).
+ *
+ * The headings and forms stay direct children of the dialog body, so the
+ * last form's footer still sticks to the bottom of a long dialog.
+ */
+.task-import-modal .task-import-lead {
+  margin: 0 0 20px;
+  color: var(--muted);
+}
+.task-import-modal .task-import-step {
+  margin: 8px 0 16px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sub);
+}
+.task-import-modal .field small {
+  line-height: 1.45;
+}
+
+.task-import-format {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-bottom: 20px;
+}
+.task-import-format p {
+  flex: 1 1 280px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* The browser's picker, drawn as a field holding one of the app's pill
+   buttons. Room for the pill keeps a 44px target on touch screens. */
+.task-import-modal .field input[type="file"] {
+  width: 100%;
+  min-height: calc(var(--control-h) + 12px);
+  padding: 5px;
+  border: 1px dashed var(--field-border);
+  border-radius: var(--radius-control);
+  background-color: var(--surface);
+  color: var(--muted);
+  font-size: 14.5px;
+  cursor: pointer;
+}
+.task-import-modal .field input[type="file"]::file-selector-button {
+  min-height: var(--control-h);
+  margin-right: 12px;
+  padding: var(--control-pad-y) var(--control-pad-x);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.task-import-modal .field input[type="file"]:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.task-import-modal .field input[type="file"]:disabled {
+  background-color: var(--surface2);
+  cursor: not-allowed;
+}
+.task-import-modal .field input[type="file"]:disabled::file-selector-button {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

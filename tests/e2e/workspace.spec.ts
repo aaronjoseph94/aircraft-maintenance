@@ -230,7 +230,8 @@ test("starting readings follow aircraft selection and show historical values whe
     await expect(
       page.getByRole("columnheader", { name: heading, exact: true }),
     ).toBeVisible();
-  const firstFlight = page.locator("tbody tr").last();
+  // The flight table: the weekly charts below it have data tables too.
+  const firstFlight = page.locator(".rec-table tbody tr").last();
   await expect(
     firstFlight.getByRole("cell", {
       name: "2,342.2 from 2,341.2",
@@ -299,7 +300,12 @@ async function expireSignIn(page: Page) {
   }, age);
 }
 
-/** Fills and saves an online flight, then dismisses its sync notice. */
+/**
+ * Fills and saves an online flight, then dismisses its sync notice. The notice
+ * is picked by its words: the logbook photo prompt that follows a save holds a
+ * hidden status of its own, and the notice first says "Entry saved on this
+ * device." before it says the entry synchronized.
+ */
 async function saveSyncedFlight(
   page: Page,
   [time, hobbs, tach]: [string, string, string],
@@ -309,8 +315,10 @@ async function saveSyncedFlight(
   await page.getByLabel("Ending tach", { exact: true }).fill(tach);
   await page.getByRole("button", { name: "Save flight", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
-  await expect(page.getByRole("status")).toContainText(
-    "Entry synchronized successfully.",
-  );
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Entry synchronized successfully." }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Dismiss notice" }).click();
 }

@@ -10,9 +10,12 @@ import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ManagementCommand } from "../domain/management";
+import type { AuditEntry } from "../domain/model";
 import {
   History,
+  HistoryEntries,
   NumberField,
+  type RecordHistory,
   num,
   Reason,
   secs,
@@ -29,9 +32,15 @@ vi.mock("../data/store", () => ({
     setState: workspace.setState,
   }),
 }));
-const audit = vi.hoisted(() => ({ history: {} as Record<string, unknown> }));
+const audit = vi.hoisted(() => ({
+  history: {} as unknown,
+  reads: 0,
+}));
 vi.mock("../data/auditHistory", () => ({
-  useAuditHistory: () => audit.history,
+  useAuditHistory: () => {
+    audit.reads += 1;
+    return audit.history;
+  },
 }));
 
 const render = (element: ReactElement) => renderToStaticMarkup(element);
@@ -40,13 +49,26 @@ const form = (fields: Record<string, string>) => {
   for (const [key, text] of Object.entries(fields)) data.set(key, text);
   return data;
 };
-const page = (overrides: Record<string, unknown>) => ({
+const page = (
+  overrides: Partial<
+    Pick<RecordHistory, "isDone" | "loading" | "error" | "offline">
+  > & { entries?: AuditEntry[] },
+): RecordHistory => ({
   entries: [],
   isDone: false,
   loading: false,
   error: "",
+  offline: false,
   loadMore: () => {},
   ...overrides,
+});
+const audited = (uuid: string, over: Partial<AuditEntry> = {}): AuditEntry => ({
+  uuid,
+  actorId: "u1",
+  at: 0,
+  action: "record.save",
+  entityUuid: "r1",
+  ...over,
 });
 
 beforeEach(() => {
@@ -95,30 +117,107 @@ describe("fields", () => {
 });
 
 describe("change history", () => {
-  it("says when a record has no changes", () => {
-    audit.history = page({ isDone: true });
-    expect(render(h(History, { uuid: "r1" }))).toContain(
-      "No recorded changes.",
+  const changes = (n: number) =>
+    Array.from({ length: n }, (_, i) => audited(`e${i}`, { reason: "Fix" }));
+  /** The note the folded summary gives, or "" when it gives none. */
+  const folded = (history: RecordHistory) => {
+    audit.history = history;
+    const html = render(h(History, { uuid: "r1" }));
+    return (
+      /<span class="record-history-state">([^<]*)<\/span>/.exec(html)?.[1] ?? ""
     );
+  };
+
+  it("starts folded, keeps its entries out of the page and reads once on mount", () => {
+    audit.history = page({ entries: changes(2), isDone: true });
+    audit.reads = 0;
+    const html = render(h(History, { uuid: "r1" }));
+    expect(html).toContain("Record history");
+    expect(html).not.toContain("Record · save");
+    expect(html).not.toContain("<details open");
+    expect(audit.reads).toBe(1);
+  });
+
+  it("tells a changed record from an untouched one while folded", () => {
+    expect(folded(page({ entries: changes(3), isDone: true }))).toBe(
+      "3 changes",
+    );
+    expect(folded(page({ isDone: true }))).toBe("No recorded changes");
+  });
+
+  it("counts a single change in the singular", () => {
+    expect(folded(page({ entries: changes(1), isDone: true }))).toBe(
+      "1 change",
+    );
+  });
+
+  it("says 50+ when older pages remain", () => {
+    expect(folded(page({ entries: changes(50), isDone: false }))).toBe(
+      "50+ changes",
+    );
+  });
+
+  it("says nothing while the first page loads, never that there are none", () => {
+    expect(folded(page({ loading: true }))).toBe("");
+    expect(folded(page({ isDone: false }))).toBe("");
+    expect(folded(page({ isDone: true, loading: true }))).toBe("");
+  });
+
+  it("holds back an exact count while a newer read is loading", () => {
+    expect(
+      folded(page({ entries: changes(2), isDone: true, loading: true })),
+    ).toBe("2+ changes");
+  });
+
+  it("gives a lower bound, not an exact count, when a re-read failed", () => {
+    expect(
+      folded(
+        page({ entries: changes(2), isDone: true, error: "Network down" }),
+      ),
+    ).toBe("2+ changes");
+  });
+
+  it("says the changes could not be loaded after a failed read, not that there are none", () => {
+    const failed = folded(page({ error: "Network down" }));
+    expect(failed).toBe("Could not load changes");
+    expect(failed).not.toContain("No recorded changes");
+    audit.history = page({ error: "Network down" });
+    expect(render(h(History, { uuid: "r1" }))).not.toContain("Network down");
+  });
+
+  it("keeps the count of what loaded when only Load older failed", () => {
+    expect(folded(page({ entries: changes(50), error: "Network down" }))).toBe(
+      "50+ changes",
+    );
+  });
+
+  it("offline gives a lower bound, and nothing for an empty local list", () => {
+    expect(
+      folded(page({ entries: changes(2), isDone: true, offline: true })),
+    ).toBe("2+ changes");
+    expect(folded(page({ isDone: true, offline: true }))).toBe("");
+  });
+
+  it("says when a record has no changes", () => {
+    expect(
+      render(h(HistoryEntries, { history: page({ isDone: true }) })),
+    ).toContain("No recorded changes.");
   });
 
   // As the Change history screen shows them: the action's label, and the
   // values before and after.
   it("lists each entry with its action's label and the values before and after", () => {
-    audit.history = page({
+    const history = page({
       entries: [
-        {
-          uuid: "e1",
-          action: "record.save",
-          at: 0,
+        audited("e1", {
           reason: "Fix",
           before: '{"serial":"OLD-1"}',
           after: '{"serial":"NEW-2"}',
-        },
-        { uuid: "e2", action: "record.save", at: 0, after: '{"a":1}' },
+        }),
+        audited("e2", { after: '{"a":1}' }),
       ],
     });
-    const html = render(h(History, { uuid: "r1" }));
+    const html = render(h(HistoryEntries, { history }));
     expect(html).toContain("<strong>Record · save</strong>");
     expect(html).not.toContain("<strong>record.save</strong>");
     expect(html).toContain("<p>Fix</p>");
@@ -129,15 +228,17 @@ describe("change history", () => {
   });
 
   it("pages with Load older until the last page", () => {
-    audit.history = page({ entries: [] });
-    expect(render(h(History, { uuid: "r1" }))).toContain("Load older");
-    audit.history = page({ isDone: true });
-    expect(render(h(History, { uuid: "r1" }))).toContain("All records loaded");
+    expect(
+      render(h(HistoryEntries, { history: page({ entries: [] }) })),
+    ).toContain("Load older");
+    expect(
+      render(h(HistoryEntries, { history: page({ isDone: true }) })),
+    ).toContain("All records loaded");
   });
 
   it("needs a connection for older entries while offline", () => {
-    audit.history = page({ isDone: true, offline: true });
-    const html = render(h(History, { uuid: "r1" }));
+    const history = page({ isDone: true, offline: true });
+    const html = render(h(HistoryEntries, { history }));
     expect(html).toContain("Older records need a connection");
     expect(html).not.toContain("All records loaded");
   });

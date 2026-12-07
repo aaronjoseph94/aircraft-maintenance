@@ -370,6 +370,10 @@ ul.job-card-summary-list {
 .job-card-remove-controls {
   margin: 12px 0;
 }
+.job-card-empty {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
 .job-card-remove-actions {
   display: flex;
   flex-wrap: wrap;

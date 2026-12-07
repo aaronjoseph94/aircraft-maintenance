@@ -13,7 +13,7 @@ import { logFlightButton, openScreen } from "../fixtures/shell";
 
 const HOUR_MS = 3_600_000;
 const PROBLEM = "Nose gear shimmy on landing roll";
-const REASON_LABEL = "Override reason (maintenance or administrator)";
+const REASON_LABEL = "Override reason";
 const REASON = "Inspected the nose gear myself";
 const DESKTOP = { width: 1280, height: 900 };
 // At phone width the flight log shows one card per flight, not a table.
@@ -48,11 +48,9 @@ test("a pilot with maintenance on the aircraft overrides its grounding and the f
   await expect(rows).toContainText("N206DF");
 
   await page.setViewportSize(PHONE);
-  const note = page
-    .locator(".rec-flight-card")
-    .filter({
-      has: page.getByRole("heading", { name: "Grounding overridden" }),
-    });
+  const note = page.locator(".rec-flight-card").filter({
+    has: page.getByRole("heading", { name: "Grounding overridden" }),
+  });
   await expect(note).toHaveCount(1);
   await expect(note).toContainText(REASON);
   await expect(

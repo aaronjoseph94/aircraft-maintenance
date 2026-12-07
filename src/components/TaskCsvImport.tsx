@@ -6,11 +6,13 @@
  * Dependencies: react, react-dom, @tanstack/react-router, src/data/store.ts,
  *   src/domain/model.ts, src/domain/programs.ts, src/domain/taskCsv.ts,
  *   src/domain/inspectionTemplates.ts, src/domain/manuals.ts,
- *   src/domain/maintenanceCsv.ts, src/components/ui.tsx.
+ *   src/domain/maintenanceCsv.ts, src/components/ui.tsx,
+ *   @phosphor-icons/react, ./taskCsvImport.css.
  */
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
+import { DownloadSimple } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import { can, type Snapshot } from "../domain/model";
 import { programPermission } from "../domain/programs";
@@ -26,11 +28,21 @@ import {
 import type { Manual } from "../domain/manuals";
 import { CSV_MAX_BYTES, decodeCsvFile } from "../domain/maintenanceCsv";
 import { AsyncForm, Field, Modal, download } from "./ui";
+import "./taskCsvImport.css";
 
 // Rows the preview shows at first, and adds with each "Show more tasks".
 const PREVIEW_PAGE_SIZE = 100;
 
 type TargetKind = "template" | "inspection";
+
+// What a row becomes depends on the destination: an inspection made from a
+// template keeps its own copy of the tasks.
+const KIND_HINTS: Record<TargetKind, string> = {
+  template:
+    "Reusable tasks for future inspections only. For an existing one, pick Existing inspection.",
+  inspection: "Each row becomes an unsigned draft job card.",
+};
+
 type Preview = {
   input: TaskCsvImport;
   tasks: TemplateTask[];
@@ -100,6 +112,7 @@ function ImportDialog({
     <div onSubmit={(e) => e.stopPropagation()}>
       <Modal
         wide
+        className="task-import-modal"
         title="Import Jobs to a template or inspection"
         onClose={onClose}
       >
@@ -119,15 +132,11 @@ function TaskCsvImportForm(props: FormProps) {
   const disabled = !online || !connected || !parent;
   return (
     <>
-      <p>
-        One destination per file. Templates get reusable tasks; inspections get
-        an unsigned draft job card per row.
-      </p>
+      <p className="task-import-lead">One destination per file.</p>
+      <h3 className="task-import-step">1. Destination</h3>
       <DestinationFields destination={destination} review={review} />
-      <ImportNotes kind={kind} manual={destination.manual} />
-      <button className="button" type="button" onClick={downloadCsvFormat}>
-        Download task CSV format
-      </button>
+      <h3 className="task-import-step">2. File</h3>
+      <FileFormat />
       <PreviewFileForm
         destination={destination}
         review={review}
@@ -194,7 +203,7 @@ function DestinationFields({
 }) {
   return (
     <div className="form-grid">
-      <Field label="Attach whole file to">
+      <Field label="Attach whole file to" hint={KIND_HINTS[d.kind]}>
         <select
           value={d.kind}
           onChange={(e) => {
@@ -235,7 +244,14 @@ function ManualField({
   review: Review;
 }) {
   return (
-    <Field label="Source PDF manual (optional)">
+    <Field
+      label="Source PDF manual (optional)"
+      hint={
+        d.manual
+          ? "PDF pages are checked and linked to the manual."
+          : "References stay as text, with no PDF link."
+      }
+    >
       <select
         value={d.manual}
         onChange={(e) => {
@@ -269,25 +285,17 @@ function TargetOptions({ destination: d }: { destination: Destination }) {
   ));
 }
 
-function ImportNotes({ kind, manual }: { kind: TargetKind; manual: string }) {
+function FileFormat() {
   return (
-    <>
+    <div className="task-import-format">
       <p>
-        Accepted columns: {taskCsvHeaders.join(", ")}. Optional: Applicability.
-        tasks.csv also works; its parent IDs are ignored.
+        Columns: {taskCsvHeaders.join(", ")}. Optional: Applicability. tasks.csv
+        works too; parent IDs are ignored.
       </p>
-      <p>
-        {manual
-          ? "PDF pages are checked and linked to the manual."
-          : "Manual references stay as text, without a PDF link."}
-      </p>
-      {kind === "template" && (
-        <p>
-          Affects future inspections only. For an existing inspection, pick it
-          directly.
-        </p>
-      )}
-    </>
+      <button className="button" type="button" onClick={downloadCsvFormat}>
+        <DownloadSimple size={18} aria-hidden="true" /> Download CSV format
+      </button>
+    </div>
   );
 }
 

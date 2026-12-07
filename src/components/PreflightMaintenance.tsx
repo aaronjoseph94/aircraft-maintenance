@@ -8,7 +8,10 @@
  *   (inspection counters), src/domain/maintenance.ts (due date and status),
  *   src/domain/workOrders.ts (open work orders), src/domain/fleet.ts
  *   (manual status labels), src/domain/optionLabels.ts, ./design.tsx
- *   (NoticeBar), @phosphor-icons/react.
+ *   (NoticeBar), @phosphor-icons/react, react.
+ *
+ * The count tiles reuse the flight form's reading tiles (flight.css), so
+ * step 1 of Start flight reads like step 2 beside it.
  */
 import type {
   Aircraft,
@@ -21,7 +24,8 @@ import { inspectionDueDate, inspectionStatus } from "../domain/maintenance";
 import { isOpenWorkOrder, type WorkOrder } from "../domain/workOrders";
 import { operationalStatusLabels } from "../domain/fleet";
 import { optionLabel } from "../domain/optionLabels";
-import { CheckCircle } from "@phosphor-icons/react";
+import { CaretDown, CheckCircle } from "@phosphor-icons/react";
+import type { ReactNode } from "react";
 import { NoticeBar } from "./design";
 
 type InspectionReview = ReturnType<typeof inspectionStatus> & {
@@ -59,10 +63,11 @@ const STATUS_LABELS: Record<ReviewStatus, string> = {
  * @param props.aircraft - The aircraft about to fly.
  * @param props.snapshot - Workspace data holding its inspections,
  *   discrepancies and work orders; archived inspections are left out.
- * @returns A "Maintenance summary" section: count tiles for what needs
- *   review, an all-clear note when nothing does, and collapsible lists of
- *   inspections needing review (overdue, then missing due data, then due
- *   soon; by reference within each), open discrepancies and open work orders.
+ * @returns A "Maintenance summary" section: label-over-value count tiles
+ *   for what needs review, each with a status dot, an all-clear note when
+ *   nothing does, and collapsible lists of inspections needing review
+ *   (overdue, then missing due data, then due soon; by reference within
+ *   each), open discrepancies and open work orders.
  */
 export function PreflightMaintenance({
   aircraft,
@@ -74,14 +79,17 @@ export function PreflightMaintenance({
   const summary = summarizeMaintenance(aircraft, snapshot);
   return (
     <section className="preflight-maintenance" aria-label="Maintenance summary">
-      <div className="preflight-metrics">
+      <dl className="flight-readings preflight-metrics">
         {listMetrics(aircraft, summary).map(([, tone, label, value]) => (
           <div key={label} className={`preflight-metric ${tone}`}>
-            <span>{label}</span>
-            <strong>{value}</strong>
+            <dt>
+              <span className="ds-pill-dot" aria-hidden="true" />
+              {label}
+            </dt>
+            <dd>{value}</dd>
           </div>
         ))}
-      </div>
+      </dl>
       {isAllClear(aircraft, summary) && (
         <NoticeBar tone="good" icon={CheckCircle}>
           No due inspections or items needing review in the recorded maintenance
@@ -183,11 +191,14 @@ function InspectionDetails({ summary }: { summary: MaintenanceSummary }) {
   const { needingReview, overdue, upcoming, unknown } = summary;
   if (!needingReview.length) return null;
   return (
-    <details className="preflight-review-details">
-      <summary>
-        Inspections needing review ({needingReview.length}) · {overdue} overdue
-        · {upcoming} due soon · {unknown} missing due data
-      </summary>
+    <ReviewDetails
+      summary={
+        <>
+          Inspections needing review ({needingReview.length}) · {overdue}{" "}
+          overdue · {upcoming} due soon · {unknown} missing due data
+        </>
+      }
+    >
       <div className="table-wrap">
         <table className="inspection-table">
           <thead>
@@ -204,7 +215,7 @@ function InspectionDetails({ summary }: { summary: MaintenanceSummary }) {
           </tbody>
         </table>
       </div>
-    </details>
+    </ReviewDetails>
   );
 }
 
@@ -245,26 +256,46 @@ function DiscrepancyDetails({
 }) {
   if (!discrepancies.length) return null;
   return (
-    <details className="preflight-review-details">
-      <summary>Open discrepancies ({discrepancies.length})</summary>
+    <ReviewDetails summary={`Open discrepancies (${discrepancies.length})`}>
       {discrepancies.map((d) => (
         <p key={d.uuid}>{d.description}</p>
       ))}
-    </details>
+    </ReviewDetails>
   );
 }
 
 function WorkOrderDetails({ orders }: { orders: WorkOrder[] }) {
   if (!orders.length) return null;
   return (
-    <details className="preflight-review-details">
-      <summary>Open work orders ({orders.length})</summary>
+    <ReviewDetails summary={`Open work orders (${orders.length})`}>
       {orders.map((w) => (
         <p key={w.uuid}>
           <strong>{w.number}</strong> · {optionLabel(w.status)} ·{" "}
           {w.tasks.length} tasks
         </p>
       ))}
+    </ReviewDetails>
+  );
+}
+
+function ReviewDetails({
+  summary,
+  children,
+}: {
+  summary: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <details className="preflight-review-details">
+      <summary>
+        <span>{summary}</span>
+        <CaretDown
+          className="preflight-review-caret"
+          size={18}
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="preflight-review-body">{children}</div>
     </details>
   );
 }

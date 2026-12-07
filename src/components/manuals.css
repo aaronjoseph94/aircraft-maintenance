@@ -1,8 +1,8 @@
 /*
  * Responsibility: Styles what only the reference manuals have: a manual's
  *   one-line row actions, the viewer's file links, a suggestion's source
- *   text and the "Keep on this device" status, progress, panel and storage
- *   summary, and the "Find maintenance items" dialog.
+ *   text and the "Keep on this device" status, progress, controls and
+ *   storage chip, and the "Find maintenance items" dialog.
  * Layer: UI. Component styles, imported by the components that use them.
  * Dependencies: src/styles/tokens.css, src/styles/design.css (ds-list-row,
  *   ds-progress), src/styles.css (.button).
@@ -103,37 +103,68 @@
   margin-top: 2px;
 }
 
-.manual-keep-panel,
+/* The library's kept-manuals chip, at the end of the search bar: a quiet
+ * pill whose icon carries the protection state in its tone. On a narrow
+ * screen the warning drops to a second line instead of squeezing the icon.
+ * The icon keeps its size and the words stay whole: the page's
+ * "overflow-wrap: anywhere" lets flex items shrink below a word, which
+ * broke "cleared" in two before the chip wrapped. */
 .manual-keep-summary {
-  margin-bottom: 18px;
-}
-.manual-keep-panel {
-  display: grid;
-  gap: 10px;
-  padding-bottom: 16px;
-  background: var(--surface);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: var(--space-1) 14px;
+  overflow-wrap: normal;
   border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.manual-keep-panel > .ds-list-row {
-  border-top: 0;
-  padding-bottom: 0;
+.manual-keep-summary > svg {
+  flex: none;
 }
-.manual-keep-panel .ds-list-sub,
-.manual-keep-summary .ds-list-sub {
+.manual-keep-summary[data-tone="good"] > svg {
+  color: var(--good);
+}
+.manual-keep-summary[data-tone="warn"] > svg {
+  color: var(--warn-dot);
+}
+/* At risk of clean-up the chip takes the warn surface and says why in words,
+ * so it reads without hover or colour. The words may wrap on a phone. */
+.manual-keep-summary[data-tone="warn"] {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.manual-keep-warning {
   white-space: normal;
 }
-/* Under the row's text: the row's 24px padding, the 22px icon and its 14px
- * gap. */
-.manual-keep-panel > .manual-keep-progress,
-.manual-keep-panel > .manual-keep-error {
-  margin: 0 24px 0 60px;
+
+/* The viewer's device controls continue the PDF buttons' row. */
+.manual-keep-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
-.manual-keep-panel > .manual-keep-progress {
+.manual-keep-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--good);
+  font-size: var(--fs-meta);
+}
+.manual-keep-inline > .manual-keep-progress {
   flex-direction: row;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  min-width: 160px;
+  margin: 0;
 }
 @media (max-width: 759px) {
   /* Stacked rows: the actions take their own line, Open manual filling what
@@ -148,14 +179,6 @@
   }
   .shop-manuals td:has(> .manual-actions) {
     width: auto;
-  }
-  /* Stack the button under the text, as other list rows do on phones. */
-  section.manual-keep-panel > .ds-list-row:not(:has(.ds-list-meta)) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .manual-keep-panel > .manual-keep-progress,
-  .manual-keep-panel > .manual-keep-error {
-    margin-inline: 18px;
   }
 }
 

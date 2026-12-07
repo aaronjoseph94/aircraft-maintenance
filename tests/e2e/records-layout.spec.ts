@@ -55,10 +55,18 @@ test("flight log filters by status, links pending entries to Sync center and sta
   await expect(
     filters.getByRole("button", { name: "All flights", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  // The flight table: the weekly charts above it have data tables too.
+  // The flight table: the weekly charts below it have data tables too.
   const rows = page.locator(".rec-table tbody tr");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("KSEA");
+  // The flights come first and the charts that summarise them follow.
+  const table = (await page.locator(".rec-table").boundingBox())!;
+  const charts = (await page.locator(".rec-charts").boundingBox())!;
+  expect(table.y + table.height).toBeLessThanOrEqual(charts.y);
+  // Start flight is the quieter button, so one primary button leads the page.
+  const primary = page.locator("main .button.primary:visible");
+  await expect(primary).toHaveCount(1);
+  await expect(primary).toContainText("Log a completed flight");
   await filters
     .getByRole("button", { name: "Needs review", exact: true })
     .click();

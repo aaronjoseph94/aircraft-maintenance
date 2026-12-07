@@ -1,29 +1,125 @@
 /*
- * Responsibility: Styles the part-line fieldsets, the shipping address
- *   field and preformatted text in the purchase order editor and detail.
+ * Responsibility: Styles the purchase order editor's groups and part tiles,
+ *   the delivery lines and preformatted text in an order's detail.
  * Layer: UI. Component styles, imported by the components that use them.
- * Dependencies: src/styles/tokens.css.
+ * Dependencies: src/styles/tokens.css, src/styles.css (.form-section,
+ *   .panel), the Aircraft Spruce and saved-address pickers' markup.
+ *
+ * The editor sits in a dialog, itself a white card, so nested groups are
+ * plain sections or inset tiles on the sheet colour, never cards in a card.
  */
-.po-line {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-tile);
-  background: var(--surface);
-  box-shadow: var(--shadow-xs);
-  color: var(--text);
-  padding: 18px;
-  margin: 16px 0;
-}
-.po-line legend {
-  font-weight: var(--fw-medium);
-  padding: 0 8px;
-  color: var(--text);
-}
 .po-pre {
   white-space: pre-wrap;
 }
-.po-line > .text-button {
-  margin-left: 10px;
+
+/* The first group starts the dialog, so it needs no rule above it. */
+.form-section.po-order {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
-.po-ship-to {
+/* .form-section floats its heading; the vendor field is a flex box, which
+ * would otherwise squeeze in beside it. */
+.po-order > h3 + * {
+  clear: both;
+}
+.po-terms {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 var(--space-4);
+}
+
+/* The saved-address picker's own card is flattened into the group: its
+ * label reads as the group's heading, and the select and its buttons share
+ * a row that wraps the buttons beneath on a phone. */
+.po-ship-to > .panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0 var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.po-ship-to > .panel > strong {
+  flex-basis: 100%;
+  margin-bottom: var(--space-3);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+}
+.po-ship-to > .panel > .field {
+  flex: 1 1 280px;
+}
+/* As tall as the select beside it (.field select is 48px), so their edges
+ * line up. */
+.po-ship-to > .panel > .button {
+  min-height: 48px;
+  margin-bottom: var(--space-4);
+}
+.po-ship-to > .panel > p {
+  flex-basis: 100%;
+}
+
+/* A part, or a delivery line: an inset tile with its legend floated inside
+ * as a plain heading instead of breaking the border. */
+.po-line {
   min-width: 0;
+  margin: var(--space-4) 0;
+  padding: var(--space-4) 18px;
+  border-radius: var(--radius-tile);
+  background: var(--surface2);
+  color: var(--text);
+}
+.po-line > legend {
+  display: flex;
+  align-items: center;
+  float: left;
+  min-height: var(--control-h-small);
+  margin-bottom: var(--space-3);
+  padding: 0;
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+}
+.po-line > :not(legend) {
+  clear: both;
+}
+/* Find at Aircraft Spruce sits at the right of the part's heading, and its
+ * search opens full width beneath: the picker's card is unwrapped so its
+ * button and body place themselves in the tile. */
+.po-line > .panel {
+  display: contents;
+}
+.po-line > .panel > .button:first-child {
+  float: right;
+  margin: 0 0 var(--space-3) var(--space-3);
+}
+.po-line > .panel > :not(:first-child) {
+  clear: both;
+}
+.management-actions.po-line-actions {
+  gap: var(--space-2) var(--space-4);
+}
+/* The shared .text-button rule comes after its touch-size rule and undoes
+ * it, so Remove part keeps its 44px target here (--control-h is 44px on
+ * phones and touch screens). */
+.po-line-actions > .text-button {
+  min-height: var(--control-h);
+}
+.po-add-part {
+  margin-bottom: var(--space-5);
+}
+
+/* Level with Find at Aircraft Spruce, which grows to 44px on touch. */
+@media (pointer: coarse) {
+  .po-line > legend {
+    min-height: var(--control-h-touch);
+  }
+}
+@media (max-width: 599px) {
+  .po-terms {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
