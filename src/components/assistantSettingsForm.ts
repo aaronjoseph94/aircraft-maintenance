@@ -34,7 +34,7 @@ export const KEY_CHANGE_NOTICE =
   "Changing the provider means entering its key again.";
 /** Shown under the API address, where a question and record details go. */
 export const OTHER_ADDRESS_NOTICE =
-  "Questions and record details are sent to this address. Use only a provider your organisation has an agreement with.";
+  "Questions and record details are sent to this address. Use only a provider your organization has an agreement with.";
 /** Shown when saving the settings fails and the server gave no reason. */
 export const SETTINGS_FAILED =
   "Unable to save Ask AI settings. Check connection and access.";

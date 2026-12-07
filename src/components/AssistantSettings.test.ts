@@ -111,7 +111,7 @@ const SERVER_FAILURE = new Error(
 );
 const KEY_NOTICE = "Changing the provider means entering its key again.";
 const ADDRESS_NOTICE =
-  "Questions and record details are sent to this address. Use only a provider your organisation has an agreement with.";
+  "Questions and record details are sent to this address. Use only a provider your organization has an agreement with.";
 const ALERT = /<p [^>]*role="alert"[^>]*>([^<]*)</g;
 
 type Calls = Pick<Backend, "saveAssistantSettings" | "updateAssistantKey">;
