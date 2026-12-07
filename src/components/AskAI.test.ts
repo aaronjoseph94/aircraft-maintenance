@@ -37,6 +37,7 @@ const scene = vi.hoisted(() => ({
   reply: { state: "idle" } as Reply,
   availability: undefined as AssistantAvailability | undefined,
   breakpoint: "desktop",
+  modal: false,
   runEffects: false,
 }));
 const workspace = {
@@ -79,6 +80,7 @@ vi.mock("@tanstack/react-router", () => ({
       props.children,
     ),
 }));
+vi.mock("./askAiModal", () => ({ useSidebarModal: () => scene.modal }));
 vi.mock("./design", async (original) => ({
   ...(await original<typeof import("./design")>()),
   useBreakpoint: () => scene.breakpoint,
@@ -120,6 +122,7 @@ beforeEach(() => {
   scene.reply = { state: "idle" };
   scene.availability = undefined;
   scene.breakpoint = "desktop";
+  scene.modal = false;
   scene.runEffects = false;
   workspace.snapshot = demoSnapshot();
   Object.assign(workspace, { online: true, connected: true, demo: false });
@@ -152,6 +155,14 @@ describe("AskAIButton", () => {
 });
 
 describe("AskAIPanel", () => {
+  it.each([
+    [false, "beside the page"],
+    [true, "over the page"],
+  ])("says aria-modal=%s while it is %s", (modal) => {
+    scene.modal = modal;
+    expect(panel()).toContain(`role="dialog" aria-modal="${modal}"`);
+  });
+
   it("is named by its heading and offers search and close", () => {
     const html = panel();
     const titleId = html.match(/aria-labelledby="([^"]+)"/)?.[1];
