@@ -14,7 +14,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
-import { MAX_MCP_BODY_BYTES } from "./mcp";
+import { MAX_MCP_BODY_BYTES, readBoundedBody } from "./mcp";
 import {
   MCP_RATE_LIMITED,
   MCP_REQUESTS_PER_DAY,
@@ -71,6 +71,7 @@ afterEach(() => {
   restoreWorld();
 });
 
+const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 const tokenFor = async (role: "pilot" | "untracked" = "pilot") =>
   (await createToken(world, role)).token;
 const errorOf = (answer: McpAnswer) =>
@@ -241,6 +242,87 @@ describe("the size of the body", () => {
     await setMcpSwitch(world, false);
     const answer = await callMcp(world, padded(MAX_MCP_BODY_BYTES + 1), token);
     expect(answer.status).toBe(413);
+  });
+});
+
+describe("reading the body", () => {
+  const CHUNK = 16_384;
+  const post = (body: ReadableStream<Uint8Array> | null) =>
+    new Request("https://some.convex.site/mcp", {
+      method: "POST",
+      body,
+      // A streamed request body must say it is sent before it is answered.
+      duplex: "half",
+    } as RequestInit);
+  // A body that sends `chunks` chunks of `size` bytes, then stops (or never
+  // does, when `chunks` is Infinity), counting what was pulled from it.
+  function streamOf(chunks: number, size: number) {
+    const seen = { pulled: 0, cancelled: false };
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (seen.pulled >= chunks) return controller.close();
+        seen.pulled += 1;
+        controller.enqueue(new Uint8Array(size).fill(97));
+      },
+      cancel() {
+        seen.cancelled = true;
+      },
+    });
+    return { stream, seen };
+  }
+
+  it("reads a body that arrives in many chunks, and holds exactly what was sent", async () => {
+    const { stream, seen } = streamOf(8, CHUNK / 2);
+    const body = await readBoundedBody(post(stream), 65_536);
+    expect(body?.byteLength).toBe(65_536);
+    expect(seen.pulled).toBeGreaterThanOrEqual(8);
+    expect(seen.cancelled).toBe(false);
+  });
+
+  it("reads no body as an empty one", async () => {
+    expect((await readBoundedBody(post(null), 65_536))?.byteLength).toBe(0);
+  });
+
+  it("stops at the first byte past the limit and cancels the sender", async () => {
+    const { stream, seen } = streamOf(Infinity, CHUNK);
+    expect(await readBoundedBody(post(stream), 65_536)).toBeNull();
+    // Four chunks fill the limit; the fifth crosses it, and nothing more is read.
+    expect(seen.pulled).toBeLessThanOrEqual(5 + 1);
+    expect(seen.cancelled).toBe(true);
+  });
+
+  it("answers 413 to a body that never ends, instead of reading it", async () => {
+    const { stream, seen } = streamOf(Infinity, CHUNK);
+    const response = await world.t.fetch("/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...bearer(await tokenFor()),
+      },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    expect(response.status).toBe(413);
+    expect(seen.cancelled).toBe(true);
+    expect(seen.pulled).toBeLessThanOrEqual(6);
+  });
+
+  it("takes a chunked body with no Content-Length, up to the limit", async () => {
+    const token = await tokenFor();
+    const text = new TextEncoder().encode(JSON.stringify(PING));
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const byte of text) controller.enqueue(Uint8Array.of(byte));
+        controller.close();
+      },
+    });
+    const response = await world.t.fetch("/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...bearer(token) },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    expect(response.status).toBe(200);
   });
 });
 

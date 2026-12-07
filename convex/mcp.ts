@@ -120,6 +120,38 @@ export const callTool = internalQuery({
 });
 
 /**
+ * Reads a request's body, but never more than `limit` bytes of it: it stops
+ * at the first byte past the limit and cancels the sender, so a chunked body
+ * or a lying Content-Length cannot make this action hold more than the limit
+ * plus the chunk that crossed it (a body is read before the token is looked
+ * up, so any caller with a well-shaped token could otherwise make it buffer).
+ *
+ * @param request - The request.
+ * @param limit - The most bytes allowed.
+ * @returns The body's bytes (none for a request without a body), or null when
+ *   it is longer than `limit`.
+ */
+export async function readBoundedBody(
+  request: Request,
+  limit: number,
+): Promise<Uint8Array | null> {
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return joinChunks(chunks, total);
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+}
+
+/**
  * Words a tool's answer for an MCP client.
  *
  * @param text - What runTool returned: JSON text.
@@ -150,8 +182,8 @@ async function serveRequest(
   if (!token) return refuse(401, "Bearer token required.", NO_TOKEN);
   const hash = await hashMcpToken(token);
   if (!hash) return refuse(401, INVALID_TOKEN, BAD_TOKEN);
-  const body = await request.arrayBuffer();
-  if (body.byteLength > MAX_MCP_BODY_BYTES) return refuse(413, TOO_LARGE);
+  const body = await readBoundedBody(request, MAX_MCP_BODY_BYTES);
+  if (!body) return refuse(413, TOO_LARGE);
   const admission = await ctx.runMutation(internal.mcpTokens.admit, { hash });
   if (!admission.ok) return refuseAdmission(admission.refusal);
   const reply = await answerMcp(
@@ -163,6 +195,16 @@ async function serveRequest(
     },
   );
   return respond(reply);
+}
+
+function joinChunks(chunks: Uint8Array[], total: number): Uint8Array {
+  const joined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return joined;
 }
 
 // A tool that cannot answer is a tool error, not a failed request: the
