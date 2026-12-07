@@ -45,6 +45,9 @@ const ui = vi.hoisted(() => ({
   buttons: [] as { text: string; props: Props }[],
   switches: new Map<string, Props>(),
   forms: new Map<string, Props>(),
+  // The read-only inputs' ref callbacks by value, and the name input's ref.
+  fieldRefs: new Map<string, (element: unknown) => void>(),
+  nameRef: undefined as { current: unknown } | undefined,
   workspace: {} as Props,
 }));
 vi.mock("react", async (importOriginal) => {
@@ -113,11 +116,17 @@ vi.mock("react/jsx-dev-runtime", async (importOriginal) => {
         ui.buttons.push({ text: textOf(props).trim(), props: control });
       if (control.role === "switch")
         ui.switches.set(String(control.name), control);
+      if (type === "input") collectRef(control);
       if (typeof type === "function")
         args[0] = tracked(type as FunctionComponent, control, args[2]) as never;
       return runtime.jsxDEV(...args);
     },
   };
+  function collectRef(input: Props) {
+    if (typeof input.ref === "function")
+      ui.fieldRefs.set(String(input.value), input.ref as never);
+    else if (input.ref) ui.nameRef = input.ref as { current: unknown };
+  }
   function textOf(node: unknown): string {
     if (typeof node === "string" || typeof node === "number")
       return String(node);
@@ -152,6 +161,7 @@ const DAY = 86_400_000;
 const ENDPOINT = "https://records.example.test/mcp";
 const TOKEN = MCP_TOKEN_PREFIX + "a".repeat(43);
 const SAMPLE_NAME = "Desk assistant";
+const COPY_NOTICE = "Copy this token now. It is not shown again.";
 const LIVE_TOKEN = {
   id: "t1",
   name: SAMPLE_NAME,
@@ -236,6 +246,8 @@ function render(element = h(McpConnectionsBlock)) {
   ui.effects = [];
   ui.forms.clear();
   ui.switches.clear();
+  ui.fieldRefs.clear();
+  ui.nameRef = undefined;
   ui.rendered.clear();
   ui.frames = [{ key: "root", next: 0, nextEffect: 0 }];
   const html = renderToStaticMarkup(element);
@@ -271,6 +283,38 @@ function press(text: string) {
 }
 
 const buttonNames = () => ui.buttons.map((b) => b.text).join(", ");
+
+// A stand-in for an input element that notes what was done to it, in order.
+function fakeInput() {
+  const done: string[] = [];
+  return {
+    done,
+    focus: () => void done.push("focus"),
+    select: () => void done.push("select"),
+  };
+}
+
+const VOID_TAGS = new Set(["input", "br", "img", "hr", "meta", "link"]);
+const CONTROL_TAGS = new Set(["button", "input", "select", "textarea", "a"]);
+const LIVE_ROLE = /\brole="(?:status|alert|log)"/;
+
+// The controls rendered inside a live region, by tag name. A live region is
+// read out whole when anything in it changes, so it may hold text only.
+function controlsInLiveRegions(html: string): string[] {
+  const tags = html.matchAll(/<(\/?)([a-z][a-z0-9]*)([^>]*)>/g);
+  const open: boolean[] = [];
+  const found: string[] = [];
+  for (const [, closing, name, attrs] of tags) {
+    if (closing) {
+      open.pop();
+      continue;
+    }
+    if (CONTROL_TAGS.has(name) && open.some(Boolean)) found.push(name);
+    if (!VOID_TAGS.has(name) && !attrs.endsWith("/"))
+      open.push(LIVE_ROLE.test(attrs));
+  }
+  return found;
+}
 
 async function submitName(name: string) {
   const data = new FormData();
@@ -407,13 +451,82 @@ describe("a new token", () => {
     await submitName(SAMPLE_NAME);
     expect(calls).toEqual([["createMcpToken", SAMPLE_NAME]]);
     const html = render();
-    expect(html).toContain("Copy this token now. It is not shown again.");
+    expect(html).toContain(COPY_NOTICE);
     expect(html).toMatch(
       new RegExp(`<input[^>]*readOnly[^>]*value="${TOKEN}"`),
     );
     expect(ui.buttons.map((b) => b.text)).toEqual(
       expect.arrayContaining(["Copy token", "Done"]),
     );
+  });
+
+  it("can tell a control inside a live region from one beside it", () => {
+    const inside = '<div role="status"><p>Hi</p><button>Go</button></div>';
+    const beside =
+      '<p role="alert">Hi</p><button>Go</button><svg><path d="M0"/></svg>';
+    const input = '<div role="status"><label>L</label><input value="x"/></div>';
+    expect(controlsInLiveRegions(inside)).toEqual(["button"]);
+    expect(controlsInLiveRegions(beside)).toEqual([]);
+    expect(controlsInLiveRegions(input)).toEqual(["input"]);
+  });
+
+  it("keeps every control out of a live region", async () => {
+    await mount();
+    await submitName(SAMPLE_NAME);
+    const html = render();
+    expect(html).toContain(TOKEN);
+    expect(controlsInLiveRegions(html)).toEqual([]);
+  });
+
+  it("puts focus on the token as it appears, selected, and not on the endpoint", async () => {
+    await mount();
+    await submitName(SAMPLE_NAME);
+    render();
+    const token = fakeInput();
+    const endpoint = fakeInput();
+    ui.fieldRefs.get(TOKEN)!(token);
+    ui.fieldRefs.get(ENDPOINT)!(endpoint);
+    render();
+    for (const effect of ui.effects) effect();
+    expect(token.done).toEqual(["focus", "select"]);
+    expect(endpoint.done).toEqual([]);
+  });
+
+  it("leaves focus alone when Copy is pressed", async () => {
+    await mount();
+    await submitName(SAMPLE_NAME);
+    render();
+    const token = fakeInput();
+    ui.fieldRefs.get(TOKEN)!(token);
+    render();
+    for (const effect of ui.effects) effect();
+    await (
+      ui.buttons.find((b) => b.text === "Copy token")!.props
+        .onClick as () => Promise<void>
+    )();
+    render();
+    for (const effect of ui.effects) effect();
+    expect(token.done).toEqual(["focus", "select"]);
+  });
+
+  it("describes the token by the notice, so the notice is heard with the field", async () => {
+    await mount();
+    await submitName(SAMPLE_NAME);
+    const html = render();
+    const input = html.match(new RegExp(`<input[^>]*value="${TOKEN}"[^>]*>`));
+    const described = input?.[0].match(/aria-describedby="([^"]+)"/)?.[1];
+    expect(described).toBeTruthy();
+    expect(html).toContain(`id="${described}"><strong>${COPY_NOTICE}</strong>`);
+  });
+
+  it("returns focus to the connection name when Done closes the panel", async () => {
+    await mount();
+    await submitName(SAMPLE_NAME);
+    render();
+    const name = fakeInput();
+    ui.nameRef!.current = name;
+    press("Done");
+    expect(name.done).toEqual(["focus"]);
   });
 
   it("copies the token on Copy and says Copied", async () => {

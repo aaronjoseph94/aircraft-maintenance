@@ -10,7 +10,7 @@
  * A new token is held in component state only and dropped when its panel
  * closes: it never reaches the store, device storage or the address (ADR-0025).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { WifiSlash } from "@phosphor-icons/react";
 import { errorText } from "../data/errors";
 import { useWorkspace } from "../data/store";
@@ -67,15 +67,15 @@ function LiveConnections() {
   const backend = useWorkspace((x) => x.backend);
   const live = useWorkspace((x) => x.online && x.connected);
   const { loaded, error, reload } = useConnections();
-  const [created, setCreated] = useState<CreatedMcpToken>();
+  const token = useCreatedToken(reload);
   const revoke = async (id: string) => {
     await backend!.revokeMcpToken(id);
     reload();
   };
   return (
     <Block title={TITLE} description={INTRO}>
-      {created && (
-        <CreatedToken created={created} onDone={() => setCreated(undefined)} />
+      {token.created && (
+        <CreatedToken created={token.created} onDone={token.onDone} />
       )}
       {error && <p className="set-hint">{error}</p>}
       {!loaded && !error && (
@@ -88,10 +88,8 @@ function LiveConnections() {
           data={loaded.data}
           now={loaded.at}
           live={live}
-          onCreated={(next) => {
-            setCreated(next);
-            reload();
-          }}
+          nameField={token.nameField}
+          onCreated={token.onCreated}
           onRevoke={revoke}
         />
       )}
@@ -99,16 +97,35 @@ function LiveConnections() {
   );
 }
 
+// The token just made, in state only, and the field focus goes back to when
+// the person is done: the panel that held it is about to go, and the form's
+// first field is where their next step starts.
+function useCreatedToken(reload: () => void) {
+  const [created, setCreated] = useState<CreatedMcpToken>();
+  const nameField = useRef<HTMLInputElement>(null);
+  const onCreated = (next: CreatedMcpToken) => {
+    setCreated(next);
+    reload();
+  };
+  const onDone = () => {
+    setCreated(undefined);
+    nameField.current?.focus();
+  };
+  return { created, nameField, onCreated, onDone };
+}
+
 function ConnectionsBody({
   data,
   now,
   live,
+  nameField,
   onCreated,
   onRevoke,
 }: {
   data: McpConnections;
   now: number;
   live: boolean;
+  nameField: RefObject<HTMLInputElement | null>;
   onCreated: (created: CreatedMcpToken) => void;
   onRevoke: (id: string) => Promise<void>;
 }) {
@@ -118,7 +135,11 @@ function ConnectionsBody({
       {data.enabled ? (
         <>
           <Endpoint address={data.endpoint} />
-          <CreateTokenForm disabled={!live} onCreated={onCreated} />
+          <CreateTokenForm
+            disabled={!live}
+            nameField={nameField}
+            onCreated={onCreated}
+          />
         </>
       ) : (
         <p className="set-empty">{OFF_TEXT}</p>
@@ -148,9 +169,11 @@ function Endpoint({ address }: { address: string | null }) {
 
 function CreateTokenForm({
   disabled,
+  nameField,
   onCreated,
 }: {
   disabled: boolean;
+  nameField: RefObject<HTMLInputElement | null>;
   onCreated: (created: CreatedMcpToken) => void;
 }) {
   const backend = useWorkspace((x) => x.backend);
@@ -167,6 +190,7 @@ function CreateTokenForm({
         hint={`Such as the tool's name. Works for ${MCP_TOKEN_LIFETIME_DAYS} days.`}
       >
         <input
+          ref={nameField}
           name="name"
           required
           maxLength={MCP_TOKEN_NAME_MAX}
@@ -177,7 +201,10 @@ function CreateTokenForm({
   );
 }
 
-// The only place the token is rendered; closing the panel drops it.
+// The only place the token is rendered; closing the panel drops it. It is no
+// live region, because a region that holds the field and its buttons is read
+// out whole each time one changes. Focus moves to the token instead, and the
+// notice is the field's description, so both are heard together.
 function CreatedToken({
   created,
   onDone,
@@ -185,12 +212,18 @@ function CreatedToken({
   created: CreatedMcpToken;
   onDone: () => void;
 }) {
+  const noticeId = useId();
   return (
-    <div className="panel set-mcp-created" role="status">
-      <p>
+    <div className="panel set-mcp-created">
+      <p id={noticeId}>
         <strong>{COPY_NOTICE}</strong> Anyone who has it can read what you can.
       </p>
-      <CopyField label="Token" value={created.token} />
+      <CopyField
+        label="Token"
+        value={created.token}
+        describedBy={noticeId}
+        focusOnShow
+      />
       <p className="set-hint">Expires {settingsDateTime(created.expiresAt)}.</p>
       <button type="button" className="button small" onClick={onDone}>
         Done
@@ -305,10 +338,26 @@ function TokenFacts({ token, now }: { token: McpTokenSummary; now: number }) {
 }
 
 // The clipboard needs a secure page and permission; without it the field is
-// selected so the person can copy it by hand.
-function CopyField({ label, value }: { label: string; value: string }) {
+// selected so the person can copy it by hand. A field that appears because the
+// person asked for it takes focus, selected, and keeps it through a copy.
+function CopyField({
+  label,
+  value,
+  describedBy,
+  focusOnShow = false,
+}: {
+  label: string;
+  value: string;
+  describedBy?: string;
+  focusOnShow?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   const [field, setField] = useState<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (!focusOnShow) return;
+    field?.focus();
+    field?.select();
+  }, [field, focusOnShow]);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(value);
@@ -321,12 +370,41 @@ function CopyField({ label, value }: { label: string; value: string }) {
   return (
     <div className="set-mcp-copy">
       <Field label={label}>
-        <input ref={setField} readOnly value={value} spellCheck={false} />
+        <ValueInput
+          inputRef={setField}
+          value={value}
+          describedBy={describedBy}
+        />
       </Field>
       <button type="button" className="button small" onClick={copy}>
         {copied ? "Copied" : `Copy ${label.toLowerCase()}`}
       </button>
     </div>
+  );
+}
+
+// Field replaces an aria-describedby set on its child, so the description
+// comes in as a prop and is placed here.
+function ValueInput({
+  id,
+  value,
+  describedBy,
+  inputRef,
+}: {
+  id?: string;
+  value: string;
+  describedBy?: string;
+  inputRef: (element: HTMLInputElement | null) => void;
+}) {
+  return (
+    <input
+      id={id}
+      ref={inputRef}
+      readOnly
+      value={value}
+      spellCheck={false}
+      aria-describedby={describedBy}
+    />
   );
 }
 
