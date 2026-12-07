@@ -2,8 +2,8 @@
  * Responsibility: Pins what the Ask AI settings form decides before it
  *   sends: the cap and price limits with the domain's words, a typed number
  *   read as plain decimals only, what choosing a provider or model brings
- *   with it, when a change leaves the saved key unusable,
- *   the status pill and month line, and that a key is checked, trimmed, sent
+ *   with it, when a change leaves the saved key unusable, when the form
+ *   holds any change at all, the status pill and month line, and that a key is checked, trimmed, sent
  *   once and never quoted back.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/assistantSettingsForm.ts,
@@ -29,10 +29,12 @@ import {
   checkSettings,
   chooseModel,
   chooseProvider,
+  isDirty,
   leavesKeyUnusable,
   monthLine,
   numbersOf,
   submitKey,
+  type Entries,
   type NumberDraft,
 } from "./assistantSettingsForm";
 
@@ -172,6 +174,38 @@ describe("leavesKeyUnusable", () => {
         baseUrl: " https://a.example.org ",
       }),
     ).toBe(false);
+  });
+});
+
+describe("isDirty", () => {
+  const entries = (
+    fields: Partial<AssistantSettings> = {},
+    numbers: Partial<NumberDraft> = {},
+  ): Entries => ({
+    fields: { ...SAVED, ...fields },
+    numbers: { ...numbersOf(SAVED), ...numbers },
+  });
+
+  it("is false for the saved settings as they are", () => {
+    expect(isDirty(SAVED, entries())).toBe(false);
+  });
+
+  it.each([
+    ["on or off", entries({ enabled: true })],
+    ["the provider", entries({ provider: "openai" })],
+    ["the model", entries({ model: "another-model" })],
+    ["the address", entries({ baseUrl: "https://a.example.org" })],
+    ["the cap", entries({}, { monthlyCapUsd: "40" })],
+    ["the input price", entries({}, { inputUsdPerMillion: "9" })],
+    ["the output price", entries({}, { outputUsdPerMillion: "9" })],
+  ])("is true once %s is changed", (_part, changed) => {
+    expect(isDirty(SAVED, changed)).toBe(true);
+  });
+
+  it("is false again once a change is undone", () => {
+    const changed = chooseProvider(entries(), "openai");
+    expect(isDirty(SAVED, changed)).toBe(true);
+    expect(isDirty(SAVED, chooseProvider(changed, SAVED.provider))).toBe(false);
   });
 });
 

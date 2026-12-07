@@ -1,8 +1,8 @@
 /**
  * Responsibility: What the Ask AI settings form decides before anything is
  *   sent: the settings its entries make, the first thing to fix in them,
- *   whether a change leaves the saved key unusable, the status pill, and
- *   sending a typed key.
+ *   whether it holds an unsaved change, whether a change leaves the saved key
+ *   unusable, the status pill, and sending a typed key.
  * Layer: UI. Plain functions beside AssistantSettings.tsx; no React.
  * Dependencies: src/data/errors.ts, src/domain (assistantCap,
  *   assistantProviders, assistantSettings), ./SettingsBlock (type).
@@ -32,6 +32,9 @@ const PERCENT = 100;
 /** Shown while a change would leave the saved key unusable. */
 export const KEY_CHANGE_NOTICE =
   "Changing the provider means entering its key again.";
+/** Shown beside the key button while the form holds an unsaved change. */
+export const SAVE_FIRST_NOTICE =
+  "Save the settings first. A key is sealed for the provider and API address as saved.";
 /** Shown under the API address, where a question and record details go. */
 export const OTHER_ADDRESS_NOTICE =
   "Questions and record details are sent to this address. Use only a provider your organization has an agreement with.";
@@ -55,6 +58,13 @@ export interface Entries {
   fields: AssistantSettings;
   numbers: NumberDraft;
 }
+
+const EDITED_FIELDS = ["enabled", "provider", "model", "baseUrl"] as const;
+const NUMBER_FIELDS: readonly NumberField[] = [
+  "monthlyCapUsd",
+  "inputUsdPerMillion",
+  "outputUsdPerMillion",
+];
 
 /** Plain digits with an optional decimal point: "1e2" is not 100. */
 const PLAIN_DECIMAL = /^(\d+(\.\d*)?|\.\d+)$/;
@@ -153,6 +163,24 @@ export function leavesKeyUnusable(
   if (draft.provider !== saved.provider) return true;
   return (
     draft.provider === "other" && draft.baseUrl.trim() !== saved.baseUrl.trim()
+  );
+}
+
+/**
+ * Whether the form holds a change that is not saved yet.
+ *
+ * The key button waits on this, not only on {@link leavesKeyUnusable}: saving
+ * a key reloads the form and drops what was typed, and a key is sealed for
+ * the provider and address as saved, so every change is saved first.
+ *
+ * @param saved - The settings in force.
+ * @param entries - What the form holds. A number is compared as typed.
+ */
+export function isDirty(saved: AssistantSettings, entries: Entries): boolean {
+  const typed = numbersOf(saved);
+  return (
+    EDITED_FIELDS.some((field) => entries.fields[field] !== saved[field]) ||
+    NUMBER_FIELDS.some((field) => entries.numbers[field] !== typed[field])
   );
 }
 
