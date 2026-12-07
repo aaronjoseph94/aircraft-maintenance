@@ -1201,10 +1201,10 @@ const CASES: Case[] = [
   },
   {
     method: "createMcpToken",
-    call: (b) => b.createMcpToken("Claude Desktop"),
+    call: (b) => b.createMcpToken("Desk assistant"),
     kind: "action",
     name: "mcpTokens:create",
-    args: { name: "Claude Desktop" },
+    args: { name: "Desk assistant" },
   },
   {
     method: "revokeMcpToken",

@@ -907,7 +907,7 @@ it("keeps AI tool connections off in the demo: no token, no switch, nothing stor
     tokens: [],
   });
   expect(await backend.mcpSettings()).toEqual({ enabled: false, version: 0 });
-  await expect(backend.createMcpToken("Claude Desktop")).rejects.toThrow(
+  await expect(backend.createMcpToken("Desk assistant")).rejects.toThrow(
     MCP_NEEDS_LIVE_ACCOUNT,
   );
   await expect(backend.revokeMcpToken("token-1")).rejects.toThrow(
