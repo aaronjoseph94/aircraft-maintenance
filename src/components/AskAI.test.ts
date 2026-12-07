@@ -308,6 +308,13 @@ describe("a refusal", () => {
     expect(html).toContain(escaped(message));
     expect(html).not.toContain("CONVEX");
   });
+
+  it("holds only text, so nothing interactive sits inside the alert", () => {
+    scene.reply = { state: "failed", message: "Try again later." };
+    const alert = panel().match(/role="alert">(.*?<\/div><\/div>)/s)?.[1];
+    expect(alert).toContain("Try again later.");
+    expect(alert).not.toMatch(/<(button|a|input|select|textarea)\b/);
+  });
 });
 
 describe("what the sidebar can reach", () => {
