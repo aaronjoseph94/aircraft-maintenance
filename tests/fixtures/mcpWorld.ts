@@ -75,6 +75,22 @@ export async function setMcpSwitch(
 }
 
 /**
+ * Creates a token as a member of the world, as their Settings does.
+ *
+ * @param world - The seeded world.
+ * @param role - Whose token it is.
+ * @param name - What the person calls the tool.
+ * @returns The token (shown only here), the endpoint and the expiry.
+ */
+export function createToken(
+  world: ToolWorld,
+  role: McpRole,
+  name = "Test client",
+) {
+  return world.as(role).action(api.mcpTokens.create, { name });
+}
+
+/**
  * A well-shaped token that was never issued: the prefix and a repeated
  * character, so it matches no stored hash.
  *
