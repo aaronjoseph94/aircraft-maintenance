@@ -26,7 +26,7 @@ import {
   ASSISTANT_QUESTION_MAX_LENGTH,
   ASSISTANT_UNAVAILABLE_MESSAGE,
   type AssistantAnswer,
-  type AssistantStatus,
+  type AssistantAvailability,
 } from "../domain/assistantSettings";
 import { programPermission } from "../domain/programs";
 import {
@@ -41,7 +41,12 @@ import {
   type Asker,
   type Reply,
 } from "./askAiFlow";
-import { askOffer, disclosureText, type AskOffer } from "./askAiOffer";
+import {
+  askOffer,
+  disclosureText,
+  needsAvailability,
+  type AskOffer,
+} from "./askAiOffer";
 import { NoticeBar, RoundButton, SearchField, useBreakpoint } from "./design";
 import { isReducedView } from "./shellData";
 import "../styles/askAi.css";
@@ -218,39 +223,39 @@ function AskAIBody({ onFollow }: { onFollow?: () => void }) {
   );
 }
 
-// What the device knows about asking decides the button; for a system
-// administrator it includes the settings status, whose failure only leaves
-// the provider unknown, since the server refuses a question it cannot answer.
+// What the device knows about asking decides the button. Whether Ask AI is on
+// is the server's answer, which any member may read; until it arrives, or if
+// it fails, no button is offered and search is all there is.
 function useAskOffer(): AskOffer {
   const snapshot = useWorkspace((x) => x.snapshot);
   const live = useWorkspace(
     (x) => x.online && x.connected && !x.demo && !!x.backend,
   );
-  const status = useAssistantStatus(live && !!snapshot?.user.isAdmin);
-  return askOffer({
+  const context = {
     live,
     reducedView: !!snapshot && isReducedView(snapshot),
     mayRead: !!snapshot && programPermission(snapshot, "read"),
-    status,
-  });
+  };
+  const availability = useAvailability(needsAvailability(context));
+  return askOffer({ ...context, availability });
 }
 
-function useAssistantStatus(wanted: boolean) {
+function useAvailability(wanted: boolean) {
   const backend = useWorkspace((x) => x.backend);
-  const [status, setStatus] = useState<AssistantStatus>();
+  const [availability, setAvailability] = useState<AssistantAvailability>();
   useEffect(() => {
     if (!wanted || !backend) return;
     let active = true;
-    backend.assistantStatus().then(
-      (value) => active && setStatus(value),
-      // Without a status the provider is unknown and the server decides.
+    backend.assistantAvailability().then(
+      (value) => active && setAvailability(value),
+      // No answer means no offer: the person keeps search.
       () => undefined,
     );
     return () => {
       active = false;
     };
   }, [backend, wanted]);
-  return status;
+  return availability;
 }
 
 // A fresh asker for each open sidebar, dropped with it. The backend is read
@@ -273,8 +278,10 @@ function sendQuestion(question: string): Promise<AssistantAnswer> {
     : Promise.reject(new Error(ASSISTANT_UNAVAILABLE_MESSAGE));
 }
 
-// Under the field, always: where a question goes, or why there is no button.
+// Under the field: where a question goes, or why there is no button; nothing
+// while the server's answer is not in.
 function AskNote({ offer }: { offer: AskOffer }) {
+  if (offer.kind === "none") return null;
   if (offer.kind === "message")
     return <NoticeBar tone="neutral">{offer.text}</NoticeBar>;
   return <p className="ask-ai-hint">{disclosureText(offer.provider)}</p>;
