@@ -55,7 +55,10 @@ export interface McpTokenSummary {
   name: string;
   createdAt: number;
   expiresAt: number;
-  /** Rounded down to the server's last-used interval; absent until used. */
+  /**
+   * The exact time of a request, rewritten at most every 15 minutes, so it
+   * can be that far behind the latest one; absent until used.
+   */
   lastUsedAt?: number;
 }
 

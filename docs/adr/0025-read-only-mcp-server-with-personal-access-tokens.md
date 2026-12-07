@@ -30,7 +30,7 @@ The same seven tools as Ask AI, with the same fields, at most 25 items a list, e
 ## What is stored here
 
 - **The switch**, one row: whether MCP is allowed and its version.
-- **A token row** for each token: its owner, name, creation, expiry, last-used time (rounded down to a 15-minute interval), when it was revoked, and the SHA-256 of the token. Never the token.
+- **A token row** for each token: its owner, name, creation, expiry, last-used time (the exact time of a request, rewritten at most every 15 minutes, so it can be up to 15 minutes stale), when it was revoked, and the SHA-256 of the token. Never the token.
 - **Rate-limit counters** for each token and for each person's token creations.
 - **Change-log rows**: `user.mcp_token_created` and `user.mcp_token_revoked` (the token's id and name, and for a creation its expiry), `mcp.settings.updated`, `mcp.tokens.revoked_all`, and `mcpTokensRevoked` on the account-security rows named above. Never a token or its hash.
 - **Never** a request, a tool input or a tool output.
