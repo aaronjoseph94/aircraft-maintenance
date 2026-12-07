@@ -342,7 +342,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Ask-AI.md",
     heading: "Ask AI",
     anchor: "ask-ai",
-    text: "Ask AI is the speech-bubble button in the top bar, just before the alerts bell. It opens a sidebar on the right that does two things: it searches the records already on your device as you type, and, when a system administrator has switched it on, it answers a written question about using the app or about your own records.\nThe sidebar stays open while you move between screens. On a phone it fills the screen. Close it with its close button or Escape. Closing it clears the question, the answer and the results; nothing is kept on the device.",
+    text: "Ask AI is the speech-bubble button in the top bar, just before the alerts bell. It opens a sidebar on the right that does two things: it searches the records already on your device as you type, and, when a system administrator has switched it on, it answers a written question about using the app or about your own records.\nOn a screen 1200 pixels wide or more, the sidebar stays open beside the page while you move between screens, and the page keeps working. On a narrower screen it covers part of the page, and on a phone all of it: the rest of the page waits, Tab and Shift+Tab move only between the sidebar's own controls, and a screen reader reads only the sidebar until you close it. Close it with its close button or Escape; focus returns to the Ask AI button. Closing it clears the question, the answer and the results; nothing is kept on the device.",
   },
   {
     page: "Ask AI",
