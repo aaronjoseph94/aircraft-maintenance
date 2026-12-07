@@ -177,7 +177,9 @@ Each standing decision has a record in [`adr/`](adr/):
 | [0018](adr/0018-first-administrator-by-one-time-setup-code.md)          | The first administrator is created with a one-time setup code            |
 | [0019](adr/0019-records-time-zone.md)                                   | The records time zone is an audited setting                              |
 | [0020](adr/0020-install-identity.md)                                    | Install identity: organization record, public branding and images        |
+| [0021](adr/0021-flight-tracking-and-flightradar24-positions-only.md)    | Flight tracking on demand, under a budget, positions only                |
 | [0022](adr/0022-maintenance-may-override-a-grounded-aircraft.md)        | Maintenance may override a grounded aircraft, and the program is told    |
 | [0023](adr/0023-flight-tracking-cap-set-in-settings.md)                 | The flight tracking cap is set in Settings, up to $200                   |
+| [0024](adr/0024-ask-ai-sends-questions-to-an-outside-provider.md)       | Ask AI sends questions to an outside provider, under a cap               |
 
 There is no ADR-0010.
