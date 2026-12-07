@@ -14,6 +14,7 @@
 import { describe, expect, it } from "vitest";
 import type { ToolCall } from "./assistantAdapter";
 import { mergeRound, planRound } from "./assistantRound";
+import { TOO_MANY as TOOL_QUERY_TOO_MANY } from "./assistantTools";
 import { assistantToolSpecs } from "../src/domain/assistantTools";
 
 const UNREACHABLE = "Ask AI could not reach its provider. Try again later.";
@@ -61,6 +62,12 @@ describe("planRound: how many calls", () => {
     expect(plan.toRun.map((c) => c.id)).toEqual(calls(8).map((c) => c.id));
     expect(plan.refusals[8]).toBe(TOO_MANY);
     expect(plan.refusals.slice(0, 8)).toEqual(Array(8).fill(undefined));
+  });
+
+  it("words the refusal of a ninth call as the tool query words its own", () => {
+    expect(planRound(calls(9)).refusals[8]).toBe(
+      JSON.stringify({ error: TOOL_QUERY_TOO_MANY }),
+    );
   });
 
   it("answers every call past the eighth, up to 32", () => {

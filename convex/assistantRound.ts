@@ -19,6 +19,7 @@ import {
 } from "./assistantAdapter";
 import {
   MAX_TOOL_CALLS_PER_ROUND,
+  TOO_MANY,
   type ToolCallResult,
 } from "./assistantTools";
 import { assistantToolSpecs } from "../src/domain/assistantTools";
@@ -33,7 +34,6 @@ export const MAX_TOOL_CALL_ID_CHARS = 64;
  */
 export const MAX_TOOL_CALLS_PER_TURN = 4 * MAX_TOOL_CALLS_PER_ROUND;
 
-const TOO_MANY = `Only ${MAX_TOOL_CALLS_PER_ROUND} tool calls run per turn; ask for fewer.`;
 const INPUT_TOO_LONG = `Input is too long: at most ${MAX_TOOL_INPUT_CHARS} characters.`;
 // The name is not repeated: it is the model's own text.
 const UNKNOWN_TOOL = "Unknown tool.";
