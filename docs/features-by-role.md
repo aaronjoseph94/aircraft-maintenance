@@ -11,6 +11,7 @@
 ## Everyone
 
 - **Change your own password** in Settings → My account: the current password, then a new one. Other devices sign out and alerts turn off on every device. A system administrator resets a forgotten one, and owners and board members, who have no Settings page, ask one ([sign-in](handbook/2-how-it-works/how-it-works.md#sign-in), [ADR-0009](adr/0009-password-for-everyone-plus-google-and-microsoft.md#amendment-2026-12-06-people-change-their-own-password)).
+- **Ask AI**, the speech-bubble button in the top bar: search the records on your device as you type and, when a system administrator has switched it on, ask a question that the customer's provider answers from the user guide and your own records. It only reads, answers can be wrong, and nothing is saved; each person may ask 20 questions an hour and 100 a day, under a monthly cap set in Settings → System. Owners and board members can search but not ask ([Ask AI](wiki/Ask-AI.md), [ADR-0024](adr/0024-ask-ai-sends-questions-to-an-outside-provider.md)).
 
 ## Pilots
 
