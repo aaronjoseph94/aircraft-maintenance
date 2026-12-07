@@ -21,6 +21,15 @@ import type { Snapshot } from "../domain/model";
 import { zoneLabel } from "../domain/recordsTimeZone";
 import { ORGANIZATION_ANCHORS } from "../domain/settingsAnchors";
 import { Settings } from "./Settings";
+import {
+  CURRENT_PASSWORD_WRONG,
+  PASSWORD_UNCHANGED,
+  SIGN_IN_PAUSED,
+} from "../domain/accountRules";
+import {
+  PASSWORD_COMMON_MESSAGE,
+  PASSWORD_LENGTH_MESSAGE,
+} from "../domain/passwordRules";
 import { PASSWORDS_DIFFER } from "./ChangePassword";
 
 type Props = Record<string, unknown>;
@@ -338,6 +347,32 @@ function asMember(changes: Partial<Snapshot["user"]>) {
 function asProgramAdmin() {
   asMember({ groupIds: ["demo-pilots"] });
   s.groups = s.groups.map((g) => ({ ...g, programAdmin: true }));
+}
+
+// What a screen reader gets for a field: whether it is marked invalid, and
+// its description, the text of the elements aria-describedby names, in order.
+function fieldFacts(html: string, label: string) {
+  const id = html.match(
+    new RegExp(`<label for="([^"]+)">${label}</label>`),
+  )?.[1];
+  const tag = html.match(new RegExp(`<input[^>]* id="${id}"[^>]*>`))?.[0] ?? "";
+  const named = tag.match(/aria-describedby="([^"]*)"/)?.[1].split(" ") ?? [];
+  const textOf = (named: string) =>
+    html.match(new RegExp(`id="${named}"[^>]*>([^<]*)<`))?.[1];
+  return {
+    invalid: tag.includes('aria-invalid="true"'),
+    description: named.map(textOf).join(" "),
+  };
+}
+
+// The alerts the open dialog shows, whichever the field or the form raised.
+function dialogAlerts(html: string) {
+  const dialog = html.match(
+    /<dialog aria-label="Change password">.*<\/dialog>/s,
+  );
+  return [...(dialog?.[0] ?? "").matchAll(/role="alert"[^>]*>([^<]*)</g)].map(
+    (m) => m[1],
+  );
 }
 
 // What the "Alert this device" switch reads, or undefined while it is hidden.
@@ -833,9 +868,7 @@ describe("settings", () => {
         ) => Promise<void>
       )(data);
     };
-    await expect(
-      submit("a long unusual phrase", "a long unusual phrasE"),
-    ).rejects.toThrow(PASSWORDS_DIFFER);
+    await submit("a long unusual phrase", "a long unusual phrasE");
     expect(changes).toEqual([]);
     await submit("a long unusual phrase", "a long unusual phrase");
     expect(changes).toEqual([["the old one", "a long unusual phrase"]]);
@@ -876,6 +909,125 @@ describe("settings", () => {
 
     render();
     expect(alertsSwitch(await runEffects())).toBe("false");
+  });
+
+  describe("a refusal that names a field", () => {
+    const HINT = "At least 15 characters; common passwords are refused.";
+    const FIELDS = {
+      "Current password": "",
+      "New password": HINT,
+      "Confirm new password": "",
+    };
+
+    function openDialog(refuse?: string) {
+      ui.workspace.backend = {
+        ...(ui.workspace.backend as Props),
+        changeMyPassword: async () => {
+          if (refuse) throw new Error(refuse);
+        },
+      };
+      render(h(Settings));
+      (
+        ui.buttons.find((b) => b.text === "Change password")!.props
+          .onClick as () => void
+      )();
+      return render();
+    }
+
+    function submit(current: string, next: string, confirm = next) {
+      const data = new FormData();
+      data.set("currentPassword", current);
+      data.set("newPassword", next);
+      data.set("confirmPassword", confirm);
+      return (
+        ui.forms.get("Change password")!.onSubmit as (
+          d: FormData,
+        ) => Promise<void>
+      )(data);
+    }
+
+    // The field marked invalid, and the one alert, which names it.
+    function expectOnly(label: keyof typeof FIELDS, message: string) {
+      const html = render();
+      for (const [other, hint] of Object.entries(FIELDS))
+        expect(fieldFacts(html, other)).toEqual(
+          other === label
+            ? { invalid: true, description: `${hint} ${message}`.trim() }
+            : { invalid: false, description: hint },
+        );
+      expect(dialogAlerts(html)).toEqual([message]);
+    }
+
+    it.each([
+      [CURRENT_PASSWORD_WRONG, "Current password"],
+      [PASSWORD_UNCHANGED, "New password"],
+      [PASSWORD_LENGTH_MESSAGE, "New password"],
+      [PASSWORD_COMMON_MESSAGE, "New password"],
+    ] as const)(
+      "marks one field and says the refusal once: %s",
+      async (message, label) => {
+        openDialog(message);
+
+        await submit("the old one", "a long unusual phrase");
+
+        expectOnly(label, message);
+      },
+    );
+
+    it("marks the confirmation when it differs, before asking the server", async () => {
+      openDialog();
+
+      await submit(
+        "the old one",
+        "a long unusual phrase",
+        "a long unusual phrasE",
+      );
+
+      expectOnly("Confirm new password", PASSWORDS_DIFFER);
+    });
+
+    it("keeps one mark: it moves to the next refusal's field, and goes when the next refusal names no field", async () => {
+      const refuseNextWith = (message: string) => {
+        ui.workspace.backend = {
+          ...(ui.workspace.backend as Props),
+          changeMyPassword: async () => {
+            throw new Error(message);
+          },
+        };
+        render();
+      };
+      openDialog();
+
+      refuseNextWith(CURRENT_PASSWORD_WRONG);
+      await submit("the old one", "a long unusual phrase");
+      expectOnly("Current password", CURRENT_PASSWORD_WRONG);
+
+      refuseNextWith(PASSWORD_UNCHANGED);
+      await submit("the old one", "the old one");
+      expectOnly("New password", PASSWORD_UNCHANGED);
+
+      refuseNextWith(SIGN_IN_PAUSED);
+      await expect(submit("the old one", "a long phrase")).rejects.toThrow(
+        SIGN_IN_PAUSED,
+      );
+      const html = render();
+      for (const label of Object.keys(FIELDS))
+        expect(fieldFacts(html, label).invalid).toBe(false);
+      expect(dialogAlerts(html)).toEqual([]);
+    });
+
+    it("leaves a refusal that names no field to the form's own alert", async () => {
+      const html = openDialog(SIGN_IN_PAUSED);
+
+      await expect(
+        submit("the old one", "a long unusual phrase"),
+      ).rejects.toThrow(SIGN_IN_PAUSED);
+
+      for (const label of Object.keys(FIELDS))
+        expect(fieldFacts(render(), label).invalid).toBe(false);
+      expect(dialogAlerts(render())).toEqual([]);
+      expect(html).toContain("Change password");
+    });
   });
 
   it("offers no password change offline", () => {

@@ -3,22 +3,36 @@
  *   signed-in user changes their own password.
  * Layer: UI. React components; the server checks the current password, the
  *   password rules and the failed-sign-in limit.
- * Dependencies: react, @phosphor-icons/react, src/data/store,
- *   src/domain/accountRules, ./SettingsBlock, ./ui.
+ * Dependencies: react, @phosphor-icons/react, src/data (backend type, store),
+ *   src/domain (accountRules, passwordRules), ./SettingsBlock, ./ui.
  *
  * A password lives only in the form's own fields while the dialog is open:
  * closing the dialog, or a change that succeeds, unmounts it, and nothing is
- * kept in component state, the workspace store or browser storage.
+ * kept in component state, the workspace store or browser storage. A refusal
+ * that is about one field sits under that field and joins its description;
+ * any other refusal stays in the form's own alert.
  */
-import { useState } from "react";
+import {
+  useId,
+  useState,
+  type InputHTMLAttributes,
+  type RefObject,
+} from "react";
 import { Key, WifiSlash } from "@phosphor-icons/react";
+import type { Backend } from "../data/backend";
 import { useWorkspace } from "../data/store";
 import {
+  CURRENT_PASSWORD_WRONG,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
+  PASSWORD_UNCHANGED,
 } from "../domain/accountRules";
+import {
+  PASSWORD_COMMON_MESSAGE,
+  PASSWORD_LENGTH_MESSAGE,
+} from "../domain/passwordRules";
 import { Block } from "./SettingsBlock";
-import { AsyncForm, Field, Modal } from "./ui";
+import { AsyncForm, errorText, Field, Modal, useRevealError } from "./ui";
 
 /** The refusal when the confirmation differs from the new password. */
 export const PASSWORDS_DIFFER = "The new passwords do not match.";
@@ -90,6 +104,24 @@ function PasswordNotes({ live, changed }: { live: boolean; changed: boolean }) {
   );
 }
 
+type FieldName = "currentPassword" | "newPassword" | "confirmPassword";
+
+/** A refusal about one field, with the text shown under it. */
+interface FieldRefusal {
+  field: FieldName;
+  message: string;
+}
+
+// The refusals that are about one field. Any other (the sign-in pause, a
+// session that ended, a failed request) is about the form, not a field.
+const FIELD_OF_REFUSAL = new Map<string, FieldName>([
+  [PASSWORDS_DIFFER, "confirmPassword"],
+  [CURRENT_PASSWORD_WRONG, "currentPassword"],
+  [PASSWORD_UNCHANGED, "newPassword"],
+  [PASSWORD_LENGTH_MESSAGE, "newPassword"],
+  [PASSWORD_COMMON_MESSAGE, "newPassword"],
+]);
+
 function ChangePasswordDialog({
   live,
   onClose,
@@ -100,57 +132,144 @@ function ChangePasswordDialog({
   onChanged: () => void;
 }) {
   const { backend } = useWorkspace();
+  const [refusal, setRefusal] = useState<FieldRefusal | null>(null);
+  const { alertRef, rememberOrigin } = useRevealError(refusal?.message ?? "");
+  async function submit(data: FormData) {
+    setRefusal(null);
+    try {
+      await changePassword(backend!, data);
+    } catch (error) {
+      const message = errorText(error);
+      const field = FIELD_OF_REFUSAL.get(message);
+      if (!field) throw error;
+      setRefusal({ field, message });
+      return;
+    }
+    onChanged();
+  }
   return (
     <Modal title="Change password" onClose={onClose}>
-      <AsyncForm
-        disabled={!live}
-        submitLabel="Change password"
-        onSubmit={async (data) => {
-          const next = String(data.get("newPassword") ?? "");
-          // Checked here so a typo never reaches the server, where a wrong
-          // current password would also spend a failed-sign-in attempt.
-          if (next !== String(data.get("confirmPassword") ?? ""))
-            throw new Error(PASSWORDS_DIFFER);
-          await backend!.changeMyPassword(
-            String(data.get("currentPassword") ?? ""),
-            next,
-          );
-          onChanged();
-        }}
-      >
-        <PasswordFields />
-      </AsyncForm>
+      {/* The submit event passes here first, so a refusal can give focus back
+          to the field or button the change started from. */}
+      <div onSubmitCapture={rememberOrigin}>
+        <AsyncForm
+          disabled={!live}
+          submitLabel="Change password"
+          onSubmit={submit}
+        >
+          <PasswordFields refusal={refusal} alertRef={alertRef} />
+        </AsyncForm>
+      </div>
     </Modal>
   );
 }
 
-function PasswordFields() {
-  const newPassword = {
-    type: "password",
-    minLength: PASSWORD_MIN_LENGTH,
-    maxLength: PASSWORD_MAX_LENGTH,
-    required: true,
-    autoComplete: "new-password",
-  };
+async function changePassword(backend: Backend, data: FormData) {
+  const next = String(data.get("newPassword") ?? "");
+  // Checked here so a typo never reaches the server, where a wrong current
+  // password would also spend a failed-sign-in attempt.
+  if (next !== String(data.get("confirmPassword") ?? ""))
+    throw new Error(PASSWORDS_DIFFER);
+  await backend.changeMyPassword(
+    String(data.get("currentPassword") ?? ""),
+    next,
+  );
+}
+
+const CURRENT_PASSWORD_INPUT = {
+  type: "password",
+  required: true,
+  autoComplete: "current-password",
+};
+const NEW_PASSWORD_INPUT = {
+  type: "password",
+  minLength: PASSWORD_MIN_LENGTH,
+  maxLength: PASSWORD_MAX_LENGTH,
+  required: true,
+  autoComplete: "new-password",
+};
+
+type PasswordFieldsProps = {
+  refusal: FieldRefusal | null;
+  alertRef: RefObject<HTMLParagraphElement | null>;
+};
+
+function PasswordFields(props: PasswordFieldsProps) {
   return (
     <>
-      <Field label="Current password">
-        <input
-          type="password"
-          name="currentPassword"
-          required
-          autoComplete="current-password"
+      <PasswordField
+        label="Current password"
+        name="currentPassword"
+        input={CURRENT_PASSWORD_INPUT}
+        {...props}
+      />
+      <PasswordField
+        label="New password"
+        name="newPassword"
+        hint={`At least ${PASSWORD_MIN_LENGTH} characters; common passwords are refused.`}
+        input={NEW_PASSWORD_INPUT}
+        {...props}
+      />
+      <PasswordField
+        label="Confirm new password"
+        name="confirmPassword"
+        input={NEW_PASSWORD_INPUT}
+        {...props}
+      />
+    </>
+  );
+}
+
+// The refusal sits directly under its field and is named by the field's
+// aria-describedby after the hint, so a screen reader reads both with it.
+function PasswordField({
+  label,
+  hint,
+  name,
+  input,
+  refusal,
+  alertRef,
+}: PasswordFieldsProps & {
+  label: string;
+  hint?: string;
+  name: FieldName;
+  input: InputHTMLAttributes<HTMLInputElement>;
+}) {
+  const errorId = useId() + "-error";
+  const message = refusal?.field === name ? refusal.message : undefined;
+  return (
+    <>
+      <Field label={label} hint={hint}>
+        <PasswordInput
+          name={name}
+          errorId={message ? errorId : undefined}
+          {...input}
         />
       </Field>
-      <Field
-        label="New password"
-        hint={`At least ${PASSWORD_MIN_LENGTH} characters; common passwords are refused.`}
-      >
-        <input name="newPassword" {...newPassword} />
-      </Field>
-      <Field label="Confirm new password">
-        <input name="confirmPassword" {...newPassword} />
-      </Field>
+      {message && (
+        <p id={errorId} ref={alertRef} role="alert" className="error">
+          {message}
+        </p>
+      )}
     </>
+  );
+}
+
+// Field hands `id` and `aria-describedby` (the hint) to its child; the
+// refusal, when there is one, joins the description after the hint.
+function PasswordInput({
+  id,
+  "aria-describedby": hintId,
+  errorId,
+  ...input
+}: InputHTMLAttributes<HTMLInputElement> & { errorId?: string }) {
+  const describedBy = [hintId, errorId].filter(Boolean).join(" ");
+  return (
+    <input
+      id={id}
+      aria-invalid={errorId ? true : undefined}
+      aria-describedby={describedBy || undefined}
+      {...input}
+    />
   );
 }

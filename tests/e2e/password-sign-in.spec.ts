@@ -12,6 +12,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 const PHONE = { width: 390, height: 844 };
 const NEW_PASSWORD = "a long unusual phrase";
+const PHONE_TARGET = 44;
 
 test("the signed-out screen offers no Google or Microsoft sign-in", async ({
   page,
@@ -50,21 +51,55 @@ test("the demo refuses a password change in the form, which stays open", async (
   });
   await opener.click();
   const dialog = page.getByRole("dialog", { name: "Change password" });
+  const submit = dialog.getByRole("button", { name: "Change password" });
+  const confirm = dialog.getByLabel("Confirm new password");
   await expect(dialog.locator(":focus")).toHaveCount(1);
   await dialog.getByLabel("Current password").fill("demo-password-1");
   await dialog.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
-  await dialog.getByLabel("Confirm new password").fill("a long unusual phrasE");
-  await dialog.getByRole("button", { name: "Change password" }).click();
+  await confirm.fill("a long unusual phrasE");
+  await submit.click();
+  // A refusal about one field sits under it, is that field's description, and
+  // is the only alert; focus goes back to the button the change started from.
   await expect(dialog.getByRole("alert")).toHaveText(
     "The new passwords do not match.",
   );
-  await dialog.getByLabel("Confirm new password").fill(NEW_PASSWORD);
-  await dialog.getByRole("button", { name: "Change password" }).click();
+  await expect(confirm).toHaveAttribute("aria-invalid", "true");
+  await expect(confirm).toHaveAccessibleDescription(
+    "The new passwords do not match.",
+  );
+  await expect(dialog.getByLabel("Current password")).not.toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(submit).toBeFocused();
+  await confirm.fill(NEW_PASSWORD);
+  await submit.click();
+  // A refusal that names no field stays in the form's own alert.
   await expect(dialog.getByRole("alert")).toHaveText(
     "The local demo has no real accounts or passwords. Configure Convex to manage credentials.",
   );
+  await expect(confirm).not.toHaveAttribute("aria-invalid", "true");
+  await expect(confirm).toHaveAccessibleDescription("");
   await expect(account.getByText(/^Password changed\./)).toHaveCount(0);
   await expect(dialog.getByRole("alert").getByRole("button")).toHaveCount(0);
+});
+
+test("the phone's password button and form button are 44px tall", async ({
+  page,
+}) => {
+  await page.setViewportSize(PHONE);
+  await openDemo(page, "/settings#account");
+  const opener = page
+    .getByRole("region", { name: "My account" })
+    .getByRole("button", { name: "Change password", exact: true });
+  const openerBox = await opener.boundingBox();
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Change password" });
+  const submitBox = await dialog
+    .getByRole("button", { name: "Change password" })
+    .boundingBox();
+  expect(openerBox!.height).toBeGreaterThanOrEqual(PHONE_TARGET);
+  expect(submitBox!.height).toBeGreaterThanOrEqual(PHONE_TARGET);
 });
 
 test("the password dialog closes with Escape and gives focus back to its button", async ({
