@@ -260,6 +260,45 @@ describe("search results", () => {
     expect(panel()).toContain("No records match. Try Ask AI.");
   });
 
+  it.each([
+    ["no answer yet", undefined],
+    ["Ask AI off", { on: false } as const],
+  ])("does not send people to Ask AI for no match with %s", (_why, answer) => {
+    scene.query = "zzzz-no-such-record";
+    scene.availability = answer;
+    const html = panel();
+    expect(html).toContain("No records match.<");
+    expect(html).not.toContain("Try Ask AI");
+  });
+
+  it.each([
+    [
+      "an answer",
+      { state: "answered", answer: { answer: "x", nearCap: false } },
+    ],
+    ["a refusal", { state: "failed", message: "Try again later." }],
+  ] as const)(
+    "does not repeat the offer for no match beside %s",
+    (_what, reply) => {
+      scene.query = "zzzz-no-such-record";
+      scene.availability = ON;
+      scene.reply = reply;
+      const html = panel();
+      expect(html).toContain("No records match.<");
+      expect(html).not.toContain("Try Ask AI");
+    },
+  );
+
+  it("does not send people to Ask AI for no match offline or in the demo", () => {
+    scene.query = "zzzz-no-such-record";
+    scene.availability = ON;
+    workspace.demo = true;
+    const html = panel();
+    expect(askButton(html)).toBe(false);
+    expect(html).toContain("No records match.<");
+    expect(html).not.toContain("Try Ask AI");
+  });
+
   it("lists at most twelve results", () => {
     const [first] = workspace.snapshot.aircraft;
     workspace.snapshot.aircraft = Array.from({ length: 15 }, (_, index) => ({

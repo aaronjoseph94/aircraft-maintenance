@@ -74,9 +74,11 @@ test("searches on the device as one types, with the kind above each title, and s
   const title = await first.locator(".ask-ai-title").boundingBox();
   expect(kind!.y + kind!.height).toBeLessThanOrEqual(title!.y + 1);
   await field(page).fill("zzzz-no-such-record");
+  // No Ask AI button is on offer in the demo, so nothing points at one.
   await expect(
-    sidebar(page).getByText("No records match. Try Ask AI."),
+    sidebar(page).getByText("No records match.", { exact: true }),
   ).toBeVisible();
+  await expect(sidebar(page).getByText("Try Ask AI")).toHaveCount(0);
   expect(sent()).toEqual([]);
 });
 

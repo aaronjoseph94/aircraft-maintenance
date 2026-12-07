@@ -196,6 +196,7 @@ function AskAIBody({ onFollow }: { onFollow?: () => void }) {
       <SearchResults
         query={query}
         hits={hits}
+        suggestAsk={offer.kind === "ask" && reply.state === "idle"}
         onFollow={onFollow}
         listRef={results}
       />
@@ -345,15 +346,25 @@ function Answer({ answer }: { answer: AssistantAnswer }) {
   );
 }
 
+// "Try Ask AI" is said only where the button is on offer and nothing has been
+// asked, so it never points at a button that is not there or repeats itself
+// beside an answer or a refusal.
 function SearchResults(props: {
   query: string;
   hits: SearchHit[];
+  suggestAsk: boolean;
   onFollow?: () => void;
   listRef: React.RefObject<HTMLUListElement | null>;
 }) {
   if (props.query.trim().length < MIN_SEARCH_LENGTH) return null;
   if (!props.hits.length)
-    return <p className="ask-ai-hint">No records match. Try Ask AI.</p>;
+    return (
+      <p className="ask-ai-hint">
+        {props.suggestAsk
+          ? "No records match. Try Ask AI."
+          : "No records match."}
+      </p>
+    );
   return (
     <ul
       ref={props.listRef}
