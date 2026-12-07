@@ -34,14 +34,19 @@ SCOPE
 In scope: the web app at https://app.example.com and its Convex
 backend (the functions, sign-in and file storage the app uses).
 
+When a system administrator switches on Ask AI, the app sends each question,
+and the record text needed to answer it, to the provider the organisation
+chose, with a key the organisation owns. How the app seals that key, where it
+sends it and what it sends are in scope; the provider's own service is not.
+
 Out of scope:
 
 - denial of service;
 - social engineering of our members, staff or providers;
 - physical attacks;
 - automated scanning that degrades the service;
-- third-party services, such as Convex, Cloudflare, GitHub or Resend:
-  report those to the provider.
+- third-party services, such as Convex, Cloudflare, GitHub, Resend or an Ask
+  AI provider: report those to the provider.
 
 
 TESTING RULES

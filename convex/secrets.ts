@@ -37,7 +37,8 @@ export type SecretContext = {
     | "addressVerificationSettings"
     | "spruceAccounts"
     | "emailSettings"
-    | "trackingSettings";
+    | "trackingSettings"
+    | "assistantSettings";
   /** "" for deployment-wide credentials. */
   programUuid: string;
   field: string;

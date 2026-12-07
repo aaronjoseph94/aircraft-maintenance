@@ -176,6 +176,10 @@ it("automatically flushes preserved entries when login supplies a new snapshot",
       trackingFleet: vi.fn(),
       updateTrackingKey: vi.fn(),
       saveTrackingSettings: vi.fn(),
+      askAssistant: vi.fn(),
+      assistantStatus: vi.fn(),
+      saveAssistantSettings: vi.fn(),
+      updateAssistantKey: vi.fn(),
     },
   });
   await useWorkspace.getState().flush();

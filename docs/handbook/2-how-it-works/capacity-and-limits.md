@@ -63,6 +63,28 @@ The load test's model ([`scripts/loadtest/profile.json`](../../../scripts/loadte
 
 A deployment cannot raise these. Source: [Convex limits](https://docs.convex.dev/production/state/limits), as quoted in the [load test README](../../../scripts/loadtest/README.md).
 
+## Ask AI's limits
+
+What bounds one question, and so the bill. The release sets them; only the monthly cap and the prices differ by install, in Settings → System → Ask AI. The reasons are in [ADR-0024](../../adr/0024-ask-ai-sends-questions-to-an-outside-provider.md).
+
+| Limit                           | Value                                                                                                |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| A question                      | 2,000 characters                                                                                     |
+| Questions one person may ask    | 20 an hour and 100 a day; the day resets at 00:00 UTC                                                |
+| Provider calls for one question | At most 5: the first, and one after each of at most 4 rounds of tool calls                           |
+| Tool calls in a round           | 8 run; more get a fixed refusal. Each input is at most 4,000 characters                              |
+| What a tool returns             | At most 25 items in a list, 280 characters in a text and 20,000 characters in a result               |
+| An answer                       | 4,096 output tokens and 20,000 characters; one cut short or clipped says so                          |
+| A model's turn                  | At most 40,000 characters as sent back; a larger one fails the question after it is metered          |
+| Waiting for the provider        | 60 seconds a call, and a failed call is not retried: at most 5 requests and 5 minutes a question     |
+| The provider's reply            | Read up to 1 MiB                                                                                     |
+| The monthly cap                 | $0 to $200, whole install, by UTC month; the default is $25. System administrators are warned at 80% |
+| Prices                          | Above $0 and at most $1,000 per million tokens; the release's list, editable in Settings             |
+
+Spend can pass the cap by at most one provider call for each question in flight when the cap is crossed: a call is metered after it returns. One call is bounded by 4,096 output tokens and by an input that grows by at most 8 results of 20,000 characters a round, plus the model's own turn sent back, at most 40,000 characters.
+
+**Not known:** what a question costs or how long it takes. Both depend on the provider, the model and how many tool rounds the model asks for, and neither was measured here.
+
 ## The 20-year measurements
 
 MiB read / index ranges / milliseconds, from [history paging](../../history-paging.md#measured-at-20-fleet-years-s8-h5-release) (20 Nov 2026, the H5 release):
@@ -112,6 +134,7 @@ File storage will likely dwarf the records. A single manual PDF can be tens of M
 | Open items                                | Kept however many there are; bounded only by the per-member report limit                                | Depends on use                                                              |
 | Index ranges                              | Grow with readable aircraft and kept work orders, not years: 306 for two aircraft, 654 for six (year 1) | About 87 per aircraft; the 1,000 target at about 10 aircraft (**estimate**) |
 | Files and backups                         | Monthly archives are kept forever by design                                                             | Depends on uploads                                                          |
+| Ask AI usage totals                       | One row for each person, Flight Program and month in which they asked; never a question or an answer    | Small: a few rows a person a month                                          |
 
 The follow-ups are in [REFACTOR_ROADMAP.md](../../../REFACTOR_ROADMAP.md).
 
@@ -124,4 +147,5 @@ The follow-ups are in [REFACTOR_ROADMAP.md](../../../REFACTOR_ROADMAP.md).
 | Flying much more than 300 flights per aircraft a year | Re-run the load test at the new rate (`scripts/loadtest/paging.sh`)                                                                                |
 | A held flight from years back must be accepted        | It succeeds at 20 years; past that, watch `operations:reviewFlight` in the logs                                                                    |
 | File storage passes about 1.5 GB                      | Check that a month of backup exports still fits Convex's 50 GB monthly egress ([ADR-0007](../../adr/0007-convex-pro-one-project.md))               |
+| A provider changes its prices or models               | Edit the prices in Settings → System → Ask AI, and compare the month's spend with the provider's invoice                                           |
 | A warning appears                                     | The compliance-history page in [REFACTOR_ROADMAP.md](../../../REFACTOR_ROADMAP.md) is due                                                          |

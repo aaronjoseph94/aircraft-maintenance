@@ -8,10 +8,12 @@
  *   and changes, the organization's save and full read, the branding's
  *   changes, and the records time zone's changes and the numbering year it
  *   gives, and the legal drafts it reads, against the server's rules: the
- *   same refusals, stored records and change-log rows.
+ *   same refusals, stored records and change-log rows, and its Ask AI methods,
+ *   which only refuse.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
- *   (seed), ./demoSettings, ./errors, src/domain (model, flights,
+ *   (seed), ./demoSettings, ./errors, src/domain (assistantCap,
+ *   assistantSettings, model, flights,
  *   flightTypes, organization, branding, settingVersions, recordsTimeZone,
  *   legalTemplates,
  *   airworthiness,
@@ -48,7 +50,7 @@
  */
 import "fake-indexeddb/auto";
 import { expect, it, vi } from "vitest";
-import { readSnapshot, saveSnapshot } from "./local";
+import { readQueue, readSnapshot, saveSnapshot } from "./local";
 import { demoSnapshot, withDemoRole } from "./demo";
 import type {
   Aircraft,
@@ -58,6 +60,11 @@ import type {
   Snapshot,
 } from "../domain/model";
 import { localDate } from "../domain/model";
+import { capMonth } from "../domain/assistantCap";
+import {
+  ASSISTANT_UNAVAILABLE_MESSAGE,
+  DEFAULT_ASSISTANT_SETTINGS,
+} from "../domain/assistantSettings";
 import { PRIVACY_TEMPLATE, TERMS_TEMPLATE } from "../domain/legalTemplates";
 import { applyFlight } from "../domain/flights";
 import {
@@ -855,6 +862,34 @@ it("keeps email sending off in the demo and refuses every change, storing nothin
   await expect(backend.sendTestEmail()).rejects.toThrow(refusal);
   await expect(backend.removeEmailSettings(0)).rejects.toThrow(refusal);
   expect(await stored()).toEqual(before);
+});
+
+it("keeps Ask AI off in the demo: no answer, no key, nothing stored and nothing queued", async () => {
+  const { backend, stored } = await demo("demo-assistant");
+  const { useWorkspace } = await import("./store");
+  const before = await stored();
+  expect(await backend.assistantStatus()).toEqual({
+    settings: DEFAULT_ASSISTANT_SETTINGS,
+    configured: false,
+    spentUsd: 0,
+    nearCap: false,
+    month: capMonth(Date.now()),
+  });
+  await expect(backend.askAssistant("Which aircraft are due?")).rejects.toThrow(
+    ASSISTANT_UNAVAILABLE_MESSAGE,
+  );
+  await expect(
+    backend.saveAssistantSettings({
+      ...DEFAULT_ASSISTANT_SETTINGS,
+      enabled: true,
+    }),
+  ).rejects.toThrow("Connect to the live app to set up Ask AI.");
+  await expect(
+    backend.updateAssistantKey({ key: "synthetic-demo-key-0000", version: 0 }),
+  ).rejects.toThrow("Connect to the live app to set up Ask AI.");
+  expect(await stored()).toEqual(before);
+  expect(useWorkspace.getState().queue).toEqual([]);
+  expect(await readQueue("demo-assistant")).toEqual([]);
 });
 
 // The demo has no administrator of its own to publish, so it reads the

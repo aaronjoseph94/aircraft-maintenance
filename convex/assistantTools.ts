@@ -45,7 +45,8 @@ export interface ToolCallResult {
 }
 
 const SIGNED_OUT = "The person asking is no longer signed in.";
-const TOO_MANY = `Only ${MAX_TOOL_CALLS_PER_ROUND} tool calls run per turn; ask for fewer.`;
+/** The answer to each tool call past a round's limit. */
+export const TOO_MANY = `Only ${MAX_TOOL_CALLS_PER_ROUND} tool calls run per turn; ask for fewer.`;
 const NOT_JSON = "Invalid input: not a JSON object.";
 const ACCOUNT_REFUSAL = "An active account is required.";
 

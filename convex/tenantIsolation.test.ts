@@ -30,6 +30,7 @@ import { PROGRAM as PROGRAM_A } from "./sampleProgram";
 import { syncMemberships } from "./memberships";
 import { blankSearch, searchAssets } from "../src/domain/faaSearch";
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
+import { DEFAULT_ASSISTANT_SETTINGS } from "../src/domain/assistantSettings";
 import { DEFAULT_TRACKING_SETTINGS } from "../src/domain/tracking";
 import { pngOf } from "../tests/fixtures/brandImages";
 import { FILE_LINKS } from "../tests/fixtures/fileLinks";
@@ -755,6 +756,9 @@ const CASES: Case[] = [
   callAction(api.tracking.locate, "program A", (a) =>
     stampA({ aircraftUuid: a.row.aircraft.uuid }),
   ).refuses(STALE_PROGRAM),
+  callAction(api.assistant.ask, "program A's questions", () =>
+    stampA({ question: "Which aircraft are due?" }),
+  ).refuses(STALE_PROGRAM),
   callAction(api.tracking.route, "A's flight", (a) =>
     stampB({ flightUuid: a.row.flights.uuid }),
   ).refuses(FLIGHT_NOT_FOUND),
@@ -872,6 +876,20 @@ const CASES: Case[] = [
     "the tracking settings",
     () => ({ settings: DEFAULT_TRACKING_SETTINGS }),
   ).refuses(ADMIN),
+  callQuery(
+    api.assistantSettings.status,
+    "the Ask AI settings",
+    () => ({}),
+  ).refuses(ADMIN),
+  callMutation(
+    api.assistantSettings.saveSettings,
+    "the Ask AI settings",
+    () => ({ settings: DEFAULT_ASSISTANT_SETTINGS }),
+  ).refuses(ADMIN),
+  callAction(api.assistantSettings.replaceKey, "the Ask AI key", () => ({
+    key: "not-a-real-ask-ai-key-0001",
+    version: 0,
+  })).refuses(ADMIN),
   callAction(api.faaCredentials.replace, "the FAA key", () => ({
     key: "not-a-real-key",
     expiresOn: "2099-01-01",

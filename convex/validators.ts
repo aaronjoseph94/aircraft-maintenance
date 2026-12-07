@@ -1,7 +1,7 @@
 /**
  * Responsibility: Convex validators for the aircraft, flight, outbox,
- *   deferral, parts-request source and setting-version shapes shared by
- *   convex/schema.ts and function arguments.
+ *   deferral, parts-request source, setting-version, flight-tracking and
+ *   Ask AI shapes shared by convex/schema.ts and function arguments.
  * Layer: Server. Declarations only; no functions.
  * Dependencies: convex/values.
  *
@@ -397,5 +397,31 @@ export const trackingSettingsValidator = v.object({
     // completeTrackingSettings fills in its list prices.
     flightradar24: v.optional(trackingPrices),
   }),
+  version: v.number(),
+});
+
+/** An Ask AI provider (src/domain/assistantProviders.ts). */
+export const assistantProvider = v.union(
+  v.literal("anthropic"),
+  v.literal("openai"),
+  v.literal("groq"),
+  v.literal("openrouter"),
+  v.literal("gemini"),
+  v.literal("mistral"),
+  v.literal("deepseek"),
+  v.literal("xai"),
+  v.literal("other"),
+);
+
+/** The Ask AI settings, as AssistantSettings; assistantSettingsSchema checks
+ * their limits. */
+export const assistantSettingsValidator = v.object({
+  enabled: v.boolean(),
+  provider: assistantProvider,
+  model: v.string(),
+  baseUrl: v.string(),
+  monthlyCapUsd: v.number(),
+  inputUsdPerMillion: v.number(),
+  outputUsdPerMillion: v.number(),
   version: v.number(),
 });
