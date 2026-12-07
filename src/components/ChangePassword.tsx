@@ -27,8 +27,11 @@ export const PASSWORDS_DIFFER = "The new passwords do not match.";
  * The Password block: what a change does, and a Change password button that
  * opens the form in a dialog. Online only; on success the block says
  * "Password changed.", and that alerts are off on every device.
+ *
+ * @param props.onChanged - Called once the server has changed the password,
+ *   which also made it forget this device's alerts.
  */
-export function PasswordBlock() {
+export function PasswordBlock({ onChanged }: { onChanged: () => void }) {
   const { online, connected } = useWorkspace();
   const live = online && connected;
   const [open, setOpen] = useState(false);
@@ -60,6 +63,7 @@ export function PasswordBlock() {
           onChanged={() => {
             setOpen(false);
             setChanged(true);
+            onChanged();
           }}
         />
       )}
