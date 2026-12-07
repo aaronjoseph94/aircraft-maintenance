@@ -7,9 +7,9 @@
  *   and approval, purchase-order receipts, and the flight-type list checks
  *   and changes, the organization's save and full read, the branding's
  *   changes, and the records time zone's changes and the numbering year it
- *   gives, and the legal drafts it reads, against the server's rules: the
- *   same refusals, stored records and change-log rows, and its Ask AI methods,
- *   which only refuse.
+ *   gives, the legal drafts it reads, and the refused password reset and
+ *   change, against the server's rules: the same refusals, stored records and
+ *   change-log rows, and its Ask AI methods, which only refuse.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
  *   (seed), ./demoSettings, ./errors, src/domain (assistantCap,
@@ -84,7 +84,10 @@ import { newestVersion, SettingPayloadError } from "../domain/settingVersions";
 import { recordsTimeZonePayloadSchema } from "../domain/recordsTimeZone";
 import { appendDemoSetting, demoInstallProfile } from "./demoSettings";
 import { Rejection, STALE_RECORD_MESSAGE } from "../domain/rejection";
-import { ACCOUNT_NAME_MAX_LENGTH } from "../domain/accountRules";
+import {
+  ACCOUNT_NAME_MAX_LENGTH,
+  DEMO_HAS_NO_PASSWORDS,
+} from "../domain/accountRules";
 import { MAX_ATTACHMENTS } from "../domain/attachments";
 import {
   MAX_OPEN_REPORTS_PER_MEMBER,
@@ -2725,4 +2728,28 @@ it("numbers job cards a demo task CSV import adds in the records zone's year", a
   } finally {
     vi.useRealTimers();
   }
+});
+
+// Demo passwords do not exist, so a request that carries one is refused and
+// leaves nothing on the device: not in the snapshot, not in the outbox, which
+// holds only flights and problem reports.
+it("refuses a password reset and a password change in the demo, storing and queuing nothing", async () => {
+  const { backend, stored } = await demo("demo-password-change");
+  const before = await stored();
+
+  for (const request of [
+    () => backend.changeMyPassword("demo-password-1", "a long unusual phrase"),
+    () => backend.resetPassword(before.members[0].id, "a long unusual phrase"),
+  ])
+    await expect(request()).rejects.toThrow(
+      new Error(
+        "The local demo has no real accounts or passwords. Configure Convex to manage credentials.",
+      ),
+    );
+
+  expect(DEMO_HAS_NO_PASSWORDS).toBe(
+    "The local demo has no real accounts or passwords. Configure Convex to manage credentials.",
+  );
+  expect(await stored()).toEqual(before);
+  expect(await readQueue("demo-password-change")).toEqual([]);
 });

@@ -409,6 +409,23 @@ export interface Backend {
    */
   updateAssistantKey(input: { key: string; version: number }): Promise<unknown>;
   /**
+   * Changes the signed-in user's own password. Keeps this session, ends the
+   * user's other sessions and forgets every device alerted for them. Online
+   * only and called directly, never queued, so a password is never kept on the
+   * device; refused in the demo.
+   *
+   * @param currentPassword - Checked like a sign-in: a wrong one counts
+   *   toward the failed-sign-in limit.
+   * @param newPassword - 15 or more characters, not a common one, and not the
+   *   current password.
+   * @throws {ConvexError} "Current password is incorrect."; "Too many tries
+   *   pauses sign-in for a while."; "Choose a new password that differs from
+   *   the current one."; the password rules' refusals.
+   * @throws {Error} In the demo, "The local demo has no real accounts or
+   *   passwords. Configure Convex to manage credentials."
+   */
+  changeMyPassword(currentPassword: string, newPassword: string): Promise<void>;
+  /**
    * Applies an airworthiness directive command to the AD register; a
    * replayed request id changes nothing.
    */
@@ -1211,6 +1228,7 @@ export function convexBackend(client: ConvexReactClient): Backend {
     ...bindProgramCalls(client),
     ...bindTrackingCalls(client),
     ...bindAssistantCalls(client),
+    ...bindPasswordCalls(client),
     ...bindAccountCalls(client),
     ...bindCredentialCalls(client),
     ...bindGroupCalls(client),
@@ -1483,6 +1501,18 @@ function bindAssistantCalls(client: ConvexReactClient) {
       client.mutation(api.assistantSettings.saveSettings, { settings }),
     updateAssistantKey: (input) =>
       client.action(api.assistantSettings.replaceKey, input),
+  } satisfies Partial<Backend>;
+}
+
+function bindPasswordCalls(client: ConvexReactClient) {
+  return {
+    // Convex answers a void action with null.
+    changeMyPassword: async (currentPassword, newPassword) => {
+      await client.action(api.passwordChange.changeMyPassword, {
+        currentPassword,
+        newPassword,
+      });
+    },
   } satisfies Partial<Backend>;
 }
 

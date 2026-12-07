@@ -176,15 +176,20 @@ it("leaves the library's store refusing a password change from the command line"
   expect((await signIn(t, ROOT, OLD_PASSWORD)).tokens).not.toBeNull();
 });
 
-// The helper skips the store's guard, so only the audited break-glass
-// mutation may call it.
-it("sets a password past the store's guard only in breakGlass.ts", () => {
+// The helper skips the store's guard, so only the two audited mutations may
+// call it: the deploy key's reset here, and a user's own change, which checks
+// the current password first (passwordChange.ts).
+it("sets a password past the store's guard only in breakGlass.ts and passwordChange.ts", () => {
   const importers = Object.entries(SERVER_SOURCES)
     .filter(([, source]) => /\bsetPasswordInStore\b/.test(source))
     .map(([file]) => file)
     .sort();
 
-  expect(importers).toEqual(["./auth.ts", "./breakGlass.ts"]);
+  expect(importers).toEqual([
+    "./auth.ts",
+    "./breakGlass.ts",
+    "./passwordChange.ts",
+  ]);
 });
 
 async function createAccountFor(

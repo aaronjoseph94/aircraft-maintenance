@@ -1,10 +1,10 @@
 /**
  * Responsibility: Pins the Settings page: which sections each role sees, the
- *   section links and block anchors, account facts and alert email, pending
- *   entries, program details, labor rate, CSV exports and off-site backup
- *   status.
+ *   section links and block anchors, account facts, the password change and
+ *   the alerts switch it makes re-read, alert email, pending entries, program
+ *   details, labor rate, CSV exports and off-site backup status.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/components/Settings.tsx, react-dom/server,
+ * Dependencies: src/components (Settings, ChangePassword), react-dom/server,
  *   src/data/demo.ts (seed), src/domain (model types, settingsAnchors).
  *
  * Server rendering keeps no state and calls no handlers, so mocks keep each
@@ -21,16 +21,28 @@ import type { Snapshot } from "../domain/model";
 import { zoneLabel } from "../domain/recordsTimeZone";
 import { ORGANIZATION_ANCHORS } from "../domain/settingsAnchors";
 import { Settings } from "./Settings";
+import {
+  CURRENT_PASSWORD_WRONG,
+  PASSWORD_UNCHANGED,
+  SIGN_IN_PAUSED,
+} from "../domain/accountRules";
+import {
+  PASSWORD_COMMON_MESSAGE,
+  PASSWORD_LENGTH_MESSAGE,
+} from "../domain/passwordRules";
+import { PASSWORDS_DIFFER } from "./ChangePassword";
 
 type Props = Record<string, unknown>;
 type Control = { onChange: (event: { target: Props }) => void } & Props;
 
 const ui = vi.hoisted(() => ({
   states: new Map<string, unknown[]>(),
-  frames: [] as { key: string; next: number }[],
+  frames: [] as { key: string; next: number; nextEffect: number }[],
   rendered: new Set<string>(),
   wrappers: new Map<unknown, Map<unknown, unknown>>(),
   effects: [] as (() => unknown)[],
+  effectDeps: new Map<string, unknown[][]>(),
+  honourEffectDeps: false,
   buttons: [] as { text: string; props: Props }[],
   fields: new Map<string, Control>(),
   forms: new Map<string, Props>(),
@@ -55,8 +67,22 @@ vi.mock("react", async (importOriginal) => {
       };
       return [slots[slot], set];
     },
-    useEffect: (effect: () => unknown) => {
-      ui.effects.push(effect);
+    // By default every recorded effect runs each time a test asks. A test that
+    // sets honourEffectDeps gets React's rule instead: an effect with
+    // dependencies runs again only when one changed since the component's last
+    // render, so a block that must re-read its state has to be remounted.
+    useEffect: (effect: () => unknown, deps?: unknown[]) => {
+      const frame = ui.frames[ui.frames.length - 1];
+      const slots = ui.effectDeps.get(frame.key) ?? [];
+      ui.effectDeps.set(frame.key, slots);
+      const before = slots[frame.nextEffect];
+      slots[frame.nextEffect++] = deps as unknown[];
+      const same =
+        ui.honourEffectDeps &&
+        deps &&
+        before &&
+        deps.every((dep, i) => Object.is(dep, before[i]));
+      if (!same) ui.effects.push(effect);
     },
   };
 });
@@ -70,7 +96,7 @@ vi.mock("react/jsx-dev-runtime", async (importOriginal) => {
       byKey.set(key, (props: object) => {
         const id = `${type.name}:${String(key)}`;
         ui.rendered.add(id);
-        ui.frames.push({ key: id, next: 0 });
+        ui.frames.push({ key: id, next: 0, nextEffect: 0 });
         try {
           return type(props);
         } finally {
@@ -160,6 +186,13 @@ vi.mock("../data/store", () => ({
     { getState: () => ui.workspace },
   ),
 }));
+// A device whose alerts the server may hold; off unless a test turns it on.
+const push = vi.hoisted(() => ({ supported: false, held: false }));
+vi.mock("../data/pushDevice", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../data/pushDevice")>()),
+  pushSupported: () => push.supported,
+  deviceAlertsOn: async () => push.held,
+}));
 vi.mock("./UserProfile", () => ({
   MyCertifications: stub("MyCertifications"),
 }));
@@ -184,6 +217,8 @@ function stub(name: string) {
 }
 
 const NOW = Date.parse("2026-11-04T12:00:00Z");
+const PASSWORD_COPY =
+  "You stay signed in on this device; other devices sign out, and alerts turn off on every device. A forgotten password is reset by a system administrator.";
 let s: Snapshot;
 let calls: unknown[][];
 let element: Parameters<typeof renderToStaticMarkup>[0];
@@ -192,9 +227,13 @@ let latestCopy: () => Promise<unknown>;
 let features: { email: () => Promise<boolean> };
 
 beforeEach(() => {
+  push.supported = false;
+  push.held = false;
+  ui.honourEffectDeps = false;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   ui.states.clear();
+  ui.effectDeps.clear();
   ui.stubs.clear();
   calls = [];
   s = demoSnapshot();
@@ -279,10 +318,13 @@ function render(next = element) {
   ui.fields.clear();
   ui.forms.clear();
   ui.rendered.clear();
-  ui.frames = [{ key: "root", next: 0 }];
+  ui.frames = [{ key: "root", next: 0, nextEffect: 0 }];
   const html = renderToStaticMarkup(element);
   for (const key of ui.states.keys())
-    if (key !== "root" && !ui.rendered.has(key)) ui.states.delete(key);
+    if (key !== "root" && !ui.rendered.has(key)) {
+      ui.states.delete(key);
+      ui.effectDeps.delete(key);
+    }
   return html;
 }
 
@@ -305,6 +347,39 @@ function asMember(changes: Partial<Snapshot["user"]>) {
 function asProgramAdmin() {
   asMember({ groupIds: ["demo-pilots"] });
   s.groups = s.groups.map((g) => ({ ...g, programAdmin: true }));
+}
+
+// What a screen reader gets for a field: whether it is marked invalid, and
+// its description, the text of the elements aria-describedby names, in order.
+function fieldFacts(html: string, label: string) {
+  const id = html.match(
+    new RegExp(`<label for="([^"]+)">${label}</label>`),
+  )?.[1];
+  const tag = html.match(new RegExp(`<input[^>]* id="${id}"[^>]*>`))?.[0] ?? "";
+  const named = tag.match(/aria-describedby="([^"]*)"/)?.[1].split(" ") ?? [];
+  const textOf = (named: string) =>
+    html.match(new RegExp(`id="${named}"[^>]*>([^<]*)<`))?.[1];
+  return {
+    invalid: tag.includes('aria-invalid="true"'),
+    description: named.map(textOf).join(" "),
+  };
+}
+
+// The alerts the open dialog shows, whichever the field or the form raised.
+function dialogAlerts(html: string) {
+  const dialog = html.match(
+    /<dialog aria-label="Change password">.*<\/dialog>/s,
+  );
+  return [...(dialog?.[0] ?? "").matchAll(/role="alert"[^>]*>([^<]*)</g)].map(
+    (m) => m[1],
+  );
+}
+
+// What the "Alert this device" switch reads, or undefined while it is hidden.
+function alertsSwitch(html: string) {
+  return html.match(
+    /aria-checked="(true|false)"[^>]*><span class="ds-switch-track" aria-hidden="true"><\/span><span>Alert this device<\/span>/,
+  )?.[1];
 }
 
 function blockIds(html: string) {
@@ -743,10 +818,225 @@ describe("settings", () => {
     expect(html).toMatch(
       /Alert email \(Resend\)<\/span><span[^>]*>.*On<\/span>/,
     );
-    expect(html).toContain(
-      "You sign in with your email and password. Ask a system administrator to reset it.",
-    );
+    expect(html).toContain(PASSWORD_COPY);
     expect(html).not.toMatch(/Google|Microsoft/);
+  });
+
+  it("changes the password in a dialog, checking the confirmation before asking the server", async () => {
+    const html = render(h(Settings));
+    expect(html).toContain(PASSWORD_COPY);
+    expect(html).not.toContain("Ask a system administrator to reset it");
+    const changes: string[][] = [];
+    ui.workspace.backend = {
+      ...(ui.workspace.backend as Props),
+      changeMyPassword: async (current: string, next: string) =>
+        void changes.push([current, next]),
+    };
+    (
+      ui.buttons.find((b) => b.text === "Change password")!.props
+        .onClick as () => void
+    )();
+    expect(render()).toContain('<dialog aria-label="Change password">');
+    const input = (label: string) => {
+      const { type, autoComplete, minLength, maxLength, required } =
+        ui.fields.get(label)!;
+      return { type, autoComplete, minLength, maxLength, required };
+    };
+    expect(input("Current password")).toEqual({
+      type: "password",
+      autoComplete: "current-password",
+      minLength: undefined,
+      maxLength: undefined,
+      required: true,
+    });
+    for (const label of ["New password", "Confirm new password"])
+      expect(input(label)).toEqual({
+        type: "password",
+        autoComplete: "new-password",
+        minLength: 15,
+        maxLength: 128,
+        required: true,
+      });
+    const submit = (next: string, confirm: string) => {
+      const data = new FormData();
+      data.set("currentPassword", "the old one");
+      data.set("newPassword", next);
+      data.set("confirmPassword", confirm);
+      return (
+        ui.forms.get("Change password")!.onSubmit as (
+          d: FormData,
+        ) => Promise<void>
+      )(data);
+    };
+    await submit("a long unusual phrase", "a long unusual phrasE");
+    expect(changes).toEqual([]);
+    await submit("a long unusual phrase", "a long unusual phrase");
+    expect(changes).toEqual([["the old one", "a long unusual phrase"]]);
+    const after = render();
+    expect(after).not.toContain("<dialog");
+    expect(after).toContain(
+      '<p role="status" class="set-hint">Password changed. Alerts are off on every device, this one included; turn them on again under Alerts on this device.</p>',
+    );
+  });
+
+  it("re-reads whether this device is alerted after a password change, so the switch cannot read on once the change turned alerts off", async () => {
+    push.supported = true;
+    push.held = true;
+    ui.honourEffectDeps = true;
+    ui.workspace.backend = {
+      ...(ui.workspace.backend as Props),
+      pushPublicKey: async () => "public-key",
+      // The server forgets the user's alerted devices as it changes the password.
+      changeMyPassword: async () => void (push.held = false),
+    };
+    render(h(Settings));
+    expect(alertsSwitch(await runEffects())).toBe("true");
+
+    (
+      ui.buttons.find((b) => b.text === "Change password")!.props
+        .onClick as () => void
+    )();
+    render();
+    const data = new FormData();
+    data.set("currentPassword", "the old one");
+    data.set("newPassword", "a long unusual phrase");
+    data.set("confirmPassword", "a long unusual phrase");
+    await (
+      ui.forms.get("Change password")!.onSubmit as (
+        d: FormData,
+      ) => Promise<void>
+    )(data);
+
+    render();
+    expect(alertsSwitch(await runEffects())).toBe("false");
+  });
+
+  describe("a refusal that names a field", () => {
+    const HINT = "At least 15 characters; common passwords are refused.";
+    const FIELDS = {
+      "Current password": "",
+      "New password": HINT,
+      "Confirm new password": "",
+    };
+
+    function openDialog(refuse?: string) {
+      ui.workspace.backend = {
+        ...(ui.workspace.backend as Props),
+        changeMyPassword: async () => {
+          if (refuse) throw new Error(refuse);
+        },
+      };
+      render(h(Settings));
+      (
+        ui.buttons.find((b) => b.text === "Change password")!.props
+          .onClick as () => void
+      )();
+      return render();
+    }
+
+    function submit(current: string, next: string, confirm = next) {
+      const data = new FormData();
+      data.set("currentPassword", current);
+      data.set("newPassword", next);
+      data.set("confirmPassword", confirm);
+      return (
+        ui.forms.get("Change password")!.onSubmit as (
+          d: FormData,
+        ) => Promise<void>
+      )(data);
+    }
+
+    // The field marked invalid, and the one alert, which names it.
+    function expectOnly(label: keyof typeof FIELDS, message: string) {
+      const html = render();
+      for (const [other, hint] of Object.entries(FIELDS))
+        expect(fieldFacts(html, other)).toEqual(
+          other === label
+            ? { invalid: true, description: `${hint} ${message}`.trim() }
+            : { invalid: false, description: hint },
+        );
+      expect(dialogAlerts(html)).toEqual([message]);
+    }
+
+    it.each([
+      [CURRENT_PASSWORD_WRONG, "Current password"],
+      [PASSWORD_UNCHANGED, "New password"],
+      [PASSWORD_LENGTH_MESSAGE, "New password"],
+      [PASSWORD_COMMON_MESSAGE, "New password"],
+    ] as const)(
+      "marks one field and says the refusal once: %s",
+      async (message, label) => {
+        openDialog(message);
+
+        await submit("the old one", "a long unusual phrase");
+
+        expectOnly(label, message);
+      },
+    );
+
+    it("marks the confirmation when it differs, before asking the server", async () => {
+      openDialog();
+
+      await submit(
+        "the old one",
+        "a long unusual phrase",
+        "a long unusual phrasE",
+      );
+
+      expectOnly("Confirm new password", PASSWORDS_DIFFER);
+    });
+
+    it("keeps one mark: it moves to the next refusal's field, and goes when the next refusal names no field", async () => {
+      const refuseNextWith = (message: string) => {
+        ui.workspace.backend = {
+          ...(ui.workspace.backend as Props),
+          changeMyPassword: async () => {
+            throw new Error(message);
+          },
+        };
+        render();
+      };
+      openDialog();
+
+      refuseNextWith(CURRENT_PASSWORD_WRONG);
+      await submit("the old one", "a long unusual phrase");
+      expectOnly("Current password", CURRENT_PASSWORD_WRONG);
+
+      refuseNextWith(PASSWORD_UNCHANGED);
+      await submit("the old one", "the old one");
+      expectOnly("New password", PASSWORD_UNCHANGED);
+
+      refuseNextWith(SIGN_IN_PAUSED);
+      await expect(submit("the old one", "a long phrase")).rejects.toThrow(
+        SIGN_IN_PAUSED,
+      );
+      const html = render();
+      for (const label of Object.keys(FIELDS))
+        expect(fieldFacts(html, label).invalid).toBe(false);
+      expect(dialogAlerts(html)).toEqual([]);
+    });
+
+    it("leaves a refusal that names no field to the form's own alert", async () => {
+      const html = openDialog(SIGN_IN_PAUSED);
+
+      await expect(
+        submit("the old one", "a long unusual phrase"),
+      ).rejects.toThrow(SIGN_IN_PAUSED);
+
+      for (const label of Object.keys(FIELDS))
+        expect(fieldFacts(render(), label).invalid).toBe(false);
+      expect(dialogAlerts(render())).toEqual([]);
+      expect(html).toContain("Change password");
+    });
+  });
+
+  it("offers no password change offline", () => {
+    ui.workspace.connected = false;
+    const html = render(h(Settings));
+    expect(html).toContain("Reconnect to change your password.");
+    expect(
+      ui.buttons.find((b) => b.text === "Change password")!.props.disabled,
+    ).toBe(true);
   });
 
   it("says the digest's hour in the records time zone, and a device on another offset", () => {

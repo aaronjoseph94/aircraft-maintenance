@@ -79,6 +79,7 @@ import type * as migrations from "../migrations.js";
 import type * as operations from "../operations.js";
 import type * as organization from "../organization.js";
 import type * as partsRequests from "../partsRequests.js";
+import type * as passwordChange from "../passwordChange.js";
 import type * as poFiles from "../poFiles.js";
 import type * as programContext from "../programContext.js";
 import type * as programUsers from "../programUsers.js";
@@ -202,6 +203,7 @@ declare const fullApi: ApiFromModules<{
   operations: typeof operations;
   organization: typeof organization;
   partsRequests: typeof partsRequests;
+  passwordChange: typeof passwordChange;
   poFiles: typeof poFiles;
   programContext: typeof programContext;
   programUsers: typeof programUsers;

@@ -228,6 +228,8 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
     "Install-wide setup progress, system administrators only.",
   "gettingStarted:setHidden":
     "Install-wide setup progress, system administrators only.",
+  "passwordChange:changeMyPassword":
+    "Changes the caller's own password; it takes no user id (passwordChange.test.ts).",
 };
 const HISTORY_LISTS = [
   api.history.flights,

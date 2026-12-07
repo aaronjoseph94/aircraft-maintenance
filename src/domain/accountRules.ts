@@ -1,6 +1,7 @@
 /**
  * Responsibility: The rules, limits and fixed answers of account
- *   administration: accounts, permission groups, and who gets which group.
+ *   administration and of a user's own password change: accounts, permission
+ *   groups, and who gets which group.
  * Layer: Domain. Pure functions and constants; no I/O, no React.
  * Dependencies: ./model (types), ./groupAircraft, ./programs, ./ownerView,
  *   ./boardView, ./rejection.
@@ -50,15 +51,39 @@ export const ACCOUNT_REQUESTS_PER_HOUR = 20;
 export const ACCOUNT_REQUESTS_LIMITED =
   "Too many account requests. Try again within the hour.";
 
+/** The refusal of a password change whose current password does not match. */
+export const CURRENT_PASSWORD_WRONG = "Current password is incorrect.";
+
 /**
- * Shortest password an administrator may set (ADR-0009, NIST SP 800-63B): a
- * length rule and no composition rules; passwordRules.ts also refuses common
- * passwords. Sign-in does not check the limits, so a shorter existing password
- * keeps working until the user's next reset.
+ * The refusal of a password change that would set the password it already
+ * is, which would end the user's other sessions for nothing.
+ */
+export const PASSWORD_UNCHANGED =
+  "Choose a new password that differs from the current one.";
+
+/**
+ * The whole refusal of a password change while the failed-sign-in limit
+ * (convex/auth.ts) has paused the account's password checks, so even the right
+ * current password is not tried.
+ */
+export const SIGN_IN_PAUSED = "Too many tries pauses sign-in for a while.";
+
+/**
+ * The demo's refusal of every password request: its accounts are fictional
+ * and hold no passwords to reset or change.
+ */
+export const DEMO_HAS_NO_PASSWORDS =
+  "The local demo has no real accounts or passwords. Configure Convex to manage credentials.";
+
+/**
+ * Shortest password an administrator or the user may set (ADR-0009, NIST SP
+ * 800-63B): a length rule and no composition rules; passwordRules.ts also
+ * refuses common passwords. Sign-in does not check the limits, so a shorter
+ * existing password keeps working until the next reset or change.
  */
 export const PASSWORD_MIN_LENGTH = 15;
 
-/** Longest password an administrator may set. */
+/** Longest password an administrator or the user may set. */
 export const PASSWORD_MAX_LENGTH = 128;
 
 /** Longest account name, counted after trimming, as it is stored. */

@@ -8,11 +8,11 @@
  *   src/data (store, pendingEntries), src/domain (alerts, certifications,
  *   costs, emailSettings, memberRole, model, programs, recordsDay,
  *   recordsSettings, recordsTimeZone, settingsAnchors), the
- *   panels it embeds (./AddressVerificationSettings,
- *   ./AircraftSpruce, ./DemoBackup, ./DeviceAlerts, ./EmailSendingSettings,
- *   ./ExpiringDates, ./FaaKeySettings, ./Fleet,
- *   ./LargeText, ./SettingsExtracts, ./SettingsOrganization,
- *   ./SettingsSystem, ./TrackingSettings, ./UserProfile),
+ *   panels it embeds (./AddressVerificationSettings, ./AircraftSpruce,
+ *   ./ChangePassword, ./DemoBackup, ./DeviceAlerts, ./EmailSendingSettings,
+ *   ./ExpiringDates, ./FaaKeySettings, ./Fleet, ./LargeText,
+ *   ./SettingsExtracts, ./SettingsOrganization, ./SettingsSystem,
+ *   ./TrackingSettings, ./UserProfile),
  *   ./SettingsBlock, ./useDeploymentFeatures, ./design, ./ui,
  *   src/styles/screens/settings.css.
  *
@@ -92,6 +92,7 @@ import {
   type ThemeChoice,
 } from "./design";
 import { MyCertifications } from "./UserProfile";
+import { PasswordBlock } from "./ChangePassword";
 import { ProgramDialog } from "./Fleet";
 import { AircraftSpruceAccount } from "./AircraftSpruce";
 import { FaaKeySettings } from "./FaaKeySettings";
@@ -153,6 +154,9 @@ export function Settings() {
   const hash = useRouterState({ select: (r) => r.location.hash });
   const features = useDeploymentFeatures();
   const sections = visibleSections(s);
+  // A password change makes the server forget this device's alerts; keying the
+  // alerts block by this count remounts it, so its switch reads what is true.
+  const [alertReads, setAlertReads] = useState(0);
   // The router scrolls to a hash on navigation, but this screen loads on
   // demand, so a deep link (or a link from another screen) can arrive before
   // the section exists. Scroll once the section is rendered.
@@ -167,8 +171,10 @@ export function Settings() {
       <div className="set-layout">
         <SectionLinks sections={sections} current={current} />
         <div className="set-sections">
-          <AccountSection />
-          <AlertsSection email={features.email} />
+          <AccountSection
+            onPasswordChanged={() => setAlertReads((n) => n + 1)}
+          />
+          <AlertsSection email={features.email} alertReads={alertReads} />
           <DeviceSection />
           {sections.includes("program") && <ProgramSection />}
           {sections.includes("organization") && (
@@ -264,7 +270,11 @@ function Section({ id, children }: { id: SectionKey; children: ReactNode }) {
 
 /* ─────────────────────────── My account ─────────────────────────── */
 
-function AccountSection() {
+function AccountSection({
+  onPasswordChanged,
+}: {
+  onPasswordChanged: () => void;
+}) {
   const s = useWorkspace((x) => x.snapshot)!;
   return (
     <Section id="account">
@@ -272,10 +282,7 @@ function AccountSection() {
         <AccountFacts s={s} />
       </Group>
       <Group>
-        <Block
-          title="Password"
-          description="You sign in with your email and password. Ask a system administrator to reset it."
-        />
+        <PasswordBlock onChanged={onPasswordChanged} />
         <CertificationsBlock s={s} />
         <HelpBlock />
       </Group>
@@ -377,12 +384,18 @@ function CertificationsBlock({ s }: { s: Snapshot }) {
 
 /* ───────────────────────────── Alerts ───────────────────────────── */
 
-function AlertsSection({ email }: { email?: boolean }) {
+function AlertsSection({
+  email,
+  alertReads,
+}: {
+  email?: boolean;
+  alertReads: number;
+}) {
   return (
     <Section id="alerts">
       <Group>
         <AlertEmailBlock email={email} />
-        <DeviceAlertsBlock />
+        <DeviceAlertsBlock key={alertReads} />
       </Group>
     </Section>
   );

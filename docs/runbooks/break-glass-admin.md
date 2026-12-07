@@ -5,6 +5,7 @@ How system administrator access comes back when no administrator can sign in. An
 ## What exists today
 
 - Any system administrator can reset another's password, clear a lock or restore access in Administration → Users.
+- **Change password** in Settings → My account needs a signed-in session and the current password, so it is no way back for an administrator who is locked out or has forgotten theirs; that is a reset by another administrator, or break-glass.
 - Every account signs in with a password, the only sign-in method ([ADR-0015](../adr/0015-remove-google-and-microsoft-sign-in.md)); no outside identity provider can lock anyone out.
 - 10 failed password sign-ins within an hour lock an account; one attempt returns every 6 minutes, and a system administrator's **Reset password** clears the lock at once. Anyone who knows the email can cause a lock.
 - The app will not disable or demote the last active system administrator ("Keep at least one active administrator."), and no system administrator can disable or demote their own account ("You cannot remove your own system administrator access. Ask another administrator to make this change."): another administrator does it.
