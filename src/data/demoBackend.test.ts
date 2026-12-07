@@ -9,11 +9,12 @@
  *   changes, and the records time zone's changes and the numbering year it
  *   gives, the legal drafts it reads, and the refused password reset and
  *   change, against the server's rules: the same refusals, stored records and
- *   change-log rows, and its Ask AI methods, which only refuse.
+ *   change-log rows, and its Ask AI and AI tool connection methods, which
+ *   only refuse or say off.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
  *   (seed), ./demoSettings, ./errors, src/domain (assistantCap,
- *   assistantSettings, model, flights,
+ *   assistantSettings, mcpTokens, model, flights,
  *   flightTypes, organization, branding, settingVersions, recordsTimeZone,
  *   legalTemplates,
  *   airworthiness,
@@ -61,6 +62,7 @@ import type {
 } from "../domain/model";
 import { localDate } from "../domain/model";
 import { capMonth } from "../domain/assistantCap";
+import { MCP_NEEDS_LIVE_ACCOUNT } from "../domain/mcpTokens";
 import {
   ASSISTANT_UNAVAILABLE_MESSAGE,
   DEFAULT_ASSISTANT_SETTINGS,
@@ -893,6 +895,30 @@ it("keeps Ask AI off in the demo: no answer, no key, nothing stored and nothing 
   expect(await stored()).toEqual(before);
   expect(useWorkspace.getState().queue).toEqual([]);
   expect(await readQueue("demo-assistant")).toEqual([]);
+});
+
+it("keeps AI tool connections off in the demo: no token, no switch, nothing stored and nothing queued", async () => {
+  const { backend, stored } = await demo("demo-mcp");
+  const { useWorkspace } = await import("./store");
+  const before = await stored();
+  expect(await backend.mcpConnections()).toEqual({
+    enabled: false,
+    endpoint: null,
+    tokens: [],
+  });
+  expect(await backend.mcpSettings()).toEqual({ enabled: false, version: 0 });
+  await expect(backend.createMcpToken("Claude Desktop")).rejects.toThrow(
+    MCP_NEEDS_LIVE_ACCOUNT,
+  );
+  await expect(backend.revokeMcpToken("token-1")).rejects.toThrow(
+    MCP_NEEDS_LIVE_ACCOUNT,
+  );
+  await expect(
+    backend.saveMcpSettings({ enabled: true, version: 0 }),
+  ).rejects.toThrow(MCP_NEEDS_LIVE_ACCOUNT);
+  expect(await stored()).toEqual(before);
+  expect(useWorkspace.getState().queue).toEqual([]);
+  expect(await readQueue("demo-mcp")).toEqual([]);
 });
 
 // The demo has no administrator of its own to publish, so it reads the
