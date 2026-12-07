@@ -115,6 +115,9 @@ describe("the endpoint's methods", () => {
 describe("the transport, before any token is read", () => {
   it.each([
     ["an Origin header", { Origin: "https://example-test.test" }, 403],
+    ["an https Origin", { Origin: "https://example.com" }, 403],
+    ["an Origin of null, as a sandboxed page sends", { Origin: "null" }, 403],
+    ["an Origin header with no value", { Origin: "" }, 403],
     ["a Content-Type that is not JSON", { "Content-Type": "text/plain" }, 415],
     ["no Content-Type", { "Content-Type": "" }, 415],
     ["an Accept without JSON", { Accept: "text/event-stream" }, 406],
