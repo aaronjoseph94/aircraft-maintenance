@@ -74,13 +74,14 @@ What bounds one question, and so the bill. The release sets them; only the month
 | Provider calls for one question | At most 5: the first, and one after each of at most 4 rounds of tool calls                           |
 | Tool calls in a round           | 8 run; more get a fixed refusal. Each input is at most 4,000 characters                              |
 | What a tool returns             | At most 25 items in a list, 280 characters in a text and 20,000 characters in a result               |
-| An answer                       | 4,096 output tokens; one cut short says so                                                           |
+| An answer                       | 4,096 output tokens and 20,000 characters; one cut short or clipped says so                          |
+| A model's turn                  | At most 40,000 characters as sent back; a larger one fails the question after it is metered          |
 | Waiting for the provider        | 60 seconds a call, and a failed call is not retried: at most 5 requests and 5 minutes a question     |
 | The provider's reply            | Read up to 1 MiB                                                                                     |
 | The monthly cap                 | $0 to $200, whole install, by UTC month; the default is $25. System administrators are warned at 80% |
 | Prices                          | Above $0 and at most $1,000 per million tokens; the release's list, editable in Settings             |
 
-Spend can pass the cap by at most one provider call for each question in flight when the cap is crossed: a call is metered after it returns. One call is bounded by 4,096 output tokens and by an input that grows by at most 8 results of 20,000 characters a round.
+Spend can pass the cap by at most one provider call for each question in flight when the cap is crossed: a call is metered after it returns. One call is bounded by 4,096 output tokens and by an input that grows by at most 8 results of 20,000 characters a round, plus the model's own turn sent back, at most 40,000 characters.
 
 **Not known:** what a question costs or how long it takes. Both depend on the provider, the model and how many tool rounds the model asks for, and neither was measured here.
 
