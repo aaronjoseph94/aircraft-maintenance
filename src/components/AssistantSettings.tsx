@@ -472,37 +472,53 @@ function KeyDialog(props: {
         props.onClose();
       }}
     >
-      <form
-        aria-label="New Ask AI key"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void entry.save();
-        }}
-      >
-        <p>
-          Sealed on the server and never shown again. Used only while{" "}
-          {props.provider} and this API address are chosen.
-        </p>
-        <Field label="New API key">
-          <input
-            name="key"
-            type="password"
-            required
-            autoComplete="new-password"
-            data-1p-ignore
-            data-lpignore="true"
-            data-bwignore
-            spellCheck={false}
-            value={entry.key}
-            onChange={(event) => entry.setKey(event.target.value)}
-          />
-        </Field>
-        {entry.error && <p role="alert">{entry.error}</p>}
-        <button className="button primary" disabled={entry.busy}>
-          {entry.busy ? "Saving…" : "Save key"}
-        </button>
-      </form>
+      <KeyForm provider={props.provider} entry={entry} />
     </Modal>
+  );
+}
+
+function KeyForm(props: { provider: string; entry: KeyEntry }) {
+  const { provider, entry } = props;
+  return (
+    <form
+      aria-label="New Ask AI key"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void entry.save();
+      }}
+    >
+      <p>
+        Sealed on the server and never shown again. Used only while {provider}{" "}
+        and this API address are chosen.
+      </p>
+      <KeyField value={entry.key} onChange={entry.setKey} />
+      {entry.error && <p role="alert">{entry.error}</p>}
+      <button className="button primary" disabled={entry.busy}>
+        {entry.busy ? "Saving…" : "Save key"}
+      </button>
+    </form>
+  );
+}
+
+// A password field that password managers are told to leave alone: this is a
+// provider's secret, not a sign-in.
+function KeyField(props: { value: string; onChange: (key: string) => void }) {
+  const { value, onChange } = props;
+  return (
+    <Field label="New API key">
+      <input
+        name="key"
+        type="password"
+        required
+        autoComplete="new-password"
+        data-1p-ignore
+        data-lpignore="true"
+        data-bwignore
+        spellCheck={false}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </Field>
   );
 }
 
@@ -590,3 +606,4 @@ function useEntries(saved: Settings) {
 }
 
 type SettingsEdit = ReturnType<typeof useEntries>;
+type KeyEntry = ReturnType<typeof useKeyEntry>;

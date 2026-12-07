@@ -491,8 +491,11 @@ describe("the key", () => {
 
   it("binds the field to what was typed this time, never to the status", () => {
     const source = readFileSync("src/components/AssistantSettings.tsx", "utf8");
-    expect(source.match(/name="key"[\s\S]*?value=\{([^}]*)\}/)?.[1]).toBe(
+    expect(source.match(/<KeyField[^>]*value=\{([^}]*)\}/)?.[1]).toBe(
       "entry.key",
+    );
+    expect(source.match(/name="key"[\s\S]*?value=\{([^}]*)\}/)?.[1]).toBe(
+      "value",
     );
     expect(source).not.toMatch(/defaultValue|localStorage|sessionStorage/);
   });
