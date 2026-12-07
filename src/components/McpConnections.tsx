@@ -114,6 +114,7 @@ function ConnectionsBody({
 }) {
   return (
     <>
+      {!live && <Reconnect action="create or revoke tokens" />}
       {data.enabled ? (
         <>
           <Endpoint address={data.endpoint} />
@@ -129,6 +130,14 @@ function ConnectionsBody({
         onRevoke={onRevoke}
       />
     </>
+  );
+}
+
+function Reconnect({ action }: { action: string }) {
+  return (
+    <p className="set-hint set-offline">
+      <WifiSlash size={16} aria-hidden="true" /> Reconnect to {action}.
+    </p>
   );
 }
 
@@ -341,11 +350,7 @@ function SwitchRow() {
       }
     >
       {demo && <p className="set-hint">{DEMO_KEYS_UNAVAILABLE}</p>}
-      {!demo && !online && (
-        <p className="set-hint set-offline">
-          <WifiSlash size={16} aria-hidden="true" /> Reconnect to change this.
-        </p>
-      )}
+      {!demo && !online && <Reconnect action="change this" />}
       {setting.error && (
         <p role="alert" className="error">
           {setting.error}

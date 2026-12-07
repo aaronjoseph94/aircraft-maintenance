@@ -391,6 +391,7 @@ describe("McpConnectionsBlock", () => {
     expect(ui.forms.get("Create token")!.disabled).toBe(true);
     const confirm = ui.buttons.find((b) => b.text === `Revoke ${SAMPLE_NAME}`);
     expect(confirm!.props.disabled).toBe(true);
+    expect(html).toContain("Reconnect to create or revoke tokens.");
     expect(html).not.toContain(TOKEN);
   });
 

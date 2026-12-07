@@ -1030,6 +1030,7 @@
 .set-mcp-copy > .field {
   flex: 1 1 16rem;
   min-width: 0;
+  margin-bottom: 0;
 }
 .set-mcp-copy input {
   width: 100%;
