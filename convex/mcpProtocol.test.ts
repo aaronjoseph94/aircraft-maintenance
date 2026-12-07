@@ -11,6 +11,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   answerMcp,
+  exceedsJsonLength,
   LEGACY_VERSIONS,
   MAX_TOOL_ARGUMENT_CHARS,
   MCP_SERVER_INFO,
@@ -82,6 +83,16 @@ const argumentsOf = (length: number) => {
   const overhead = JSON.stringify({ query: "" }).length;
   return { query: "x".repeat(length - overhead) };
 };
+
+// Arguments `{"a":[[…]]}` nested `depth` arrays deep, as the raw message text:
+// built by hand because JSON.stringify of the test's own value would overflow.
+const nestedCall = (depth: number) =>
+  `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_aircraft","arguments":{"a":${"[".repeat(depth)}${"]".repeat(depth)}}}}`;
+// Past what JSON.stringify can walk (it overflows about here), yet far inside
+// the endpoint's 65,536-byte body.
+const NESTING_PAST_THE_STACK = 5000;
+// The characters of `{"a":` and `}` around the brackets.
+const NESTED_OVERHEAD = 6;
 
 describe("reading a message", () => {
   it.each(["", "not json", "{", '{"jsonrpc":"2.0",'])(
@@ -469,6 +480,35 @@ describe("a tool call", () => {
     expect(tools.call).not.toHaveBeenCalled();
   });
 
+  it("refuses arguments nested far past the stack, as too long, running nothing", async () => {
+    const tools = fakeTools();
+    const answer = await ask(nestedCall(NESTING_PAST_THE_STACK), {}, tools);
+    expect(answer.status).toBe(200);
+    expect(errorOf(answer.body)).toEqual({
+      code: RPC_ERROR.invalidParams,
+      message: "Tool arguments are too long.",
+    });
+    expect(tools.call).not.toHaveBeenCalled();
+  });
+
+  it("still runs arguments nested 1,000 deep, which fit the size limit", async () => {
+    const tools = fakeTools();
+    const answer = await ask(nestedCall(1000), {}, tools);
+    expect(resultOf(answer.body).isError).toBe(false);
+    expect(tools.call).toHaveBeenCalledTimes(1);
+  });
+
+  it("measures nested arguments as exactly as a flat one: the deepest that fits runs, one level more is refused", async () => {
+    const fits = fakeTools();
+    const deepest = (MAX_TOOL_ARGUMENT_CHARS - NESTED_OVERHEAD) / 2;
+    await ask(nestedCall(deepest), {}, fits);
+    expect(fits.call).toHaveBeenCalledTimes(1);
+    const past = fakeTools();
+    const answer = await ask(nestedCall(deepest + 1), {}, past);
+    expect(errorOf(answer.body).message).toBe("Tool arguments are too long.");
+    expect(past.call).not.toHaveBeenCalled();
+  });
+
   it("adds the modern result fields to a modern call, and not to a legacy one", async () => {
     const modern = await ask(
       rpc("tools/call", modernParams({ name: "list_aircraft" })),
@@ -480,5 +520,55 @@ describe("a tool call", () => {
     });
     const legacy = await call({ name: "list_aircraft" });
     expect(resultOf(legacy.body)).not.toHaveProperty("resultType");
+  });
+});
+
+describe("exceedsJsonLength", () => {
+  // Values whose serialized length JSON.stringify and the walk must agree on.
+  const SAMPLES: unknown[] = [
+    "",
+    'quote " and \\ and \n and \t and \u0001',
+    "é, \u2028 and \ud83d\ude00",
+    0,
+    -1.5,
+    1e21,
+    1e-7,
+    true,
+    false,
+    null,
+    [],
+    {},
+    [[], {}, [[]], {}],
+    { a: 1, 'k"ey': [1, 2, 3], é: { b: null } },
+    JSON.parse('{"__proto__":{"x":[1,{"y":"z"}]},"n":-0.25}'),
+    Array.from({ length: 40 }, (_, i) => ({ id: i, tags: ["a", "b"] })),
+  ];
+
+  it.each(SAMPLES.map((sample, i) => [i, sample] as const))(
+    "agrees with JSON.stringify at, and one below, the length of sample %i",
+    (_index, sample) => {
+      const length = JSON.stringify(sample).length;
+      expect(exceedsJsonLength(sample, length)).toBe(false);
+      expect(exceedsJsonLength(sample, length - 1)).toBe(true);
+    },
+  );
+
+  it("stops reading a huge array at once, without walking its elements", () => {
+    const huge = new Proxy([] as unknown[], {
+      get(target, key) {
+        if (key === "length") return 1_000_000;
+        throw new Error("an element was read");
+      },
+      getPrototypeOf: () => Array.prototype,
+    });
+    // Array.isArray sees a proxy of an array as an array.
+    expect(exceedsJsonLength(huge, 4000)).toBe(true);
+  });
+
+  it("walks arrays nested 10,000 deep without a stack", () => {
+    let deep: unknown[] = [];
+    for (let i = 0; i < NESTING_PAST_THE_STACK * 2; i++) deep = [deep];
+    expect(exceedsJsonLength(deep, Number.MAX_SAFE_INTEGER)).toBe(false);
+    expect(exceedsJsonLength(deep, 4000)).toBe(true);
   });
 });

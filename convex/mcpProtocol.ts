@@ -57,6 +57,8 @@ const META_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
 const META_SERVER = "io.modelcontextprotocol/serverInfo";
 // The tool list changes only with a deploy; a client may keep it an hour.
 const TOOL_LIST_TTL_MS = 3_600_000;
+const BRACKET_PAIR = 2;
+const COLON_LENGTH = 1;
 // A name is echoed back only this far, so an error never replays a long body.
 const TOOL_NAME_ECHO_LIMIT = 64;
 const BASE64_SENTINEL = /^=\?base64\?(.*)\?=$/;
@@ -150,6 +152,29 @@ export function rpcError(
   data?: JsonValue,
 ): { [key: string]: JsonValue | undefined } {
   return { jsonrpc: "2.0", id, error: { code, message, data } };
+}
+
+/**
+ * Whether a parsed JSON value serializes to more than `limit` characters,
+ * counted as JSON.stringify counts them. It walks the value with a stack of
+ * its own, so a caller's nesting depth cannot overflow the call stack (a
+ * 10 KB body of nested arrays overflows JSON.stringify), and it stops at the
+ * first excess.
+ *
+ * @param value - Parsed JSON: no undefined, function or symbol inside it.
+ * @param limit - The most characters allowed.
+ * @returns True when `JSON.stringify(value).length > limit`.
+ */
+export function exceedsJsonLength(value: unknown, limit: number): boolean {
+  const pending: unknown[] = [value];
+  let length = 0;
+  while (pending.length > 0) {
+    const node = pending.pop();
+    length += ownJsonLength(node);
+    if (length > limit) return true;
+    for (const child of childrenOf(node)) pending.push(child);
+  }
+  return false;
 }
 
 function parseMessage(
@@ -308,7 +333,7 @@ function parseToolCall(
     return invalidParams(id, `Unknown tool: ${echoName(name)}`);
   if (!isObject(input))
     return invalidParams(id, "Tool arguments must be an object.");
-  if (JSON.stringify(input).length > MAX_TOOL_ARGUMENT_CHARS)
+  if (exceedsJsonLength(input, MAX_TOOL_ARGUMENT_CHARS))
     return invalidParams(id, "Tool arguments are too long.");
   return { name, input };
 }
@@ -380,6 +405,26 @@ function failure(
 
 function readableId(id: unknown): Id | undefined {
   return typeof id === "string" || typeof id === "number" ? id : undefined;
+}
+
+// What a node adds to its serialization apart from its children: brackets,
+// commas between them, and an object's quoted keys with their colons.
+function ownJsonLength(node: unknown): number {
+  if (Array.isArray(node)) return BRACKET_PAIR + commasFor(node.length);
+  if (!isObject(node)) return JSON.stringify(node).length;
+  const keys = Object.keys(node);
+  const named = keys.reduce(
+    (sum, key) => sum + JSON.stringify(key).length + COLON_LENGTH,
+    0,
+  );
+  return BRACKET_PAIR + commasFor(keys.length) + named;
+}
+
+const commasFor = (count: number) => Math.max(0, count - 1);
+
+function childrenOf(node: unknown): unknown[] {
+  if (Array.isArray(node)) return node;
+  return isObject(node) ? Object.values(node) : [];
 }
 
 function isObject(value: unknown): value is Params {
