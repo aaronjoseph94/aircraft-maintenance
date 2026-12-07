@@ -4,7 +4,8 @@
  *   records on the device as one types and sends nothing, lists the kind
  *   above each title, says why asking is unavailable (the demo, the owner
  *   and board views), keeps nothing once closed, sits beside the page on a
- *   wide screen and fills a phone, and fits Larger text.
+ *   wide screen and fills a phone, fits Larger text, and leaves the phone
+ *   top bar's product name whole beside the button, offline too.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/shell.ts.
  *
@@ -24,6 +25,9 @@ const UNAVAILABLE =
 // records of more than one kind.
 const SEARCH = "annual";
 const QUESTION = "zz-private-question-0451";
+// Phone widths where the offline chip, the Ask AI button, the alerts bell
+// and the theme button crowd the product name.
+const NARROW_PHONE_WIDTHS = [360, 380, 400, 420, 450];
 
 const askButton = (page: Page) =>
   page.getByRole("button", { name: "Ask AI", exact: true });
@@ -196,6 +200,27 @@ test("keeps its controls inside the window in Larger text on a phone", async ({
   expect(close.x + close.width).toBeLessThanOrEqual(PHONE.width);
 });
 
+for (const width of NARROW_PHONE_WIDTHS)
+  for (const largeText of [false, true])
+    test(`keeps the offline phone top bar's name whole beside the Ask AI button at ${width}px${largeText ? " in Larger text" : ""}`, async ({
+      page,
+      context,
+    }) => {
+      await page.setViewportSize({ width, height: PHONE.height });
+      await page.addInitScript((large) => {
+        sessionStorage.setItem("mr-demo", "true");
+        if (large) localStorage.setItem("mr-large-text", "on");
+      }, largeText);
+      await page.goto("/flights");
+      await expect(page.locator(".topbar")).toBeVisible();
+      await context.setOffline(true);
+      await expect(page.locator(".topbar .connection.offline")).toBeVisible();
+      await expect(askButton(page)).toBeVisible();
+      // The name either shows whole or gives way; it never breaks a word.
+      expect(await splitFirstWordRects(page)).toBeLessThanOrEqual(1);
+      expect(await sidewaysScroll(page)).toBe(false);
+    });
+
 async function openDemo(page: Page, path = "/") {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto(path);
@@ -250,4 +275,19 @@ async function expectTouchTarget(control: Locator) {
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(
     TOUCH_TARGET_PX - 1,
   );
+}
+
+// How many lines the product name's first word is drawn on (0 when the name
+// is hidden): more than one means a word was broken across lines.
+async function splitFirstWordRects(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const name = document.querySelector(".topbar .ds-wordmark");
+    const text = name?.firstChild;
+    if (!name || !text || getComputedStyle(name).display === "none") return 0;
+    if (!name.getClientRects().length) return 0;
+    const word = document.createRange();
+    word.setStart(text, 0);
+    word.setEnd(text, text.textContent!.indexOf(" "));
+    return word.getClientRects().length;
+  });
 }
