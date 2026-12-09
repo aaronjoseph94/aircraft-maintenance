@@ -517,29 +517,11 @@ const complyAD =
       version: stored(s, r).version,
       entry: { ...entry(r.tasks[0].uuid), ...patch },
     });
-const correctAD =
-  (s: Snapshot, r: AD, target: ADCompliance, patch: Partial<ADCompliance>) =>
-  () =>
-    applyADCommand(s, {
-      kind: "correct",
-      uuid: r.uuid,
-      version: stored(s, r).version,
-      corrects: target.uuid,
-      reason: REASON,
-      entry: { ...target, uuid: crypto.randomUUID(), ...patch },
-    });
 const newAD = (s: Snapshot, section: AD["source"]["section"] = "Airframe") => {
   const r = blankAD(s.aircraft[0].uuid, section);
   r.source.number = "2026-09-09";
   return r;
 };
-const withTwoEntries = (s: Snapshot, r: AD) => {
-  const first = entry(r.tasks[0].uuid);
-  complyAD(s, r, first)();
-  complyAD(s, r, { date: "2026-01-05", hours: 2341 })();
-  return first;
-};
-
 const refusals: [string, (s: Snapshot, r: AD) => () => unknown][] = [
   [
     "Aircraft maintenance permission required.",
@@ -745,14 +727,6 @@ const refusals: [string, (s: Snapshot, r: AD) => () => unknown][] = [
   [
     "Completion hours and cycles cannot exceed the current totals.",
     (s, r) => complyAD(s, r, { cycles: 1895 }),
-  ],
-  [
-    "Completion date is after the next compliance entry.",
-    (s, r) => correctAD(s, r, withTwoEntries(s, r), { date: "2026-01-06" }),
-  ],
-  [
-    "Completion counters are after the next compliance entry.",
-    (s, r) => correctAD(s, r, withTwoEntries(s, r), { hours: 2341.1 }),
   ],
 ];
 

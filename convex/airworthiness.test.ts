@@ -159,7 +159,7 @@ it("persists AD records atomically and enforces maintenance access and version c
   ).toHaveLength(1);
 });
 
-it("lets maintenance record AD compliance but only a Flight Program administrator correct it", async () => {
+it("lets maintenance record and correct AD compliance, writing the correction's change-log row", async () => {
   const t = convexTest(schema, modules),
     s = demoSnapshot();
   const identities = await t.run(async (ctx) => {
@@ -248,12 +248,11 @@ it("lets maintenance record AD compliance but only a Flight Program administrato
     reason: "Hours copied from the wrong logbook page",
     entry: { ...original, uuid: crypto.randomUUID(), hours: 2330 },
   };
-  await expect(send(mechanic, correction)).rejects.toThrow(
-    "Flight Program administrator",
-  );
-  await expect(send(admin, { ...correction, reason: " " })).rejects.toThrow();
+  await expect(
+    send(mechanic, { ...correction, reason: " " }),
+  ).rejects.toThrow();
   expect((await stored()).history).toHaveLength(1);
-  await send(admin, correction);
+  await send(mechanic, correction);
   const corrected = await stored();
   expect(corrected.history).toHaveLength(2);
   expect(corrected.history[0]).toMatchObject({
@@ -269,6 +268,7 @@ it("lets maintenance record AD compliance but only a Flight Program administrato
   const [entry] = (
     await t.run((ctx) => ctx.db.query("audit").collect())
   ).filter((a) => a.action === "ad.correct");
+  expect(entry.actorId).toBe(identities.mechanic.subject.split("|")[0]);
   expect(entry.reason).toBe("Hours copied from the wrong logbook page");
   expect(JSON.parse(entry.before!)).toMatchObject({
     tasks: [{ dueHours: 2440 }],
@@ -279,6 +279,14 @@ it("lets maintenance record AD compliance but only a Flight Program administrato
     complianceEntries: 2,
     latestCompliance: { corrects: original.uuid, hours: 2330 },
   });
+  // A Flight Program administrator can correct it too, as before.
+  await send(admin, {
+    ...correction,
+    version: 3,
+    reason: "Second look at the logbook",
+    entry: { ...original, uuid: crypto.randomUUID(), hours: 2320 },
+  });
+  expect((await stored()).tasks[0].dueHours).toBe(2420);
 });
 
 it("refuses an AD uuid another Flight Program holds, and writes nothing", async () => {

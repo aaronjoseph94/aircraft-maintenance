@@ -2,11 +2,13 @@
  * Responsibility: An AD's compliance history as corrected, and the rounding
  *   allowed when it is compared with the counters.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: src/domain/airworthiness.ts (types).
+ * Dependencies: src/domain/adDue.ts (which entry sets the due); types from
+ *   src/domain/airworthiness.ts.
  *
  * Kept out of airworthiness.ts, which re-exports it, so modules that
  * airworthiness.ts imports can use it without an import cycle.
  */
+import { dueSettingEntry } from "./adDue";
 import type { AD, ADCompliance } from "./airworthiness";
 
 /**
@@ -34,13 +36,16 @@ export function effectiveCompliance(r: AD): ADCompliance[] {
 }
 
 /**
- * The latest compliance on one required action, as corrected.
+ * The entry that sets one required action's next due, as corrected: the one
+ * with the latest date, not the last in history, since a correction can leave
+ * the entries out of date order (ADR-0027).
  *
  * @param r - The AD.
  * @param taskUuid - The required action.
- * @returns The last such entry in history order, or undefined if none.
+ * @returns That entry; on equal dates the one whose original was recorded
+ *   last. Undefined if the action has none.
  */
 export const lastCompliance = (r: AD, taskUuid: string) =>
-  effectiveCompliance(r)
-    .filter((h) => h.taskUuid === taskUuid)
-    .at(-1);
+  dueSettingEntry(
+    effectiveCompliance(r).filter((h) => h.taskUuid === taskUuid),
+  );
