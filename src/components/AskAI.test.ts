@@ -5,9 +5,9 @@
  *   (or the reason for none), an answer shown as text, the budget note and a
  *   refusal in an alert; that only the Ask AI button can send; and that the
  *   device asks the server whether Ask AI is on only where a question could
- *   be asked, and never reads the administrator's settings status. Typing,
- *   Enter, focus and Escape need a browser: tests/e2e/ask-ai.spec.ts covers
- *   them.
+ *   be asked, never reads the administrator's settings status, and offers
+ *   search only when that call fails. Typing, Enter, focus and Escape need a
+ *   browser: tests/e2e/ask-ai.spec.ts covers them.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/AskAI.tsx, askAiOffer.ts, src/data/demo.ts,
  *   tests/fixtures/menuRoles.ts, src/domain/assistantSettings.ts,
@@ -15,8 +15,10 @@
  *
  * The server render keeps no state, so the sidebar's state is seeded through
  * a mocked useState, told apart by its first value: the open flag is false,
- * the search "", the availability undefined, the reply idle. It runs no
- * effects either; a test that needs the sidebar's calls turns them on.
+ * the search "", the availability undefined, the reply idle. The availability's
+ * setter writes the seed back, so a test sees what a call's answer does. It
+ * runs no effects either; a test that needs the sidebar's calls turns them
+ * on.
  */
 // @vitest-environment node
 import { createElement, type ReactNode } from "react";
@@ -62,7 +64,13 @@ vi.mock("react", async (original) => {
     useState: (initial: unknown) => {
       if (initial === false) return seeded(scene.open);
       if (initial === "") return seeded(scene.query);
-      if (initial === undefined) return seeded(scene.availability);
+      if (initial === undefined)
+        return [
+          scene.availability,
+          (next: AssistantAvailability) => {
+            scene.availability = next;
+          },
+        ];
       if ((initial as Reply | null)?.state === "idle")
         return seeded(scene.reply);
       return real.useState(initial);
@@ -464,6 +472,38 @@ describe("what the device asks the server", () => {
     expect(backend.assistantAvailability).not.toHaveBeenCalled();
     expect(backend.assistantStatus).not.toHaveBeenCalled();
   });
+
+  it("offers Ask AI once the call answers on, by the same route", async () => {
+    withEffects();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    scene.runEffects = false;
+    const html = panel();
+    expect(askButton(html)).toBe(true);
+    expect(html).toContain(escaped(disclosureText(PROVIDER_LABEL)));
+  });
+
+  it.each([
+    [
+      "a refused session",
+      new Error("An active account and session are required."),
+    ],
+    ["a lost connection", new TypeError("Failed to fetch")],
+  ])(
+    "offers search only when the call fails with %s",
+    async (_why, failure) => {
+      backend.assistantAvailability.mockRejectedValue(failure);
+      withEffects();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      scene.runEffects = false;
+      const html = panel();
+      expect(backend.assistantAvailability).toHaveBeenCalledTimes(1);
+      expect(askButton(html)).toBe(false);
+      expect(html).not.toContain("Ask AI sends your question");
+      expect(html).not.toContain(escaped(disclosureText(PROVIDER_LABEL)));
+      expect(html).not.toContain(escaped(disclosureText(UNKNOWN_PROVIDER)));
+      expect(html).toContain('aria-label="Search or ask a question"');
+    },
+  );
 
   it("never reads the administrator's settings status, in the code either", () => {
     for (const file of ["AskAI.tsx", "askAiOffer.ts"])
