@@ -153,21 +153,23 @@ beforeEach(() => {
 
 // Seeds the form's states: meter, the flight time log option and reading,
 // turbine, helicopter, collective, Hobbs, tach and adjustment, then what was
-// last typed in the form, if the test says.
+// last typed in the form, if the test says. `own` replaces the flight time
+// log reading, the turbine option or the collective reading.
 function form(
   meter: string,
   initial?: Aircraft,
   options = [false, false],
   typed?: { data: FormData; readings: string[] },
+  own: { logReading?: string; turbine?: boolean; cyclic?: string } = {},
 ) {
   const [flightTimeLog, helicopter] = options;
   hooks.seeds = [
     meter,
     flightTimeLog,
-    "7.5",
-    true,
+    own.logReading ?? "7.5",
+    own.turbine ?? true,
     helicopter,
-    "12.0",
+    own.cyclic ?? "12.0",
     ...(typed?.readings ?? READINGS),
     ...(typed ? [typed.data] : []),
   ];
@@ -378,6 +380,62 @@ describe("the caution on the edit form", () => {
       const html = editHeli(helicopter);
       expect(html).not.toContain("Saving would leave");
       expect(html).toContain('<div role="status"></div>');
+    });
+  });
+
+  // The review clones the workspace, so each thing it reads must start it
+  // again: a dependency missing from the memo would keep a stale caution.
+  describe("works the review out again when only one input changes", () => {
+    const state = typed();
+    type Shown = {
+      meter: string;
+      options: boolean[];
+      readings: string[];
+      own: { logReading: string; turbine: boolean; cyclic: string };
+      initial: Aircraft;
+    };
+    const shown: Shown = {
+      meter: "hobbs",
+      options: [true, true],
+      readings: LOWERED,
+      own: { logReading: "7.5", turbine: true, cyclic: "12.0" },
+      initial: stored,
+    };
+    const show = (s: Shown) =>
+      form(
+        s.meter,
+        s.initial,
+        s.options,
+        { ...state, readings: s.readings },
+        s.own,
+      );
+
+    it.each<[string, (s: Shown) => Shown]>([
+      ["meter", (s) => ({ ...s, meter: "tach" })],
+      ["tach reading", (s) => ({ ...s, readings: ["100.0", "91.0", "0.0"] })],
+      ["adjustment", (s) => ({ ...s, readings: ["100.0", "90.0", "1.0"] })],
+      ["turbine option", (s) => ({ ...s, own: { ...s.own, turbine: false } })],
+      ["helicopter option", (s) => ({ ...s, options: [true, false] })],
+      ["flight time log option", (s) => ({ ...s, options: [false, true] })],
+      [
+        "flight time log reading",
+        (s) => ({ ...s, own: { ...s.own, logReading: "8.5" } }),
+      ],
+      [
+        "collective reading",
+        (s) => ({ ...s, own: { ...s.own, cyclic: "13.0" } }),
+      ],
+      ["stored aircraft", (s) => ({ ...s, initial: { ...stored } })],
+    ])("the %s", (_, change) => {
+      workspace.snapshot.inspections = [inspection("Phase 2", 200)];
+      hooks.memos = [];
+      const review = vi.mocked(reviewAircraftCorrection);
+      review.mockClear();
+      show(shown);
+      show(shown);
+      expect(review).toHaveBeenCalledTimes(1);
+      show(change(shown));
+      expect(review).toHaveBeenCalledTimes(2);
     });
   });
 
