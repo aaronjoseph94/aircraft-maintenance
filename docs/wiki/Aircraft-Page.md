@@ -83,6 +83,14 @@ with the totals (for example, it is linked to a component that is no longer
 installed) is named on its own line, "Could not be checked against these
 totals:"; correct it under **Inspections**.
 
+One thing still stops the save. If an inspection with an hours limit is
+measured on the collective hourmeter, you cannot untick **Helicopter** or clear
+the **Collective hourmeter** reading, because the Inspections screen could not
+show that inspection without it. **Edit aircraft** says so before you save,
+naming up to five inspections: change or remove them under **Inspections**
+first, or keep Helicopter selected. An inspection that could not be read before
+you started does not stop the save.
+
 Installed components keep the time and cycles they read. If lowering the totals
 would take a component's installation reading below zero, the reading stops at
 zero and the rest is added to the component's own time since new (and since
