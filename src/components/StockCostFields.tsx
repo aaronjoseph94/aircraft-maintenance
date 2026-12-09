@@ -44,7 +44,7 @@ export function StockCostFields({ item }: { item: Stock | undefined }) {
   return (
     <>
       <div className="form-grid">
-        <UnitCostField
+        <UnitCostInput
           value={entry.cost}
           inputRef={costInput}
           lineId={lineId}
@@ -72,7 +72,7 @@ export function StockCostFields({ item }: { item: Stock | undefined }) {
 
 // Built by hand rather than with Field, which would replace the description
 // of the working with the hint alone.
-function UnitCostField({
+function UnitCostInput({
   value,
   inputRef,
   lineId,
