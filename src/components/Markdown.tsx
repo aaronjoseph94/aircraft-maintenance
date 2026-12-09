@@ -11,6 +11,7 @@
  */
 import {
   createContext,
+  memo,
   useContext,
   useMemo,
   type MouseEvent,
@@ -68,10 +69,19 @@ export interface MarkdownProps {
  * click keeps the browser's own meaning. An answer that cannot be parsed
  * safely shows as one block of plain text.
  *
+ * Memoised: a thread keeps every answer on the page, and this skips the
+ * rebuild of each one when its parent re-renders with the same props. That
+ * holds only while `text`, `onNavigate` and `canOpen` keep their identity
+ * between renders, so pass functions that are defined once or memoised.
+ *
  * @param props - See `MarkdownProps`.
  * @returns A `.md` container of the blocks.
  */
-export function Markdown({ text, onNavigate, canOpen }: MarkdownProps) {
+export const Markdown = memo(function Markdown({
+  text,
+  onNavigate,
+  canOpen,
+}: MarkdownProps) {
   const blocks = useMemo(() => parseOrPlain(text), [text]);
   const rules = useMemo(() => ({ onNavigate, canOpen }), [onNavigate, canOpen]);
   return (
@@ -79,7 +89,7 @@ export function Markdown({ text, onNavigate, canOpen }: MarkdownProps) {
       <div className="md">{renderBlocks(blocks)}</div>
     </LinkRulesContext.Provider>
   );
-}
+});
 
 function parseOrPlain(text: string): Block[] {
   try {

@@ -41,6 +41,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("the component", () => {
+  // The runner has no DOM to re-render in, so this pins the wrapper itself: a
+  // memoised component skips a render whose text and callbacks are unchanged.
+  it("is memoised, so a parent's re-render does not rebuild every answer", () => {
+    expect(Markdown.$$typeof).toBe(Symbol.for("react.memo"));
+  });
+});
+
 describe("blocks", () => {
   it("renders paragraphs, and a single newline as a line break", () => {
     expect(html("First line\nsecond line\n\nNext paragraph")).toBe(
