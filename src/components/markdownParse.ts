@@ -80,10 +80,26 @@ const NESTED_PREFIX = " ".repeat(NEST_INDENT);
 // Sidebar answers have room for two heading sizes: #–### and ####–######.
 const SMALL_HEADING_LEVEL = 4;
 const HTTPS_PREFIX = "https://";
-const LINE_FEED = 0x0a;
-const TAB = 0x09;
-const FIRST_PRINTABLE = 0x20;
-const DELETE = 0x7f;
+// The only characters ever removed from an answer, as inclusive code point
+// ranges: C0 controls other than tab and line feed, DEL, and the invisible
+// marks that reorder text (UAX #9 Bidi_Control: U+061C, U+200E-200F,
+// U+202A-202E, U+2066-2069). A right-to-left mark before a number swaps it with
+// the next one on screen, so "Hobbs 12 34" could read "Hobbs 34 12".
+const REMOVED_RANGES: readonly (readonly [number, number])[] = [
+  [0x00, 0x08],
+  [0x0b, 0x1f],
+  [0x7f, 0x7f],
+  [0x061c, 0x061c],
+  [0x200e, 0x200f],
+  [0x202a, 0x202e],
+  [0x2066, 0x2069],
+];
+// Zero-width characters shape letters in some scripts, so they stay in the
+// text. A link label is compared with its address, and there they could only
+// make a label that looks like the address differ from it.
+const LABEL_REMOVED_CODES: ReadonlySet<number> = new Set([
+  0x200b, 0x200c, 0x200d, 0x2060, 0xfeff,
+]);
 
 // "-", "*", "+" or "1." / "1)" after at most any indent: "12) item" gives
 // indent 0, marker "12)".
@@ -248,28 +264,27 @@ function spend(ctx: ParseContext, count = 1): void {
 
 /* ───────────────────────────── Cleaning ───────────────────────────── */
 
-// Line ends become "\n", tabs one space, and every character that could make
-// text read differently from what is there is removed: C0 controls other
-// than newline, DEL, and the bidirectional embeddings, overrides and
-// isolates. A loop, not a regex: a pattern over control characters is a lint
-// error, and this stays one linear pass.
+// Line ends become "\n" and tabs one space, then REMOVED_RANGES go. A loop,
+// not a regex: a pattern over control characters is a lint error, and this
+// stays one linear pass.
 function cleanMarkdownSource(source: string): string {
-  const unified = source.replace(/\r\n?/g, "\n");
-  let cleaned = "";
-  for (let i = 0; i < unified.length; i++) {
-    const code = unified.charCodeAt(i);
-    if (code === TAB) cleaned += " ";
-    else if (!isRemovedCode(code)) cleaned += unified[i];
-  }
-  return cleaned;
+  const unified = source.replace(/\r\n?/g, "\n").replaceAll("\t", " ");
+  return removeCodes(unified, isRemovedCode);
 }
 
 function isRemovedCode(code: number): boolean {
-  const isControl =
-    code < FIRST_PRINTABLE && code !== LINE_FEED && code !== TAB;
-  const isEmbedding = code >= 0x202a && code <= 0x202e;
-  const isIsolate = code >= 0x2066 && code <= 0x2069;
-  return isControl || code === DELETE || isEmbedding || isIsolate;
+  return REMOVED_RANGES.some(([from, to]) => code >= from && code <= to);
+}
+
+function removeCodes(
+  text: string,
+  isRemoved: (code: number) => boolean,
+): string {
+  let kept = "";
+  for (let i = 0; i < text.length; i++) {
+    if (!isRemoved(text.charCodeAt(i))) kept += text[i];
+  }
+  return kept;
 }
 
 function plainParagraph(
@@ -798,8 +813,11 @@ function matchLink(
   const parts = splitLink(text, i, scan);
   if (!parts) return null;
   const deeper = { ...ctx, inlineDepth: ctx.inlineDepth + 1 };
-  const children = inlineNodes(parts.label, deeper);
   const target = safeHref(parts.url);
+  const label = target
+    ? removeCodes(parts.label, (code) => LABEL_REMOVED_CODES.has(code))
+    : parts.label;
+  const children = inlineNodes(label, deeper);
   // A refused link keeps its label: the reader sees the words, not the target.
   const nodes: Inline[] = target
     ? [{ kind: "link", ...target, children }]

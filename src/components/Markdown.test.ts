@@ -233,6 +233,27 @@ describe("inline marks", () => {
   });
 });
 
+describe("invisible characters", () => {
+  it("keeps the numbers in order when a right-to-left mark sits before each", () => {
+    expect(html("Hobbs \u200f12 \u200f34 hours left")).toBe(
+      '<div class="md"><p>Hobbs 12 34 hours left</p></div>',
+    );
+  });
+
+  it("prints the true host of a link whose label hides a zero-width character", () => {
+    expect(html("[good.example\u200b](https://evil.example/)")).toBe(
+      '<div class="md"><p><a href="https://evil.example/" target="_blank" rel="noopener noreferrer">good.example' +
+        '<span class="md-host"> (evil.example)</span>' +
+        '<span class="sr-only">, opens in a new tab</span></a></p></div>',
+    );
+  });
+
+  it("does not repeat the host when a zero-width character is all that sets the label apart", () => {
+    const out = html("[evil.example\u200b](https://evil.example/)");
+    expect(out).not.toContain("md-host");
+  });
+});
+
 describe("raw HTML is never markup", () => {
   const HOSTILE = [
     "<script>alert(1)</script>",

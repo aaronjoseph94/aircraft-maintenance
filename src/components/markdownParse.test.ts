@@ -649,13 +649,18 @@ describe("input cleaning", () => {
     ["right-to-left override", "\u202e"],
     ["left-to-right isolate", "\u2066"],
     ["pop directional isolate", "\u2069"],
+    ["left-to-right mark", "\u200e"],
+    ["right-to-left mark", "\u200f"],
+    ["Arabic letter mark", "\u061c"],
   ])("removes %s before parsing", (_name, character) => {
     expect(blockChars(parseBlocks(`ab${character}cd`))).toBe("abcd");
     expect(blockChars(parseMarkdown(`ab${character}cd`))).toBe("abcd");
   });
 
   it("keeps the characters just outside the removed ranges", () => {
-    const kept = "    ⁥⁪";
+    // The neighbours of each removed range, so a range that grows is caught;
+    // U+200D is a joiner, which stays outside a link label.
+    const kept = " \u00a0\u2029\u202f\u2065\u206a\u061b\u061d\u200d\u2010";
     expect(blockChars(parseBlocks(`a${kept}b`))).toBe(`a${kept}b`);
   });
 
@@ -664,6 +669,35 @@ describe("input cleaning", () => {
     expect(link).toMatchObject({
       kind: "link",
       children: [{ text: "gotxet" }],
+    });
+  });
+
+  describe("zero-width characters", () => {
+    const ZERO_WIDTH: [string, string][] = [
+      ["zero width space", "\u200b"],
+      ["zero width non-joiner", "\u200c"],
+      ["zero width joiner", "\u200d"],
+      ["word joiner", "\u2060"],
+      ["byte order mark", "\ufeff"],
+    ];
+
+    it.each(ZERO_WIDTH)("removes a %s from a link label", (_name, mark) => {
+      const [link] = linksIn(
+        `[good${mark}.example${mark}](https://evil.example/)`,
+      );
+      expect(link).toMatchObject({ children: [{ text: "good.example" }] });
+    });
+
+    it.each(ZERO_WIDTH)("keeps a %s everywhere else", (_name, mark) => {
+      const source = `a${mark}b`;
+      expect(blockChars(parseBlocks(source))).toBe(source);
+      expect(blockChars(parseBlocks(`# ${source}`))).toBe(source);
+      expect(blockChars(parseBlocks(`- ${source}`))).toBe(source);
+      expect(blockChars(parseBlocks(`| h |\n|---|\n| ${source} |`))).toBe(
+        `h\n${source}`,
+      );
+      expect(blockChars(parseBlocks(`\`${source}\``))).toBe(source);
+      expect(blockChars(parseBlocks(`**${source}**`))).toBe(source);
     });
   });
 
