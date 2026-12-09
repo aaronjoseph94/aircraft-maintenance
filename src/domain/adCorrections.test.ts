@@ -8,7 +8,7 @@
  *   ./rejection, ./workOrders (type), src/data/demo.ts (seed).
  */
 import { describe, it, expect } from "vitest";
-import { demoSnapshot } from "../data/demo";
+import { demoSnapshot, demoWorkspace } from "../data/demo";
 import { lastCompliance } from "./adCompliance";
 import {
   adSaveIsCorrection,
@@ -671,6 +671,48 @@ describe("new AD compliance is judged against the entry that sets the due", () =
     expect(r.history).toHaveLength(4);
     expect(lastCompliance(r, r.tasks[0].uuid)).toBe(r.history[3]);
     expect(limits()).toEqual({ dueHours: 1110, dueDate: "2027-01-10" });
+  });
+});
+
+describe("status and stale limits read the entry that sets the due", () => {
+  it("reads an action as complied only while the entry that sets the due ends it", () => {
+    const { s, e2, correct } = tableFixture();
+    correct(e2, { terminatedBy: "Replaced per paragraph (h)" });
+    const task = () => current(s).tasks[0];
+    expect(adTaskStatus(s, current(s), task(), "2026-06-15")).toBe("Complied");
+    // Dated back before E1, the ended entry is last in history but no longer
+    // sets the due: the action is open again, from E1's hours.
+    correct(e2, { date: "2026-01-05" });
+    expect(task().dueHours).toBe(1100);
+    expect(adTaskStatus(s, current(s), task(), "2026-06-15")).toBe("Overdue");
+  });
+
+  it("dates a stale initial limit from the entry that sets the due", () => {
+    const { s, e2, correct, byHand } = tableFixture();
+    correct(e2, { date: "2026-01-05" });
+    byHand({ dueCycles: 2000 });
+    expect(staleInitialLimits(current(s))).toEqual([
+      {
+        taskUuid: current(s).tasks[0].uuid,
+        limits: ["dueCycles"],
+        // E1's date: E2, last in history, is dated before it.
+        complianceDate: "2026-01-10",
+      },
+    ]);
+  });
+});
+
+describe("shipped AD data", () => {
+  // ADR-0027: nothing in the demo moves, because for every action the entry
+  // that sets the due is the one last in history.
+  it("has the due set by the last entry of every action in the demo workspace", () => {
+    const ads = demoWorkspace().airworthiness ?? [];
+    expect(ads.length).toBeGreaterThan(0);
+    for (const r of ads)
+      for (const t of r.tasks) {
+        const own = effectiveCompliance(r).filter((h) => h.taskUuid === t.uuid);
+        expect(lastCompliance(r, t.uuid)).toBe(own.at(-1));
+      }
   });
 });
 
