@@ -24,6 +24,12 @@
 .md p {
   margin: 0 0 var(--space-3);
 }
+/* The answer as written, when it cannot be formatted. One element keeps its
+ * line breaks through this rule rather than a <br> per line, so a hostile
+ * answer of thousands of short lines adds one node to the page. */
+.md .md-plain {
+  white-space: pre-wrap;
+}
 .md h3,
 .md h4 {
   margin: var(--space-4) 0 var(--space-2);

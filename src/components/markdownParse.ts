@@ -8,7 +8,7 @@
  * into records, so none of it is trusted. The tree holds only strings,
  * numbers, booleans and the fixed unions below: raw HTML stays literal text,
  * a link survives only as an in-app path or a plain https address, and an
- * answer that breaks a limit comes back as plain paragraphs, never as an
+ * answer that breaks a limit comes back as plain text, never as an
  * error. Every pattern and loop is linear in the source length: where a
  * shorter way would backtrack, the comment says why it is written long.
  */
@@ -43,6 +43,7 @@ export type Block =
   | { kind: "list"; ordered: boolean; start: number; items: ListItem[] }
   | { kind: "table"; align: Align[]; header: Inline[][]; rows: Inline[][][] }
   | { kind: "code"; text: string }
+  | { kind: "plain"; text: string }
   | { kind: "rule" };
 
 // The server sends at most 20,000 characters and a short note
@@ -63,7 +64,7 @@ const MAX_TABLE_COLUMNS = 8;
 const MAX_TABLE_ROWS = 60;
 // Blocks, list items, inline nodes and table cells together, so an item with
 // no words (an empty "- " line) still costs one. Keeps what one answer can add
-// to the page small; over it the whole answer shows as plain paragraphs.
+// to the page small; over it the whole answer shows as one block of plain text.
 const MAX_NODES = 3_000;
 // Longer addresses are refused by common servers and are never an answer's
 // useful link; they are also the most room a hostile address can take.
@@ -150,47 +151,40 @@ class NodeLimitError extends Error {}
 /**
  * Parses an answer into blocks. An answer over 24,000 characters (after
  * control characters are removed), or one that would build more than 3,000
- * nodes, comes back as plain paragraphs instead: the reader sees the same
- * characters, unformatted. A table with a body row that has more cells than
- * its header is not formatted either: its lines show as one plain paragraph,
- * so no cell is cut (a table over its size limits shows as code).
+ * nodes, comes back as one block of plain text instead: the reader sees the
+ * same characters, unformatted. A table with a body row that has more cells
+ * than its header is not formatted either: its lines show as one plain
+ * paragraph, so no cell is cut (a table over its size limits shows as code).
  *
  * @param source - Markdown as the model wrote it.
  * @returns The blocks in order; blank input gives [].
  */
 export function parseMarkdown(source: string): Block[] {
   const cleaned = cleanMarkdownSource(source);
-  if (cleaned.length > MAX_MARKDOWN_CHARS) return plainParagraphs(cleaned);
+  if (cleaned.length > MAX_MARKDOWN_CHARS) return plainText(cleaned);
   try {
     return buildBlocks(cleaned.split("\n"), newContext(MAX_NODES, 0));
   } catch (error) {
     // The one expected failure: more nodes than a sidebar should build. Any
     // other error is a defect and goes on to the caller.
-    if (error instanceof NodeLimitError) return plainParagraphs(cleaned);
+    if (error instanceof NodeLimitError) return plainText(cleaned);
     throw error;
   }
 }
 
 /**
- * The answer as plain text: paragraphs split on blank lines, each line
- * break kept, no marks and no links. The fallback for an answer that cannot
- * be formatted safely.
+ * The answer as plain text: one block holding the whole cleaned text, with its
+ * line breaks and blank lines as written, no marks and no links. The fallback
+ * for an answer that cannot be formatted safely. It is one block so that an
+ * answer of thousands of short lines adds one element to the page, not
+ * thousands.
  *
  * @param source - The answer as received; control characters are removed.
- * @returns Paragraph blocks holding only text and line breaks.
+ * @returns One plain block, or [] when only whitespace is left.
  */
-export function plainParagraphs(source: string): Block[] {
-  const blocks: Block[] = [];
-  let lines: string[] = [];
-  for (const line of [...cleanMarkdownSource(source).split("\n"), ""]) {
-    if (line.trim()) {
-      lines.push(line);
-      continue;
-    }
-    if (lines.length > 0) blocks.push(plainParagraph(lines));
-    lines = [];
-  }
-  return blocks;
+export function plainText(source: string): Block[] {
+  const text = cleanMarkdownSource(source);
+  return text.trim() ? [{ kind: "plain", text }] : [];
 }
 
 /**

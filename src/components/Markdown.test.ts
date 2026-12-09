@@ -492,14 +492,14 @@ describe("refused links", () => {
 });
 
 describe("the plain fallback", () => {
-  it("shows an answer over 24,000 characters as plain paragraphs, nothing cut", () => {
+  /** The elements in a rendering: every opening tag. */
+  const elementCount = (markup: string) => markup.match(/<[a-z]/g)?.length;
+
+  it("shows an answer over 24,000 characters as one block of plain text, nothing cut", () => {
     const body = "x".repeat(24_000);
     const source = `**bold** [a](/x) # head\n\n${body}\nlast line`;
     const out = html(source, { canOpen: () => true });
-    expect(out).toBe(
-      '<div class="md"><p>**bold** [a](/x) # head</p>' +
-        `<p>${body}<br/>last line</p></div>`,
-    );
+    expect(out).toBe(`<div class="md"><p class="md-plain">${source}</p></div>`);
   });
 
   it("shows an answer of 24,000 characters formatted", () => {
@@ -507,22 +507,33 @@ describe("the plain fallback", () => {
     expect(out).toContain("<strong>bold</strong>");
   });
 
-  it("shows an answer of more than 3,000 nodes as plain paragraphs", () => {
+  it("shows an answer of more than 3,000 nodes as one block of plain text", () => {
     const source = Array(3001).fill("---").join("\n");
     const out = html(source);
     expect(out).not.toContain("<hr");
-    expect(out).toBe(
-      `<div class="md"><p>${Array(3001).fill("---").join("<br/>")}</p></div>`,
-    );
+    expect(out).toBe(`<div class="md"><p class="md-plain">${source}</p></div>`);
   });
 
-  it("shows plain paragraphs when the parser throws, and shows no error", () => {
+  it.each([
+    ["12,000 lines of one letter", "a\n".repeat(12_000)],
+    ["8,000 empty list items", "- \n".repeat(8000)],
+  ])("is two elements however long the answer is: %s", (_name, source) => {
+    const out = html(source);
+    expect(elementCount(out)).toBe(2);
+    expect(out).not.toContain("<br");
+    expect(out.startsWith('<div class="md"><p class="md-plain">')).toBe(true);
+    expect(out).toBe(`<div class="md"><p class="md-plain">${source}</p></div>`);
+  });
+
+  it("shows plain text when the parser throws, and shows no error", () => {
     const spy = vi.spyOn(parser, "parseMarkdown").mockImplementation(() => {
       throw new Error("secret detail");
     });
     const out = html("**a**\n\n[b](/x)", { canOpen: () => true });
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(out).toBe('<div class="md"><p>**a**</p><p>[b](/x)</p></div>');
+    expect(out).toBe(
+      '<div class="md"><p class="md-plain">**a**\n\n[b](/x)</p></div>',
+    );
     expect(out).not.toContain("secret detail");
   });
 

@@ -15,7 +15,7 @@ import {
   parseBlocks,
   parseInline,
   parseMarkdown,
-  plainParagraphs,
+  plainText,
   safeHref,
   type Block,
   type Inline,
@@ -57,6 +57,7 @@ function oneBlockChars(block: Block): string {
     case "heading":
       return inlineChars(block.content);
     case "code":
+    case "plain":
       return block.text;
     case "rule":
       return "---";
@@ -485,10 +486,7 @@ describe("inline marks", () => {
 });
 
 describe("limits: each is formatted at the limit and plain just over it", () => {
-  const formatted = (blocks: Block[]) =>
-    blocks.some((b) => b.kind !== "paragraph");
-
-  it("answer length: 24,000 characters are formatted, 24,001 are plain paragraphs", () => {
+  it("answer length: 24,000 characters are formatted, 24,001 are plain text", () => {
     const atLimit = `**b** ${"x".repeat(23_994)}`;
     expect(atLimit).toHaveLength(24_000);
     expect(
@@ -497,9 +495,7 @@ describe("limits: each is formatted at the limit and plain just over it", () => 
       kind: "strong",
     });
     const over = `${atLimit}x`;
-    expect(blockOf(over, "paragraph", parseMarkdown).content).toEqual([
-      { kind: "text", text: over },
-    ]);
+    expect(parseMarkdown(over)).toEqual([{ kind: "plain", text: over }]);
   });
 
   it("answer length is counted after control characters are removed", () => {
@@ -587,13 +583,12 @@ describe("limits: each is formatted at the limit and plain just over it", () => 
     expect(blocks.map((b) => b.kind)).toEqual(["code", "paragraph"]);
   });
 
-  it("nodes: 3,000 blocks are formatted, 3,001 are plain paragraphs of the same text", () => {
+  it("nodes: 3,000 blocks are formatted, 3,001 are plain text of the same characters", () => {
     const rules = (count: number) => Array(count).fill("---").join("\n");
     expect(parseMarkdown(rules(3000))).toHaveLength(3000);
-    const over = parseMarkdown(rules(3001));
-    expect(over).toHaveLength(1);
-    expect(blockChars(over)).toBe(rules(3001));
-    expect(formatted(over)).toBe(false);
+    expect(parseMarkdown(rules(3001))).toEqual([
+      { kind: "plain", text: rules(3001) },
+    ]);
   });
 
   it("nodes: an empty list item costs one, so 2,999 items and their list are the limit", () => {
@@ -629,8 +624,9 @@ describe("limits: each is formatted at the limit and plain just over it", () => 
     const spans = (count: number) => Array(count).fill("`a`").join(" ");
     const atLimit = blockOf(spans(1500), "paragraph", parseMarkdown).content;
     expect(atLimit.filter((n) => n.kind === "code")).toHaveLength(1500);
-    const over = blockOf(spans(1501), "paragraph", parseMarkdown).content;
-    expect(over).toEqual([{ kind: "text", text: spans(1501) }]);
+    expect(parseMarkdown(spans(1501))).toEqual([
+      { kind: "plain", text: spans(1501) },
+    ]);
   });
 
   it("nodes: a wide-row table's plain lines count, 3,000 are the limit and 3,001 are over", () => {
@@ -642,7 +638,7 @@ describe("limits: each is formatted at the limit and plain just over it", () => 
         "\n\n",
       );
     expect(parseMarkdown(answer(4))[0].kind).toBe("heading");
-    expect(parseMarkdown(answer(5))[0].kind).toBe("paragraph");
+    expect(parseMarkdown(answer(5)).map((b) => b.kind)).toEqual(["plain"]);
   });
 
   it("nodes: table cells count, 24 one-column tables of 60 rows are the limit and 25 are over", () => {
@@ -651,9 +647,13 @@ describe("limits: each is formatted at the limit and plain just over it", () => 
     expect(parseMarkdown(tables(24)).every((b) => b.kind === "table")).toBe(
       true,
     );
-    expect(parseMarkdown(tables(25)).every((b) => b.kind === "paragraph")).toBe(
-      true,
-    );
+    expect(parseMarkdown(tables(25)).map((b) => b.kind)).toEqual(["plain"]);
+  });
+
+  it("the plain text is one block, however many lines or items made it too big", () => {
+    for (const source of ["a\n".repeat(12_000), "- \n".repeat(8000)]) {
+      expect(parseMarkdown(source)).toEqual([{ kind: "plain", text: source }]);
+    }
   });
 });
 
@@ -910,6 +910,7 @@ describe("what the tree may hold", () => {
     "list",
     "table",
     "rule",
+    "plain",
   ]);
 
   const HOSTILE_ANSWER = [
@@ -960,30 +961,24 @@ describe("what the tree may hold", () => {
   });
 });
 
-describe("plainParagraphs", () => {
-  it("splits on blank lines, keeps line breaks, and reads no marks or links", () => {
-    const blocks = plainParagraphs(
-      "**a** [x](/y)\nsecond\n\n\n# not a heading",
-    );
-    expect(blocks).toEqual([
+describe("plainText", () => {
+  it("is one block of the whole cleaned text: blank lines, marks and links as written", () => {
+    expect(
+      plainText("**a** [x](/y)\nsecond\n\n\n# not a heading\n- item"),
+    ).toEqual([
       {
-        kind: "paragraph",
-        content: [
-          { kind: "text", text: "**a** [x](/y)" },
-          { kind: "break" },
-          { kind: "text", text: "second" },
-        ],
-      },
-      {
-        kind: "paragraph",
-        content: [{ kind: "text", text: "# not a heading" }],
+        kind: "plain",
+        text: "**a** [x](/y)\nsecond\n\n\n# not a heading\n- item",
       },
     ]);
   });
 
   it("cleans the text and gives nothing for blank input", () => {
-    expect(blockChars(plainParagraphs("a\u0000\u202eb\r\nc"))).toBe("ab\nc");
-    expect(plainParagraphs(" \n\n ")).toEqual([]);
+    expect(plainText("a\u0000\u202eb\r\nc")).toEqual([
+      { kind: "plain", text: "ab\nc" },
+    ]);
+    expect(plainText(" \n\n ")).toEqual([]);
+    expect(plainText("")).toEqual([]);
   });
 });
 

@@ -19,7 +19,7 @@ import {
 import {
   inlineText,
   parseMarkdown,
-  plainParagraphs,
+  plainText,
   type Align,
   type Block,
   type Inline,
@@ -66,7 +66,7 @@ export interface MarkdownProps {
  * shows its host. An in-app link is a link only when `canOpen` allows its
  * path; a plain click then calls `onNavigate`, and a modified or middle
  * click keeps the browser's own meaning. An answer that cannot be parsed
- * safely shows as plain paragraphs.
+ * safely shows as one block of plain text.
  *
  * @param props - See `MarkdownProps`.
  * @returns A `.md` container of the blocks.
@@ -86,9 +86,9 @@ function parseOrPlain(text: string): Block[] {
     return parseMarkdown(text);
   } catch {
     // An answer is outside text: whatever it contains, a failed parse must not
-    // blank the sidebar, so the words show as plain paragraphs. The error is
+    // blank the sidebar, so the words show as plain text. The error is
     // neither shown nor logged (CONSTRAINTS §6: one expected fallback).
-    return plainParagraphs(text);
+    return plainText(text);
   }
 }
 
@@ -116,6 +116,8 @@ function BlockView({ block }: { block: Block }) {
           <code>{block.text}</code>
         </pre>
       );
+    case "plain":
+      return <p className="md-plain">{block.text}</p>;
     case "rule":
       return <hr />;
   }
