@@ -154,10 +154,27 @@ A correction may be dated earlier than the entries around it, or carry counters
 that do not follow them or exceed the aircraft's totals: it records what the
 logbook says. The entry with the latest date sets the next due (on equal
 dates, the one recorded last), and the history marks it **Sets next due**.
-Correcting any other entry leaves the due limits as they are, including limits
-you entered by hand. One correction is refused: the one that would leave the
-entry that sets the next due without a counter the repeat interval needs. The
-message says which entry to correct first.
+
+The due limits are recalculated only when a correction changes the date,
+hours, cycles, landings or whether the action ends on the entry that sets the
+next due, or makes a different entry set it. A correction to that entry's
+evidence text, mechanic or method, and any correction to another entry, leaves
+all the due limits as they are, including limits you entered by hand.
+
+Two corrections are refused. One would leave the entry that sets the next due
+without a counter the repeat interval needs; the message says which entry to
+correct first. The other has hours, cycles or landings above 1,000,000, which
+is a typing slip, not a reading ("Enter compliance hours, cycles and landings
+of at most 1,000,000."). Above the aircraft's totals is allowed.
+
+After an upgrade, an administrator should review each AD whose compliance
+history was entered out of date order. The status of an action is read from
+the entry that sets its next due, so one can change without anyone editing the
+AD: an action whose latest-dated entry ends it, but a later-recorded entry does
+not, now reads **Complied**; the other way round, it now reads open. Open the
+compliance history, find the entry marked **Sets next due**, and check that it
+is the latest one in the logbook, that the status is right, and that the limits
+shown match it. Correct a wrong entry in the history.
 
 ### Reports
 

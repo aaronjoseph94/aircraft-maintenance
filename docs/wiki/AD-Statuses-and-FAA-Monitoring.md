@@ -20,8 +20,10 @@ a repeat interval is cleared. A terminating action ends the recurrence.
 
 The entry with the latest date sets a repeating limit's next due, and the AD's
 compliance history marks it **Sets next due**. On equal dates, the entry
-recorded last sets it. A correction moves the limits only when it changes
-which entry that is, or corrects that entry itself; see
+recorded last sets it. A correction moves the limits only when it changes the
+date, hours, cycles, landings or whether the action ends on the entry that
+sets the next due, or makes a different entry set it; otherwise the limits stay
+as they are, including limits you entered by hand. See
 [Correct a compliance entry](Inspections-and-ADs.md#correct-a-compliance-entry).
 
 ## FAA monitoring
