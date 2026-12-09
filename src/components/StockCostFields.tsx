@@ -4,7 +4,7 @@
  * Layer: UI. The rules and arithmetic live in src/domain/invoiceTotal.ts; the
  *   saved field stays `cost`, read by the form's own save.
  * Dependencies: react, src/domain/invoiceTotal.ts, src/domain/management.ts
- *   (Stock type), ./ui.tsx (Field).
+ *   (Stock type), ./numberEntry.ts (the guard's mark), ./ui.tsx (Field).
  *
  * The Qty field belongs to the Stock section above, so this reads it from the
  * form instead of moving it.
@@ -15,8 +15,11 @@ import {
   startUnitCostEntry,
   unitCostLine,
   type UnitCostEdit,
+  type UnitCostEntry,
+  type UnitCostField,
 } from "../domain/invoiceTotal";
 import type { Stock } from "../domain/management";
+import { clearNumberEntryMark, hasNumberEntryMark } from "./numberEntry";
 import { Field } from "./ui";
 
 const QUANTITY_FIELD = "quantity";
@@ -39,7 +42,9 @@ export function StockCostFields({ item }: { item: Stock | undefined }) {
     startUnitCostEntry,
   );
   const costInput = useRef<HTMLInputElement>(null);
+  const totalInput = useRef<HTMLInputElement>(null);
   useQuantityFromForm(costInput, edit);
+  useClearRewrittenMarks(entry, costInput, totalInput);
   const lineId = useId();
   return (
     <>
@@ -48,11 +53,12 @@ export function StockCostFields({ item }: { item: Stock | undefined }) {
           value={entry.cost}
           inputRef={costInput}
           lineId={lineId}
-          onChange={(text) => edit({ field: "cost", text })}
+          onEdit={edit}
         />
         <InvoiceTotalInput
           value={entry.total}
-          onChange={(text) => edit({ field: "total", text })}
+          inputRef={totalInput}
+          onEdit={edit}
         />
       </div>
       <p id={lineId} className="muted form-hint" aria-live="polite">
@@ -66,10 +72,12 @@ export function StockCostFields({ item }: { item: Stock | undefined }) {
 // stop Save. min stays, so a negative total is still flagged.
 function InvoiceTotalInput({
   value,
-  onChange,
+  inputRef,
+  onEdit,
 }: {
   value: string;
-  onChange: (text: string) => void;
+  inputRef: RefObject<HTMLInputElement | null>;
+  onEdit: (edit: UnitCostEdit) => void;
 }) {
   return (
     <Field
@@ -77,11 +85,12 @@ function InvoiceTotalInput({
       hint="Fills unit cost from the total and the quantity."
     >
       <input
+        ref={inputRef}
         type="number"
         min="0"
         step="any"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onEdit(readEdit("total", e.target))}
       />
     </Field>
   );
@@ -93,12 +102,12 @@ function UnitCostInput({
   value,
   inputRef,
   lineId,
-  onChange,
+  onEdit,
 }: {
   value: string;
   inputRef: RefObject<HTMLInputElement | null>;
   lineId: string;
-  onChange: (text: string) => void;
+  onEdit: (edit: UnitCostEdit) => void;
 }) {
   const id = useId();
   const hintId = `${id}-hint`;
@@ -114,7 +123,7 @@ function UnitCostInput({
         step="0.01"
         value={value}
         aria-describedby={`${hintId} ${lineId}`}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onEdit(readEdit("cost", e.target))}
       />
       <small id={hintId}>Cost of one unit, not the invoice total.</small>
     </div>
@@ -130,9 +139,33 @@ function useQuantityFromForm(
   useEffect(() => {
     const field = anchor.current?.form?.elements.namedItem(QUANTITY_FIELD);
     if (!(field instanceof HTMLInputElement)) return;
-    const read = () => edit({ field: "quantity", text: field.value });
+    const read = () => edit(readEdit("quantity", field));
     read();
     field.addEventListener("input", read);
     return () => field.removeEventListener("input", read);
   }, [anchor, edit]);
+}
+
+// The guard marks a field it refused text in before the input event that
+// carries the digits typed after it, so the mark is read as the event arrives.
+function readEdit(field: UnitCostField, input: HTMLInputElement): UnitCostEdit {
+  return { field, text: input.value, refused: hasNumberEntryMark(input) };
+}
+
+// The form clears the total and works the unit cost out without an input
+// event, so the guard never sees those writes. A mark left on either would
+// block Save on text that is gone, or flag a unit cost the person did not
+// type. It runs on each edit only: a mark the guard sets later is left alone.
+function useClearRewrittenMarks(
+  entry: UnitCostEntry,
+  costInput: RefObject<HTMLInputElement | null>,
+  totalInput: RefObject<HTMLInputElement | null>,
+) {
+  useEffect(() => {
+    const inputs = { cost: costInput.current, total: totalInput.current };
+    for (const field of entry.rewritten) {
+      const input = inputs[field];
+      if (input) clearNumberEntryMark(input);
+    }
+  }, [entry, costInput, totalInput]);
 }
