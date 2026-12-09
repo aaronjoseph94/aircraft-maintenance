@@ -564,7 +564,7 @@ describe("inventory", () => {
     it("offers an invoice total that has no name, so the save never reads it", () => {
       const html = act(inventory, "New stock item");
       const total = field(html, "Invoice total");
-      expect(total).toMatchObject({ type: "number", min: "0", step: "0.01" });
+      expect(total).toMatchObject({ type: "number", min: "0", step: "any" });
       expect(total).not.toHaveProperty("name");
       expect(html.match(/name="cost"/g)).toHaveLength(1);
       expect(html).toContain(

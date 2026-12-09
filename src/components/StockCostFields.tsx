@@ -50,23 +50,40 @@ export function StockCostFields({ item }: { item: Stock | undefined }) {
           lineId={lineId}
           onChange={(text) => edit({ field: "cost", text })}
         />
-        <Field
-          label="Invoice total"
-          hint="Fills unit cost from the total and the quantity."
-        >
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={entry.total}
-            onChange={(e) => edit({ field: "total", text: e.target.value })}
-          />
-        </Field>
+        <InvoiceTotalInput
+          value={entry.total}
+          onChange={(text) => edit({ field: "total", text })}
+        />
       </div>
       <p id={lineId} className="muted form-hint" aria-live="polite">
         {unitCostLine(entry)}
       </p>
     </>
+  );
+}
+
+// step "any": the total is never saved, so a third decimal (100.005) must not
+// stop Save. min stays, so a negative total is still flagged.
+function InvoiceTotalInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (text: string) => void;
+}) {
+  return (
+    <Field
+      label="Invoice total"
+      hint="Fills unit cost from the total and the quantity."
+    >
+      <input
+        type="number"
+        min="0"
+        step="any"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </Field>
   );
 }
 
