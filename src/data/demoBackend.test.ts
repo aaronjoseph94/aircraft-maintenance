@@ -73,6 +73,7 @@ import {
   blankAD,
   blankADTask,
   type AD,
+  type ADCompliance,
 } from "../domain/airworthiness";
 import { ConvexError } from "convex/values";
 import {
@@ -1255,6 +1256,8 @@ function adWithCompliance(): AD {
 }
 
 const CORRECTION_REASON = "Hours copied from the wrong logbook page";
+// Shorter than the 2,440 h the compliance gives, as a person may set it.
+const HAND_SET_LIMIT = 2400;
 const correctionOf = (r: AD) => ({
   kind: "correct" as const,
   uuid: r.uuid,
@@ -1317,6 +1320,38 @@ it.each<[string, Group["permissions"], string | undefined]>([
     programUuid: "demo-program",
     reason: CORRECTION_REASON,
   });
+});
+
+// ADR-0027: only a correction that changes a field the due is worked out
+// from recalculates the limits, here as the server does.
+it.each<[string, Partial<ADCompliance>, number]>([
+  [
+    "keeps a limit set by hand through a correction of the evidence text",
+    // correctionOf changes the hours, so this one gives the original's back.
+    { evidence: "Logbook page 5", hours: 2340 },
+    HAND_SET_LIMIT,
+  ],
+  [
+    "recalculates a limit set by hand when the correction changes the hours",
+    { hours: 2330 },
+    2430,
+  ],
+])("%s", async (name, patch, dueHours) => {
+  const ad = adWithCompliance();
+  ad.tasks[0].dueHours = HAND_SET_LIMIT;
+  const { backend, stored } = await demo(
+    `demo-correct-limit-${name.length}`,
+    (seed) => {
+      seed.airworthiness = [ad];
+    },
+  );
+  const command = correctionOf(ad);
+  await backend.saveAD({ ...command, entry: { ...command.entry, ...patch } });
+  const saved = (await stored()).airworthiness!.find(
+    (r) => r.uuid === ad.uuid,
+  )!;
+  expect(saved.history).toHaveLength(2);
+  expect(saved.tasks[0].dueHours).toBe(dueHours);
 });
 
 const FULL = "This record already has the maximum of 25 attachments.";

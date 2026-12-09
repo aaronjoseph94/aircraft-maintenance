@@ -402,6 +402,7 @@ it("refuses a compliance correction on another Flight Program's AD or without ma
 
 // Between the 2,200 h the compliance gives and a value no entry produces.
 const HAND_SET_HOURS = 2250;
+const HAND_SET_DATE = "2026-09-01";
 it("corrects entries out of order, once per request id, and refuses a correction that leaves the due without a counter, writing nothing", async () => {
   const t = convexTest(schema, modules),
     s = demoSnapshot();
@@ -499,6 +500,70 @@ it("corrects entries out of order, once per request id, and refuses a correction
     HAND_SET_HOURS,
   );
   expect(JSON.parse(final.audit[3].after!).tasks[0].dueHours).toBe(2100);
+});
+
+// ADR-0027: limits are recalculated only when a correction changes a field the
+// due is worked out from, so a correction to the setter's evidence text keeps
+// limits a person shortened by hand.
+it("keeps limits changed by hand through a note-only correction of the entry that sets the due, and recalculates them after an hours or date correction", async () => {
+  const t = convexTest(schema, modules),
+    s = demoSnapshot();
+  const mechanic = await t.run(async (ctx) => {
+    for (const a of s.aircraft) await ctx.db.insert("aircraft", a);
+    await ctx.db.insert("programs", s.programs![0]);
+    return memberOf(ctx, ["read", "maintenance"]);
+  });
+  const send = (command: object) =>
+    t.withIdentity({ subject: mechanic }).mutation(api.airworthiness.save, {
+      programUuid: "demo-program",
+      payload: JSON.stringify(command),
+    });
+  const ad = trackedAD(s.aircraft[0].uuid);
+  Object.assign(ad.tasks[0], { intervalDays: 365, dueHours: 2100 });
+  const taskUuid = ad.tasks[0].uuid;
+  const first = { ...complianceAt(taskUuid, 2000), date: "2026-01-10" };
+  const second = { ...complianceAt(taskUuid, 2100), date: "2026-03-10" };
+  await send({ kind: "save", record: ad });
+  await send({ kind: "comply", uuid: ad.uuid, version: 1, entry: first });
+  await send({ kind: "comply", uuid: ad.uuid, version: 2, entry: second });
+  const stored = async () => {
+    const row = (await t.run((ctx) => ctx.db.query("airworthiness").first()))!;
+    return adSchema.parse(JSON.parse(row.payload));
+  };
+  const shortenByHand = () =>
+    t.run(async (ctx) => {
+      const row = (await ctx.db.query("airworthiness").first())!;
+      const moved = adSchema.parse(JSON.parse(row.payload));
+      Object.assign(moved.tasks[0], {
+        dueHours: HAND_SET_HOURS,
+        dueDate: HAND_SET_DATE,
+      });
+      await ctx.db.patch(row._id, { payload: JSON.stringify(moved) });
+    });
+  const limits = async () => {
+    const { dueHours, dueDate } = (await stored()).tasks[0];
+    return [dueHours, dueDate];
+  };
+  const correct = async (change: object) => {
+    await send({
+      kind: "correct",
+      uuid: ad.uuid,
+      version: (await stored()).version,
+      corrects: second.uuid,
+      reason: "Checked against the logbook",
+      entry: { ...second, uuid: crypto.randomUUID(), ...change },
+    });
+  };
+
+  await shortenByHand();
+  await correct({ evidence: "Logbook page 43" });
+  expect(await limits()).toEqual([HAND_SET_HOURS, HAND_SET_DATE]);
+  expect((await stored()).history).toHaveLength(3);
+  await correct({ hours: 2090 });
+  expect(await limits()).toEqual([2190, "2027-03-10"]);
+  await shortenByHand();
+  await correct({ date: "2026-03-11" });
+  expect(await limits()).toEqual([2200, "2027-03-11"]);
 });
 
 it("has the due set by the last entry of every sample program action", async () => {
