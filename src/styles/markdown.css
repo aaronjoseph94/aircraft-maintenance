@@ -91,8 +91,13 @@
   border: 0;
   border-top: 1px solid var(--border);
 }
-/* Only this wrapper scrolls sideways, so a wide table never widens the page. */
+/* Only this wrapper scrolls sideways. It is also positioned: an outside link's
+ * hidden "opens in a new tab" words are absolutely positioned (.sr-only), and
+ * with no positioned ancestor they are placed against the page, so a link in a
+ * column scrolled out of view would leave them beyond the wrapper and widen
+ * the page itself. */
 .md .md-table {
+  position: relative;
   margin: 0 0 var(--space-3);
   max-width: 100%;
   overflow-x: auto;
