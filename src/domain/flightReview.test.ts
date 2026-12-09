@@ -223,6 +223,47 @@ describe("reviewFlight refusals", () => {
     });
   });
 
+  it("refuses totals that would fall before a component installation", () => {
+    const { s, held, input } = fixture();
+    s.management = [
+      {
+        uuid: "pump",
+        version: 1,
+        kind: "component",
+        aircraftUuid: held.aircraftUuid,
+        componentType: "Pump",
+        partNumber: "P1",
+        serial: "S1",
+        manufacturer: "",
+        notes: "",
+        trackTime: true,
+        trackCycles: false,
+        trackCalendar: false,
+        installed: true,
+        installPosition: "MAIN",
+        installedDate: "2026-01-01",
+        installedSeconds: h(1_000_000),
+        installedCycles: 0,
+        timeSinceNew: 0,
+        timeSinceOverhaul: null,
+        timeSinceRepair: null,
+        cyclesSinceNew: 0,
+        serviceDaysBase: 0,
+      },
+    ];
+    expect(
+      refusal(s, {
+        uuid: held.uuid,
+        decision: "accept",
+        reason: REASON,
+        input,
+      }),
+    ).toMatchObject({
+      message:
+        "Correction would move aircraft totals before a component installation.",
+    });
+  });
+
   // Roadmap leftover (LO-3): an administrator saw the data-integrity text
   // "Inspection component not found." and could not tell what to fix.
   it("names the inspection whose component is no longer on the aircraft", () => {

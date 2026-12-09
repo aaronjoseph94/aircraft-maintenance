@@ -1,14 +1,15 @@
 /**
  * Responsibility: Pins the fleet mutation's stored rows: an aircraft save
- *   that moves installed component baselines, and the refusals for an
- *   aircraft uuid or registration held elsewhere or a field the schema
- *   refuses.
+ *   that moves installed component baselines, who may save, a replayed
+ *   request, and the refusals for an aircraft uuid or registration held
+ *   elsewhere or a field the schema refuses.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/fleet, convex/collections, src/data/demo,
  *   src/domain/fleet, tests/fixtures/workOrders.
  */
-import { convexTest } from "convex-test";
+import { convexTest, type TestConvex } from "convex-test";
 import { it, expect } from "vitest";
+import type { Permission } from "../src/domain/model";
 import schema from "./schema";
 import { api } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
@@ -23,7 +24,9 @@ const modules = import.meta.glob([
   "!./**/*.d.ts",
 ]);
 const PROGRAM = "demo-program";
+type Convex = TestConvex<typeof schema>;
 const ADJUSTMENT_SECONDS = 360000;
+const REASON = "Verified aircraft records";
 
 // The demo program and an administrator, with an engine installed on the
 // first aircraft and a foreign aircraft holding another registration.
@@ -60,18 +63,62 @@ async function fixture() {
     return `${id}|${session}`;
   });
   const admin = t.withIdentity({ subject });
+  const command = (aircraft: unknown, requestUuid = crypto.randomUUID()) =>
+    JSON.stringify({
+      requestUuid,
+      reason: REASON,
+      action: "aircraft.save",
+      aircraft,
+    });
   const save = (aircraft: unknown) =>
     admin.mutation(api.fleet.save, {
       programUuid: PROGRAM,
-      payload: JSON.stringify({
-        requestUuid: crypto.randomUUID(),
-        reason: "Verified aircraft records",
-        action: "aircraft.save",
-        aircraft,
-      }),
+      payload: command(aircraft),
     });
-  return { t, aircraft: s.aircraft[0], engine, save };
+  return { t, aircraft: s.aircraft[0], engine, save, command, admin };
 }
+
+// A member of the demo program holding the given permissions over the first
+// aircraft only; returns a caller who has signed in as them.
+async function memberCaller(
+  t: Convex,
+  aircraftUuid: string,
+  permissions: Permission[],
+) {
+  const subject = await t.run(async (ctx) => {
+    const groupId = await ctx.db.insert("groups", {
+      programUuid: PROGRAM,
+      name: "Mechanics",
+      aircraftIds: [aircraftUuid],
+      permissions,
+    });
+    const id = await ctx.db.insert("users", {
+      name: "Mechanic",
+      active: true,
+      isAdmin: false,
+      groupIds: [groupId],
+      activeProgramUuid: PROGRAM,
+    });
+    const session = await ctx.db.insert("authSessions", {
+      userId: id,
+      expirationTime: Date.now() + 86400000,
+    });
+    return `${id}|${session}`;
+  });
+  return t.withIdentity({ subject });
+}
+
+const stored = (t: Convex, uuid: string) =>
+  t.run(async (ctx) => {
+    const row = await ctx.db
+      .query("management")
+      .withIndex("uuid", (q) => q.eq("uuid", uuid))
+      .unique();
+    return JSON.parse(row!.payload);
+  });
+
+const auditRows = (t: Convex) =>
+  t.run((ctx) => ctx.db.query("audit").collect());
 
 it("moves an installed component's baseline with the aircraft's readings", async () => {
   const { t, aircraft, engine, save } = await fixture();
@@ -132,4 +179,90 @@ it("shows an aircraft field the schema refuses as its issue text, as a ConvexErr
     name: "ConvexError",
     data: "Too small: expected string to have >=1 characters\nUse tenths of an hour.",
   });
+});
+
+it("writes an aircraft row and a row for each moved component, by the caller, with the reason and both values", async () => {
+  const { t, aircraft, engine, save } = await fixture();
+  const input = aircraftInputSchema.parse(aircraft);
+  await save({
+    ...input,
+    adjustmentSeconds: aircraft.adjustmentSeconds + ADJUSTMENT_SECONDS,
+  });
+  const rows = (await auditRows(t)).sort((x, y) =>
+    x.action.localeCompare(y.action),
+  );
+  expect(rows.map((r) => r.action)).toEqual([
+    "aircraft.updated",
+    "component.aircraft_baseline_adjusted",
+  ]);
+  const [aircraftRow, componentRow] = rows;
+  const actorId = aircraftRow.actorId;
+  expect(componentRow).toMatchObject({
+    actorId,
+    reason: REASON,
+    programUuid: PROGRAM,
+    aircraftUuid: aircraft.uuid,
+    entityUuid: engine.uuid,
+  });
+  expect(aircraftRow).toMatchObject({
+    reason: REASON,
+    programUuid: PROGRAM,
+    aircraftUuid: aircraft.uuid,
+    entityUuid: aircraft.uuid,
+  });
+  expect(JSON.parse(aircraftRow.before!).adjustmentSeconds).toBe(
+    aircraft.adjustmentSeconds,
+  );
+  expect(JSON.parse(aircraftRow.after!).adjustmentSeconds).toBe(
+    aircraft.adjustmentSeconds + ADJUSTMENT_SECONDS,
+  );
+  expect(JSON.parse(componentRow.before!).installedSeconds).toBe(
+    engine.installedSeconds,
+  );
+  expect(JSON.parse(componentRow.after!).installedSeconds).toBe(
+    engine.installedSeconds + ADJUSTMENT_SECONDS,
+  );
+});
+
+it("lets a member with maintenance on the aircraft edit it, and refuses one without", async () => {
+  const { t, aircraft, command } = await fixture();
+  const input = aircraftInputSchema.parse(aircraft);
+  const edit = { ...input, model: "Edited model" };
+  const reader = await memberCaller(t, aircraft.uuid, ["read"]);
+  await expect(
+    reader.mutation(api.fleet.save, {
+      programUuid: PROGRAM,
+      payload: command(edit),
+    }),
+  ).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "Aircraft management permission required.",
+  });
+  expect(await auditRows(t)).toHaveLength(0);
+  const mechanic = await memberCaller(t, aircraft.uuid, [
+    "read",
+    "maintenance",
+  ]);
+  await mechanic.mutation(api.fleet.save, {
+    programUuid: PROGRAM,
+    payload: command(edit),
+  });
+  expect((await auditRows(t)).map((r) => r.action)).toEqual([
+    "aircraft.updated",
+  ]);
+});
+
+it("writes nothing twice for a replayed request id", async () => {
+  const { t, aircraft, engine, command, admin } = await fixture();
+  const input = aircraftInputSchema.parse(aircraft);
+  const payload = command({
+    ...input,
+    adjustmentSeconds: aircraft.adjustmentSeconds + ADJUSTMENT_SECONDS,
+  });
+  await admin.mutation(api.fleet.save, { programUuid: PROGRAM, payload });
+  const rows = (await auditRows(t)).length;
+  const version = (await stored(t, engine.uuid)).version;
+  await admin.mutation(api.fleet.save, { programUuid: PROGRAM, payload });
+  expect(await auditRows(t)).toHaveLength(rows);
+  expect((await stored(t, engine.uuid)).version).toBe(version);
 });
