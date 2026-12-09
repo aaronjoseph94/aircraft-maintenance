@@ -8,7 +8,6 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  changesDueInputs,
   DUE_INPUT_FIELDS,
   dueAfterCorrection,
   dueFrom,
@@ -16,6 +15,7 @@ import {
   hasInterval,
   MISSING_COUNTER_MESSAGE,
   missingDueCounters,
+  movesDue,
 } from "./adDue";
 import {
   adComplianceSchema,
@@ -180,13 +180,16 @@ describe("dueFrom", () => {
   });
 });
 
+// An action that repeats by days, hours, cycles and landings: every due input
+// of an entry feeds one of its limits.
+const EVERY_INTERVAL = action({
+  intervalDays: 30,
+  intervalHours: 100,
+  intervalCycles: 50,
+  intervalLandings: 20,
+});
+
 describe("DUE_INPUT_FIELDS", () => {
-  const EVERY_INTERVAL = action({
-    intervalDays: 30,
-    intervalHours: 100,
-    intervalCycles: 50,
-    intervalLandings: 20,
-  });
   // Every field of the stored entry has a value, so each can be varied.
   const SAMPLE = entry({
     corrects: crypto.randomUUID(),
@@ -224,17 +227,17 @@ describe("DUE_INPUT_FIELDS", () => {
   });
 });
 
-describe("changesDueInputs", () => {
+describe("movesDue", () => {
   it.each([
-    ["date", { date: "2026-01-11" }],
-    ["hours", { hours: 1001 }],
-    ["hours made blank", { hours: null }],
-    ["cycles", { cycles: 501 }],
-    ["landings", { landings: 301 }],
-    ["landings made blank", { landings: null }],
-    ["the action ended", { terminatedBy: "Replaced per (h)" }],
-  ])("is true when a correction changes the %s", (_name, patch) => {
-    expect(changesDueInputs(entry(), entry(patch))).toBe(true);
+    ["the date", { date: "2026-01-11" }],
+    ["the hours", { hours: 1001 }],
+    ["the hours, made blank", { hours: null }],
+    ["the cycles", { cycles: 501 }],
+    ["the landings", { landings: 301 }],
+    ["the landings, made blank", { landings: null }],
+    ["whether the action ended", { terminatedBy: "Replaced per (h)" }],
+  ])("is true when a correction changes %s", (_name, patch) => {
+    expect(movesDue(EVERY_INTERVAL, entry(), entry(patch))).toBe(true);
   });
 
   it.each([
@@ -244,22 +247,49 @@ describe("changesDueInputs", () => {
     ["the mechanic", { mechanic: "Another mechanic" }],
     ["the certificate", { certificate: "99999" }],
     ["the evidence", { evidence: "Logbook page 43" }],
-  ])("is false when a correction changes only the %s", (_name, patch) => {
-    expect(changesDueInputs(entry(), entry(patch))).toBe(false);
+  ])("is false when a correction changes only %s", (_name, patch) => {
+    expect(movesDue(EVERY_INTERVAL, entry(), entry(patch))).toBe(false);
   });
 
   it("reads landings never recorded as landings left blank, and an ended action by whether it ends", () => {
-    expect(
-      changesDueInputs(
-        entry({ landings: undefined }),
-        entry({ landings: null }),
-      ),
-    ).toBe(false);
+    const blank = movesDue(
+      EVERY_INTERVAL,
+      entry({ landings: undefined }),
+      entry({ landings: null }),
+    );
+    expect(blank).toBe(false);
     const ended = entry({ terminatedBy: "Replaced per (h)" });
-    expect(
-      changesDueInputs(ended, entry({ terminatedBy: "Replaced per (j)" })),
-    ).toBe(false);
+    const reworded = entry({ terminatedBy: "Replaced per (j)" });
+    expect(movesDue(EVERY_INTERVAL, ended, reworded)).toBe(false);
+    // An entry that stops ending the action gives limits again.
+    expect(movesDue(EVERY_INTERVAL, ended, entry())).toBe(true);
   });
+
+  // The limits an action takes from an entry count from the date only for a
+  // day interval, and from a counter only for an interval in that counter.
+  it.each([
+    ["days", { intervalDays: 30 }, { date: "2026-01-11" }],
+    ["hours", { intervalHours: 100 }, { hours: 1001 }],
+    ["cycles", { intervalCycles: 50 }, { cycles: 501 }],
+    ["landings", { intervalLandings: 20 }, { landings: 301 }],
+  ])(
+    "is true for a change an action repeating by %s counts from",
+    (_unit, interval, patch) => {
+      expect(movesDue(action(interval), entry(), entry(patch))).toBe(true);
+    },
+  );
+
+  it.each([
+    ["days", { intervalDays: 30 }, { hours: 1001, cycles: 501, landings: 301 }],
+    ["hours", { intervalHours: 100 }, { date: "2026-01-11", cycles: 501 }],
+    ["cycles", { intervalCycles: 50 }, { date: "2026-01-11", hours: 1001 }],
+    ["landings", { intervalLandings: 20 }, { date: "2026-01-11", hours: 1001 }],
+  ])(
+    "is false for a change an action repeating by %s does not count from",
+    (_unit, interval, patch) => {
+      expect(movesDue(action(interval), entry(), entry(patch))).toBe(false);
+    },
+  );
 });
 
 describe("hasInterval", () => {
@@ -349,16 +379,61 @@ describe("dueAfterCorrection", () => {
     expect(after(1, { workOrderUuid: "wo-1" })).toBeUndefined();
   });
 
-  it("recalculates when the correction to the setter changes a counter it feeds the due", () => {
-    expect(after(1, { cycles: 510 })).toEqual(LIMITS_FROM_E2);
-    expect(after(1, { landings: 310 })).toEqual(LIMITS_FROM_E2);
+  it("recalculates when the correction to the setter changes a date or counter an interval of the action counts from", () => {
+    const every = (patch: Partial<ADCompliance>) =>
+      after(1, patch, [E1, E2], EVERY_INTERVAL);
+    expect(every({ cycles: 510 })).toEqual({
+      dueDate: "2026-04-09",
+      dueHours: 1200,
+      dueCycles: 560,
+      dueLandings: 320,
+    });
+    expect(every({ landings: 310 })?.dueLandings).toBe(330);
+    expect(every({ date: "2026-03-11" })?.dueDate).toBe("2026-04-10");
   });
 
-  it("does not refuse a note-only correction of a setter that lacks a counter, since nothing is recalculated", () => {
+  it("leaves every limit alone when the corrected date or counter is one no interval of the action counts from", () => {
+    // A counts hours and days only: cycles and landings cannot move its due.
+    expect(after(1, { cycles: 510 })).toBeUndefined();
+    expect(after(1, { landings: 310 })).toBeUndefined();
+    const hoursOnly = action({ intervalHours: 100 });
+    const daysOnly = action({ intervalDays: 365 });
+    const on = (t: ADTask, patch: Partial<ADCompliance>) =>
+      after(1, patch, [E1, E2], t);
+    expect(on(hoursOnly, { date: "2026-03-11" })).toBeUndefined();
+    expect(on(hoursOnly, { cycles: 510, landings: 310 })).toBeUndefined();
+    expect(on(daysOnly, { hours: 1090 })).toBeUndefined();
+    // The same corrections do move what the action counts from.
+    expect(on(hoursOnly, { hours: 1090 })?.dueHours).toBe(1190);
+    expect(on(daysOnly, { date: "2026-03-11" })?.dueDate).toBe("2027-03-11");
+  });
+
+  it("leaves the limits alone on a tie that only moves the date of an action with no day interval", () => {
+    const hoursOnly = action({ intervalHours: 100 });
+    // E2 stays the setter on the tie, and its due counts from its hours only.
+    expect(after(1, { date: "2026-01-10" }, [E1, E2], hoursOnly)).toBe(
+      undefined,
+    );
+    expect(after(0, { date: "2026-03-10" }, [E1, E2], hoursOnly)).toBe(
+      undefined,
+    );
+  });
+
+  it("recalculates when the setter stops ending the action, and not for another reading of what ended it", () => {
+    const ended = entry({ ...E2, terminatedBy: "Replaced per (h)" });
+    expect(after(1, { terminatedBy: "" }, [E1, ended])).toEqual(LIMITS_FROM_E2);
+    expect(
+      after(1, { terminatedBy: "Replaced per (j)" }, [E1, ended]),
+    ).toBeUndefined();
+  });
+
+  it("does not refuse a correction of a setter that lacks a counter when nothing is recalculated", () => {
     const bare = entry({ date: "2026-03-10", hours: null });
     expect(
       after(1, { evidence: "Logbook page 43" }, [E1, bare]),
     ).toBeUndefined();
+    // Cycles are not what A counts from, so the missing hours stay missing.
+    expect(after(1, { cycles: 510 }, [E1, bare])).toBeUndefined();
   });
 
   it("leaves the limits alone when another entry sets the due before and after", () => {

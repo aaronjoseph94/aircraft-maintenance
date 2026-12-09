@@ -632,6 +632,67 @@ describe("AD compliance corrections need no order (ADR-0027)", () => {
     expect(limits()).toEqual(SHORTENED);
   });
 
+  // An action that counts hours only. E3, dated 2026-05-01, sets the due at
+  // 2,300 h, which would give 2,400 h; a person set 2,350 h and a date that has
+  // passed by hand, so the action reads Overdue. The demo aircraft reads
+  // 2,341.2 h.
+  function hoursOnly() {
+    const fixture = tableFixture({ intervalDays: null });
+    const e3 = fixture.comply({ date: "2026-05-01", hours: 2300 });
+    fixture.byHand({ dueHours: 2350, dueDate: "2026-09-01" });
+    const status = () =>
+      adTaskStatus(
+        fixture.s,
+        current(fixture.s),
+        current(fixture.s).tasks[0],
+        "2026-12-01",
+      );
+    return { ...fixture, e3, status };
+  }
+
+  it.each([
+    ["cycles", { cycles: 7 }],
+    ["landings", { landings: 12 }],
+    ["date", { date: "2026-05-02" }],
+    [
+      "cycles, landings and date",
+      { cycles: 7, landings: 12, date: "2026-05-02" },
+    ],
+  ])(
+    "keeps limits set by hand, and the Overdue status, when the correction to the setter changes only the %s, which the action does not count from",
+    (_name, patch) => {
+      const { e3, correct, limits, status } = hoursOnly();
+      expect(status()).toBe("Overdue");
+      correct(e3, patch);
+      expect(limits()).toEqual({ dueHours: 2350, dueDate: "2026-09-01" });
+      expect(status()).toBe("Overdue");
+    },
+  );
+
+  it("recalculates, and the status moves on, when the correction changes the hours the action counts from", () => {
+    const { e3, correct, limits, status } = hoursOnly();
+    correct(e3, { hours: 2290 });
+    expect(limits()).toEqual({ dueHours: 2390, dueDate: "" });
+    expect(status()).toBe("Scheduled");
+  });
+
+  it.each([
+    ["E2 dated onto E1's day", "e2", { date: "2026-01-10" }],
+    ["E1 dated onto E2's day", "e1", { date: "2026-03-10" }],
+  ] as const)(
+    "keeps limits set by hand when a tie, with %s, only moves a date of an action with no day interval",
+    (_name, which, patch) => {
+      const fixture = tableFixture({ intervalDays: null });
+      fixture.byHand({ dueHours: 1150, dueDate: "2026-09-01" });
+      fixture.correct(fixture[which], patch);
+      // E2 sets the due on the tie, and its hours did not change.
+      expect(fixture.limits()).toEqual({
+        dueHours: 1150,
+        dueDate: "2026-09-01",
+      });
+    },
+  );
+
   it("row 7: refuses E2 with its hours blank, since it sets the due", () => {
     const { s, e2, correct } = tableFixture();
     const before = structuredClone(current(s));

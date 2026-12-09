@@ -112,28 +112,47 @@ export const DUE_INPUT_FIELDS = [
   "terminatedBy",
 ] as const satisfies readonly (keyof ADCompliance)[];
 
+type DueInput = (typeof DUE_INPUT_FIELDS)[number];
+
+// The interval of an action that counts from each due input. An input its
+// action has no interval for cannot move that action's due.
+const INTERVAL_OF_INPUT = {
+  date: "intervalDays",
+  hours: "intervalHours",
+  cycles: "intervalCycles",
+  landings: "intervalLandings",
+} as const satisfies Record<Exclude<DueInput, "terminatedBy">, keyof ADTask>;
+
 /**
- * Whether a correction changes a field the due is worked out from.
+ * Whether a correction to the entry that sets an action's due moves the
+ * limits that entry gives: it changes a field in {@link DUE_INPUT_FIELDS}
+ * that one of the action's own intervals counts from, or it starts or stops
+ * ending the action. The date counts for a day interval only, and each
+ * counter for an interval in that counter only.
  *
+ * @param t - The action.
  * @param before - The entry as it stood.
  * @param after - The correction that replaces it.
- * @returns True when {@link DUE_INPUT_FIELDS} differ. Landings never recorded
- *   read as left blank, and an entry that ends the action differs only by
- *   whether it does, not by what it says ended it.
+ * @returns True when {@link dueFrom} would give other limits, or give limits
+ *   where it gave none. Landings never recorded read as left blank, and an
+ *   entry that ends the action differs only by whether it does, not by what
+ *   it says ended it.
  */
-export function changesDueInputs(before: ADCompliance, after: ADCompliance) {
-  return DUE_INPUT_FIELDS.some(
-    (k) => dueInput(before, k) !== dueInput(after, k),
-  );
+export function movesDue(t: ADTask, before: ADCompliance, after: ADCompliance) {
+  return DUE_INPUT_FIELDS.some((k) => {
+    if (k !== "terminatedBy" && !t[INTERVAL_OF_INPUT[k]]) return false;
+    return dueInput(before, k) !== dueInput(after, k);
+  });
 }
 
 /**
  * The due limits an action takes when one of its entries is corrected. They
- * are recalculated only when the correction changes what sets the due: the
- * corrected entry sets it and a field in {@link DUE_INPUT_FIELDS} changed, or
- * another entry takes over the setting. Any other correction, including one
- * to the setter's evidence or mechanic, leaves all four limits as they are,
- * even ones changed by hand since.
+ * are recalculated only when the correction moves what the action's due is
+ * worked out from: the corrected entry sets the due and {@link movesDue}, or
+ * another entry takes over the setting. Any other correction leaves all four
+ * limits as they are, even ones changed by hand since: one to the setter's
+ * evidence or mechanic, or to a date or counter no interval of the action
+ * counts from, cannot change the limits {@link dueFrom} gives.
  *
  * @param t - The action.
  * @param entries - Its compliance as corrected before this correction, in the
@@ -158,8 +177,8 @@ export function dueAfterCorrection(
   const after = dueSettingEntry(entries.map((h, i) => (i === at ? entry : h)));
   if (!after || !hasInterval(t) || after.terminatedBy) return undefined;
   const takenOver = !before || originalOf(after) !== originalOf(before);
-  const setterChanged = after === entry && changesDueInputs(entries[at], entry);
-  if (!takenOver && !setterChanged) return undefined;
+  const setterMoved = after === entry && movesDue(t, entries[at], entry);
+  if (!takenOver && !setterMoved) return undefined;
   const missing = missingDueCounters(t, after);
   if (missing.length && after === entry)
     throw new Rejection(MISSING_COUNTER_MESSAGE);
@@ -176,7 +195,7 @@ function originalOf(h: ADCompliance) {
 }
 
 // A value of a due input as corrections compare it.
-function dueInput(h: ADCompliance, key: (typeof DUE_INPUT_FIELDS)[number]) {
+function dueInput(h: ADCompliance, key: DueInput) {
   return key === "terminatedBy" ? !!h.terminatedBy : (h[key] ?? null);
 }
 
