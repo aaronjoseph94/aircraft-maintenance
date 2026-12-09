@@ -1,8 +1,9 @@
 /**
  * Responsibility: Previews what saving an aircraft would leave in
  *   disagreement: the recorded values its new totals fall below, the
- *   inspections it could not check, and the installed components whose
- *   installation reading stops at zero.
+ *   inspections it could not check, the installed components whose
+ *   installation reading stops at zero, and the inspections it would leave
+ *   unreadable, which refuse the save.
  * Layer: Domain. Pure; it runs the real save on a copy of the snapshot, so it
  *   never differs from what the save does. No I/O, no React.
  * Dependencies: zod (ZodError), src/domain/fleet.ts (the save),
@@ -16,7 +17,11 @@
 import { ZodError } from "zod";
 import type { Component } from "./components";
 import { applyFleet, type FleetCommand } from "./fleet";
-import { checkTotals, type TotalsConflict } from "./management/counters";
+import {
+  checkTotals,
+  InspectionsLeftUnmeasurable,
+  type TotalsConflict,
+} from "./management/counters";
 import type { Aircraft, Snapshot } from "./model";
 import { Rejection } from "./rejection";
 
@@ -37,8 +42,8 @@ export interface AircraftCorrectionReview {
   conflicts: TotalsConflict[];
   /**
    * The inspections that could not be measured, so are not in `conflicts`.
-   * The save does not measure inspections, so nothing else would tell the
-   * person that these were left unchecked.
+   * The save refuses only an inspection it would newly leave unreadable, so
+   * nothing else would tell the person that these were left unchecked.
    */
   unchecked: string[];
   /**
@@ -46,6 +51,12 @@ export interface AircraftCorrectionReview {
    * zero, so the rest was added to their own recorded usage.
    */
   carried: CarriedComponent[];
+  /**
+   * Why the save would be refused, when the person can act on it before
+   * saving: inspections it would leave without a reading. The other fields
+   * are empty then, since nothing would be saved.
+   */
+  refusal?: string;
 }
 
 /**
@@ -56,9 +67,10 @@ export interface AircraftCorrectionReview {
  * @param s - The workspace the person is editing in.
  * @param command - The aircraft save the form would send.
  * @param now - The time of the save, for the change log of the copy.
- * @returns The review, empty when nothing disagrees; `undefined` only when
- *   the save would be refused or the form does not parse, because the save's
- *   own message says what to do.
+ * @returns The review, empty when nothing disagrees, or carrying `refusal`
+ *   when the save would leave inspections without a reading; `undefined` when
+ *   the save would be refused for another reason or the form does not parse,
+ *   because the save's own message says what to do.
  */
 export function reviewAircraftCorrection(
   s: Snapshot,
@@ -74,9 +86,17 @@ export function reviewAircraftCorrection(
       carried: carriedComponents(s, saved.components),
     };
   } catch (error) {
-    // A refusal or a form that does not parse yet is shown by the form and
-    // the save; a review of it would only repeat that. Other errors are
-    // faults and surface.
+    // Only this refusal is told before saving: it follows from an option
+    // ticked off, not from a reading still being typed. The form and the
+    // save show every other refusal, and a form that does not parse yet;
+    // other errors are faults and surface.
+    if (error instanceof InspectionsLeftUnmeasurable)
+      return {
+        conflicts: [],
+        unchecked: [],
+        carried: [],
+        refusal: error.message,
+      };
     if (error instanceof Rejection || error instanceof ZodError)
       return undefined;
     throw error;

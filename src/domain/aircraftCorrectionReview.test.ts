@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins the preview of an aircraft save: what the new totals
  *   fall below, the inspections it could not check, which components carry
- *   a remainder, when there is nothing to preview, and that the workspace is
- *   left as it was.
+ *   a remainder, the refusal of a save that would leave an inspection
+ *   unreadable, when there is nothing else to preview, and that the
+ *   workspace is left as it was.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: ./aircraftCorrectionReview, ./fleet, ./airworthiness,
  *   ./components, ./model, src/data/demo.ts (fixture).
@@ -243,6 +244,40 @@ describe("reviewAircraftCorrection", () => {
     ).toBeUndefined();
     s.user.active = false;
     expect(reviewAircraftCorrection(s, lowered(s, {}), NOW)).toBeUndefined();
+  });
+
+  it("gives the refusal for a save that would leave an inspection unreadable, with no counter changed", () => {
+    const s = demoSnapshot();
+    s.aircraft[0] = {
+      ...s.aircraft[0],
+      helicopter: true,
+      currentCyclicHobbs: 100 * HOUR,
+    };
+    s.inspections = [
+      {
+        ...s.inspections[0],
+        aircraftUuid: s.aircraft[0].uuid,
+        reference: "Phase 2",
+        dueSeconds: 200 * HOUR,
+        usageMeter: "collective",
+      },
+    ];
+    const command: FleetCommand = {
+      requestUuid: crypto.randomUUID(),
+      reason: "Verified aircraft records",
+      action: "aircraft.save",
+      aircraft: {
+        ...aircraftInputSchema.parse(s.aircraft[0]),
+        helicopter: false,
+      },
+    };
+    expect(reviewAircraftCorrection(s, command, NOW)).toEqual({
+      conflicts: [],
+      unchecked: [],
+      carried: [],
+      refusal:
+        "Saving would leave no collective hourmeter reading for the inspections measured on it: Phase 2. Change or remove those inspections under Inspections first, or keep Helicopter selected with a Collective hourmeter reading.",
+    });
   });
 
   it("has nothing to preview while the form does not parse", () => {
