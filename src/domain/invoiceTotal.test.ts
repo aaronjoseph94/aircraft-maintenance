@@ -1,12 +1,20 @@
 /**
- * Responsibility: Pins how an invoice total becomes the cost of one unit:
- *   rounding to the cent, and the totals and quantities that give no result.
+ * Responsibility: Pins how an invoice total becomes the cost of one unit
+ *   (rounding to the cent, and the totals and quantities that give no result)
+ *   and how the stock form's Unit cost, Invoice total and Qty fields answer
+ *   each edit.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/invoiceTotal.ts, src/domain/management.ts
  *   (stockSchema).
  */
 import { describe, expect, it } from "vitest";
-import { unitCostFromTotal } from "./invoiceTotal";
+import {
+  editUnitCost,
+  startUnitCostEntry,
+  unitCostFromTotal,
+  unitCostLine,
+  type UnitCostEdit,
+} from "./invoiceTotal";
 import { stockSchema } from "./management";
 
 const isStoredCost = (cost: number | undefined) =>
@@ -89,4 +97,121 @@ describe("unitCostFromTotal", () => {
     expect(isStoredCost(unitCostFromTotal(9e13, 1))).toBe(true);
     expect(isStoredCost(unitCostFromTotal(9e13, 7))).toBe(true);
   });
+});
+
+const QUANTITY_NEEDED = "Enter the quantity to work out the unit cost.";
+
+// The fields after the edits, from a new stock item with nothing typed.
+function typed(...edits: [UnitCostEdit["field"], string][]) {
+  return edits.reduce(
+    (entry, [field, text]) => editUnitCost(entry, { field, text }),
+    startUnitCostEntry(),
+  );
+}
+
+describe("a stock item's unit cost field", () => {
+  it("shows the stored cost, with no invoice total, on a saved item", () => {
+    expect(startUnitCostEntry(12.5)).toEqual({
+      cost: "12.5",
+      total: "",
+      quantity: "",
+    });
+    expect(startUnitCostEntry(0).cost).toBe("0");
+    expect(startUnitCostEntry().cost).toBe("");
+    expect(unitCostLine(startUnitCostEntry(12.5))).toBe("");
+  });
+
+  it("works the unit cost out from the total and the quantity", () => {
+    expect(typed(["total", "100"], ["quantity", "3"]).cost).toBe("33.33");
+    expect(typed(["quantity", "4"], ["total", "100"]).cost).toBe("25.00");
+    expect(typed(["total", " 100 "], ["quantity", "3"]).cost).toBe("33.33");
+    expect(typed(["total", "0"], ["quantity", "3"]).cost).toBe("0.00");
+  });
+
+  // [total, quantity, line]
+  const LINES: [string, string, string][] = [
+    ["99.99", "3", "Unit cost 33.33 × 3 = 99.99"],
+    ["100", "4", "Unit cost 25.00 × 4 = 100.00"],
+    ["100", "3", "Unit cost 33.33 × 3 = 99.99 (1 cent rounding)"],
+    ["100", "7", "Unit cost 14.29 × 7 = 100.03 (3 cents rounding)"],
+    ["0.01", "3", "Unit cost 0.00 × 3 = 0.00 (1 cent rounding)"],
+    ["10", "2.5", "Unit cost 4.00 × 2.5 = 10.00"],
+  ];
+  it.each(LINES)("reads %s over %s as: %s", (total, quantity, line) => {
+    const entry = typed(["total", total], ["quantity", quantity]);
+    expect(unitCostLine(entry)).toBe(line);
+  });
+
+  it("recomputes when the quantity changes while a total is typed", () => {
+    const entry = typed(["total", "100"], ["quantity", "3"]);
+    expect(editUnitCost(entry, { field: "quantity", text: "4" }).cost).toBe(
+      "25.00",
+    );
+  });
+
+  it("leaves the cost alone when the quantity changes with no total", () => {
+    const entry = typed(["cost", "10"], ["quantity", "5"]);
+    expect(entry.cost).toBe("10");
+    expect(editUnitCost(entry, { field: "quantity", text: "9" }).cost).toBe(
+      "10",
+    );
+    const saved = editUnitCost(startUnitCostEntry(12.5), {
+      field: "quantity",
+      text: "3",
+    });
+    expect(saved.cost).toBe("12.5");
+    expect(unitCostLine(saved)).toBe("");
+  });
+
+  it("keeps the person's own unit cost and clears the total", () => {
+    const worked = typed(["total", "100"], ["quantity", "3"]);
+    const entry = editUnitCost(worked, { field: "cost", text: "40" });
+    expect(entry).toEqual({ cost: "40", total: "", quantity: "3" });
+    expect(unitCostLine(entry)).toBe("");
+    // A later quantity change does not bring the old total back.
+    expect(editUnitCost(entry, { field: "quantity", text: "5" }).cost).toBe(
+      "40",
+    );
+  });
+
+  it("keeps the last cost when the total is cleared", () => {
+    const worked = typed(["total", "100"], ["quantity", "3"]);
+    const entry = editUnitCost(worked, { field: "total", text: "" });
+    expect(entry.cost).toBe("33.33");
+    expect(unitCostLine(entry)).toBe("");
+  });
+
+  it.each(["", "0", "-2", "abc"])(
+    "asks for the quantity when a total is typed and Qty is %j",
+    (quantity) => {
+      const entry = typed(
+        ["cost", "9"],
+        ["total", "100"],
+        ["quantity", quantity],
+      );
+      expect(entry.cost).toBe("9");
+      expect(unitCostLine(entry)).toBe(QUANTITY_NEEDED);
+    },
+  );
+
+  it("keeps a worked-out cost when the quantity is then cleared", () => {
+    const worked = typed(["total", "100"], ["quantity", "3"]);
+    const entry = editUnitCost(worked, { field: "quantity", text: "" });
+    expect(entry.cost).toBe("33.33");
+    expect(unitCostLine(entry)).toBe(QUANTITY_NEEDED);
+  });
+
+  it("says nothing before a total is typed, whatever Qty holds", () => {
+    expect(unitCostLine(typed(["quantity", ""]))).toBe("");
+    expect(unitCostLine(typed(["quantity", "0"]))).toBe("");
+  });
+
+  it.each(["-5", "abc", "NaN", "Infinity", "1e300", "9.1e13"])(
+    "never puts a cost in the field for a total of %j",
+    (total) => {
+      const entry = typed(["cost", "9"], ["quantity", "2"], ["total", total]);
+      expect(entry.cost).toBe("9");
+      expect(unitCostLine(entry)).toBe("");
+    },
+  );
 });

@@ -1,7 +1,8 @@
 /**
  * Responsibility: Works out the cost of one stock unit from an invoice total
- *   and the quantity it covers.
- * Layer: Domain. Pure functions over numbers; no I/O, no React.
+ *   and the quantity it covers, and answers each edit of the stock form's
+ *   Unit cost, Invoice total and Qty fields.
+ * Layer: Domain. Pure functions over numbers and field text; no I/O, no React.
  * Dependencies: src/domain/costs/units.ts (CENTS_PER_DOLLAR).
  *
  * A stock lot stores the cost of one unit and values the lot at that cost
@@ -24,7 +25,7 @@ export function unitCostFromTotal(
   quantity: number,
 ): number | undefined {
   if (!Number.isFinite(total) || total < 0) return undefined;
-  if (!Number.isFinite(quantity) || quantity <= 0) return undefined;
+  if (!isUsableQuantity(quantity)) return undefined;
   // A total typed with a third decimal is rounded to the cent first, on the
   // number the browser hands over: 1.005 is held just below the half cent, so
   // it counts as 100 cents, not 101.
@@ -33,4 +34,110 @@ export function unitCostFromTotal(
   // stock lot records (stockSchema), so nothing is lost by refusing it here.
   if (!Number.isSafeInteger(totalCents)) return undefined;
   return Math.round(totalCents / quantity) / CENTS_PER_DOLLAR;
+}
+
+/** The fields the stock form's cost section reads or changes. */
+export type UnitCostField = "cost" | "total" | "quantity";
+
+/**
+ * The text of the three fields. Only `cost` is saved: `total` and `quantity`
+ * (the Qty field, kept here so the total can be divided by it) are inputs to
+ * the working.
+ */
+export interface UnitCostEntry {
+  cost: string;
+  total: string;
+  quantity: string;
+}
+
+/** One edit: the field the person changed and the text it now holds. */
+export interface UnitCostEdit {
+  field: UnitCostField;
+  text: string;
+}
+
+/**
+ * The fields of a stock item that is opened.
+ *
+ * @param storedCost - The unit cost the item records, if any.
+ * @returns The stored cost as the field shows it, an empty total, and a
+ *   quantity not yet read from the form.
+ */
+export function startUnitCostEntry(storedCost?: number): UnitCostEntry {
+  const cost = storedCost === undefined ? "" : String(storedCost);
+  return { cost, total: "", quantity: "" };
+}
+
+/**
+ * The fields after the person edits one.
+ *
+ * Typing a unit cost clears the total: the person's number wins, and nothing
+ * is recalculated behind it. Editing the total or the quantity sets the unit
+ * cost from the total, but only while a total is typed and both numbers give
+ * a result; otherwise the unit cost stays as it is and nothing is refused.
+ *
+ * @param entry - The fields before the edit.
+ * @param edit - The field changed and its new text.
+ * @returns The fields after, with a worked-out unit cost to the cent.
+ */
+export function editUnitCost(
+  entry: UnitCostEntry,
+  edit: UnitCostEdit,
+): UnitCostEntry {
+  if (edit.field === "cost") return { ...entry, cost: edit.text, total: "" };
+  const edited =
+    edit.field === "total"
+      ? { ...entry, total: edit.text }
+      : { ...entry, quantity: edit.text };
+  const unitCost = workedOutCost(edited);
+  return unitCost === undefined
+    ? edited
+    : { ...edited, cost: unitCost.toFixed(2) };
+}
+
+/**
+ * The line under the cost fields.
+ *
+ * @param entry - The fields as they stand.
+ * @returns The working, such as "Unit cost 33.33 × 3 = 99.99", with how far
+ *   rounding moved the product from the typed total, such as " (1 cent
+ *   rounding)"; "Enter the quantity to work out the unit cost." when a
+ *   total is typed and the quantity is empty, zero or not a number; "" when
+ *   there is nothing to say.
+ */
+export function unitCostLine(entry: UnitCostEntry): string {
+  const unitCost = workedOutCost(entry);
+  if (unitCost !== undefined) return workingLine(unitCost, entry);
+  if (entry.total.trim() === "") return "";
+  return isUsableQuantity(amountOf(entry.quantity))
+    ? ""
+    : "Enter the quantity to work out the unit cost.";
+}
+
+const isUsableQuantity = (quantity: number) =>
+  Number.isFinite(quantity) && quantity > 0;
+
+// Blank text is NaN, not 0, so an empty field never reads as an amount.
+function amountOf(text: string): number {
+  return text.trim() === "" ? Number.NaN : Number(text);
+}
+
+function workedOutCost(entry: UnitCostEntry): number | undefined {
+  return unitCostFromTotal(amountOf(entry.total), amountOf(entry.quantity));
+}
+
+function workingLine(unitCost: number, entry: UnitCostEntry): string {
+  const quantity = amountOf(entry.quantity);
+  const unitCents = Math.round(unitCost * CENTS_PER_DOLLAR);
+  const productCents = Math.round(unitCents * quantity);
+  const totalCents = Math.round(amountOf(entry.total) * CENTS_PER_DOLLAR);
+  const [unit, product] = [dollars(unitCents), dollars(productCents)];
+  const line = `Unit cost ${unit} × ${quantity} = ${product}`;
+  const gap = Math.abs(productCents - totalCents);
+  if (gap === 0) return line;
+  return `${line} (${gap} ${gap === 1 ? "cent" : "cents"} rounding)`;
+}
+
+function dollars(cents: number): string {
+  return (cents / CENTS_PER_DOLLAR).toFixed(2);
 }
