@@ -1,0 +1,850 @@
+/**
+ * Responsibility: Parses the Markdown subset an Ask AI answer is written in
+ *   into blocks and inline marks, inside fixed size limits.
+ * Layer: UI. Pure functions; no React, no DOM, no I/O.
+ * Dependencies: none.
+ *
+ * The answer is written by an outside model that has read text people typed
+ * into records, so none of it is trusted. The tree holds only strings,
+ * numbers, booleans and the fixed unions below: raw HTML stays literal text,
+ * a link survives only as an in-app path or a plain https address, and an
+ * answer that breaks a limit comes back as plain paragraphs, never as an
+ * error. Every pattern and loop is linear in the source length: where a
+ * shorter way would backtrack, the comment says why it is written long.
+ */
+
+/** A safe link target: an in-app path, or a plain https address and its host. */
+export type SafeHref =
+  | { href: string; external: false }
+  | { href: string; external: true; host: string };
+
+/** A run of text with its inline marks. */
+export type Inline =
+  | { kind: "text"; text: string }
+  | { kind: "strong"; children: Inline[] }
+  | { kind: "em"; children: Inline[] }
+  | { kind: "code"; text: string }
+  | ({ kind: "link"; children: Inline[] } & SafeHref)
+  | { kind: "break" };
+
+/** A table column's alignment; numeric columns default to "right". */
+export type Align = "left" | "center" | "right";
+
+/** One list item: its first lines, then any nested blocks. */
+export interface ListItem {
+  content: Inline[];
+  children: Block[];
+}
+
+/** A block of an answer, in reading order. */
+export type Block =
+  | { kind: "paragraph"; content: Inline[] }
+  | { kind: "heading"; level: 3 | 4; content: Inline[] }
+  | { kind: "list"; ordered: boolean; start: number; items: ListItem[] }
+  | { kind: "table"; align: Align[]; header: Inline[][]; rows: Inline[][][] }
+  | { kind: "code"; text: string }
+  | { kind: "rule" };
+
+// The server sends at most 20,000 characters and a short note
+// (MAX_ANSWER_CHARS in convex/assistantAdapter.ts). The browser bundle must
+// not import from convex/, so the number is restated with room for the note.
+const MAX_MARKDOWN_CHARS = 24_000;
+// Four nested lists still fit the 420px sidebar; deeper lines stay in their
+// parent item as text lines, so no character is dropped.
+const MAX_LIST_DEPTH = 4;
+// Text cannot reach this depth today (a delimiter closes at its first match,
+// so five marks is the most that nest); the limit guards a later change to
+// the matchers, and a mark nested deeper is literal text.
+const MAX_INLINE_DEPTH = 6;
+// A wider table cannot be read in the sidebar; its source lines show as code.
+const MAX_TABLE_COLUMNS = 8;
+// Body rows, header and separator not counted. Over it the source lines show
+// as code, so a hostile table cannot build thousands of cells.
+const MAX_TABLE_ROWS = 60;
+// Blocks, inline nodes and table cells together. Keeps what one answer can
+// add to the page small; over it the whole answer shows as plain paragraphs.
+const MAX_NODES = 3_000;
+// Longer addresses are refused by common servers and are never an answer's
+// useful link; they are also the most room a hostile address can take.
+const MAX_HREF_CHARS = 2_000;
+// The most one link may span from its "[": an address of MAX_HREF_CHARS and
+// about a hundred characters of label and brackets.
+const MAX_LINK_SPAN = 2_100;
+const UNLIMITED_NODES = Number.POSITIVE_INFINITY;
+const NOT_SEARCHED = -2;
+const NOT_FOUND = -1;
+
+// A list nests when indented at least this far under its parent item.
+const NEST_INDENT = 2;
+const NESTED_PREFIX = " ".repeat(NEST_INDENT);
+// Sidebar answers have room for two heading sizes: #–### and ####–######.
+const SMALL_HEADING_LEVEL = 4;
+const HTTPS_PREFIX = "https://";
+const LINE_FEED = 0x0a;
+const TAB = 0x09;
+const FIRST_PRINTABLE = 0x20;
+const DELETE = 0x7f;
+
+// "-", "*", "+" or "1." / "1)" after at most any indent: "12) item" gives
+// indent 0, marker "12)".
+const LIST_MARKER = /^( *)([-*+]|\d{1,9}[.)])\s+/;
+// One to six "#" and at least one space: "## Title" matches, "#Title" and
+// "####### Title" do not.
+const HEADING_MARKER = /^(#{1,6})[ ]+/;
+const RULE = /^ {0,3}([-*_])( *\1){2,} *$/;
+const FENCE = /^ {0,3}```/;
+const SEPARATOR_CELL = /^:?-+:?$/;
+// A count, hours, money or a percentage, with an optional unit: "12",
+// "1,204.5", "$80", "45%", "12.5 h", "30 days". Registrations and dates such
+// as "18 Dec" or "2026-12-01" are text.
+const NUMERIC_CELL =
+  /^[-+−]?[$€£]?\d[\d,]*(\.\d+)?( ?(%|h|hrs?|hours?|d|days?|cycles?|qt|gal|lbs?|kg))?$/i;
+// "—" or "n/a" in a number column means no value; it does not make the
+// column text.
+const EMPTY_CELL = /^([-–—]|n\/a)$/i;
+// A path made only of the characters an app route and its query use, with
+// one leading "/": "/inspections?item=x#y" matches, "//host" does not.
+const APP_PATH = /^\/(?!\/)[\w\-./~?#=&%+]*$/;
+const ESCAPABLE = /[\\`*_[\]()#+\-.!|>]/;
+// Stands in for "\|" while a table row splits. cleanMarkdownSource removes
+// every U+0000 first, so it cannot collide with the answer's own text.
+const ESCAPED_PIPE = "\u0000";
+
+interface ParseContext {
+  /** Nodes still allowed; one object shared by every level of one parse. */
+  budget: { left: number };
+  listDepth: number;
+  inlineDepth: number;
+}
+
+interface Parsed {
+  block: Block;
+  next: number;
+}
+
+/** Thrown inside a parse that would build more than MAX_NODES nodes. */
+class NodeLimitError extends Error {}
+
+/**
+ * Parses an answer into blocks. An answer over 24,000 characters (after
+ * control characters are removed), or one that would build more than 3,000
+ * nodes, comes back as plain paragraphs instead: the reader sees the same
+ * characters, unformatted.
+ *
+ * @param source - Markdown as the model wrote it.
+ * @returns The blocks in order; blank input gives [].
+ */
+export function parseMarkdown(source: string): Block[] {
+  const cleaned = cleanMarkdownSource(source);
+  if (cleaned.length > MAX_MARKDOWN_CHARS) return plainParagraphs(cleaned);
+  try {
+    return buildBlocks(cleaned.split("\n"), newContext(MAX_NODES, 0));
+  } catch (error) {
+    // The one expected failure: more nodes than a sidebar should build. Any
+    // other error is a defect and goes on to the caller.
+    if (error instanceof NodeLimitError) return plainParagraphs(cleaned);
+    throw error;
+  }
+}
+
+/**
+ * The answer as plain text: paragraphs split on blank lines, each line
+ * break kept, no marks and no links. The fallback for an answer that cannot
+ * be formatted safely.
+ *
+ * @param source - The answer as received; control characters are removed.
+ * @returns Paragraph blocks holding only text and line breaks.
+ */
+export function plainParagraphs(source: string): Block[] {
+  const blocks: Block[] = [];
+  let lines: string[] = [];
+  for (const line of [...cleanMarkdownSource(source).split("\n"), ""]) {
+    if (line.trim()) {
+      lines.push(line);
+      continue;
+    }
+    if (lines.length > 0) blocks.push(plainParagraph(lines));
+    lines = [];
+  }
+  return blocks;
+}
+
+/**
+ * Where a link may point. An in-app path starts with one "/", holds only
+ * route characters and has no "//", backslash or ".." segment, even
+ * percent-encoded. An https address is written in lower case as "https://",
+ * has a name with a dot (no IP address), and has no user name, password or
+ * port. Anything else, such as javascript:, data:, http: or "//host", is
+ * not a link.
+ *
+ * @param target - The text between the parentheses of a link.
+ * @returns The target to use, or null when the label must render as text.
+ */
+export function safeHref(target: string): SafeHref | null {
+  const url = target.trim();
+  if (url.length === 0 || url.length > MAX_HREF_CHARS) return null;
+  if (hasUnsafeCharacter(url)) return null;
+  return url.startsWith("/") ? appPathHref(url) : httpsHref(url);
+}
+
+/**
+ * The text a run of inline nodes shows, marks removed; a line break counts
+ * as one space.
+ *
+ * @param nodes - Inline nodes from a parsed block.
+ * @returns The visible characters, in order.
+ */
+export function inlineText(nodes: Inline[]): string {
+  return nodes.map(nodeText).join("");
+}
+
+/**
+ * Parses blocks with no length or node limit, for tests that time the parser
+ * on hostile input (the limits would end such a run early).
+ *
+ * @internal
+ * @param source - Markdown; control characters are removed first.
+ * @returns The blocks in order.
+ */
+export function parseBlocks(source: string): Block[] {
+  const lines = cleanMarkdownSource(source).split("\n");
+  return buildBlocks(lines, newContext(UNLIMITED_NODES, 0));
+}
+
+/**
+ * Parses inline marks with no node limit, starting at a given nesting depth,
+ * for tests of the depth limit (text alone cannot nest past five marks).
+ *
+ * @internal
+ * @param text - One run of inline Markdown.
+ * @param depth - Marks already open around this run.
+ * @returns Nodes in order, adjacent text merged.
+ */
+export function parseInline(text: string, depth = 0): Inline[] {
+  const ctx = newContext(UNLIMITED_NODES, depth);
+  return inlineNodes(cleanMarkdownSource(text), ctx);
+}
+
+function nodeText(node: Inline): string {
+  if (node.kind === "text" || node.kind === "code") return node.text;
+  return node.kind === "break" ? " " : inlineText(node.children);
+}
+
+function newContext(limit: number, inlineDepth: number): ParseContext {
+  return { budget: { left: limit }, listDepth: 0, inlineDepth };
+}
+
+function spend(ctx: ParseContext, count = 1): void {
+  ctx.budget.left -= count;
+  if (ctx.budget.left < 0) throw new NodeLimitError("Too many Markdown nodes");
+}
+
+/* ───────────────────────────── Cleaning ───────────────────────────── */
+
+// Line ends become "\n", tabs one space, and every character that could make
+// text read differently from what is there is removed: C0 controls other
+// than newline, DEL, and the bidirectional embeddings, overrides and
+// isolates. A loop, not a regex: a pattern over control characters is a lint
+// error, and this stays one linear pass.
+function cleanMarkdownSource(source: string): string {
+  const unified = source.replace(/\r\n?/g, "\n");
+  let cleaned = "";
+  for (let i = 0; i < unified.length; i++) {
+    const code = unified.charCodeAt(i);
+    if (code === TAB) cleaned += " ";
+    else if (!isRemovedCode(code)) cleaned += unified[i];
+  }
+  return cleaned;
+}
+
+function isRemovedCode(code: number): boolean {
+  const isControl =
+    code < FIRST_PRINTABLE && code !== LINE_FEED && code !== TAB;
+  const isEmbedding = code >= 0x202a && code <= 0x202e;
+  const isIsolate = code >= 0x2066 && code <= 0x2069;
+  return isControl || code === DELETE || isEmbedding || isIsolate;
+}
+
+function plainParagraph(lines: string[]): Block {
+  const content: Inline[] = [];
+  for (const line of lines) {
+    if (content.length > 0) content.push({ kind: "break" });
+    content.push({ kind: "text", text: line });
+  }
+  return { kind: "paragraph", content };
+}
+
+/* ───────────────────────────── Links ──────────────────────────────── */
+
+// The URL parser silently drops tabs and newlines inside an address, so
+// "ht\ntps://x.example" would parse as https; any space, control or bidi
+// character left in the target means it is not a link.
+function hasUnsafeCharacter(url: string): boolean {
+  for (let i = 0; i < url.length; i++) {
+    if (isRemovedCode(url.charCodeAt(i)) || /\s/.test(url[i])) return true;
+  }
+  return false;
+}
+
+function appPathHref(url: string): SafeHref | null {
+  if (!APP_PATH.test(url) || hasPathTrick(url)) return null;
+  return { href: url, external: false };
+}
+
+// A browser or router may decode "%2F", "%5C" and "%2E" before it matches a
+// path, so an encoded "//", backslash or ".." segment is refused like the
+// plain one: each could turn an app path into another site or another route.
+function hasPathTrick(url: string): boolean {
+  const decoded = url.toLowerCase().replaceAll("%2f", "/");
+  if (decoded.includes("//") || decoded.includes("%5c")) return true;
+  const path = decoded.split(/[?#]/, 1)[0];
+  return path.split("/").some((part) => part.replaceAll("%2e", ".") === "..");
+}
+
+function httpsHref(url: string): SafeHref | null {
+  if (!url.startsWith(HTTPS_PREFIX)) return null;
+  const authority = url.slice(HTTPS_PREFIX.length).split(/[/?#]/, 1)[0];
+  if (/[:@]/.test(authority)) return null;
+  const parsed = tryParseUrl(url);
+  if (!parsed || !isPlainHost(parsed)) return null;
+  return { href: parsed.href, external: true, host: parsed.hostname };
+}
+
+// URL.canParse is missing in browsers this app still serves, so the parser
+// throws and a throw means "not a link": an expected, specific failure.
+function tryParseUrl(url: string): URL | null {
+  try {
+    return new URL(url);
+  } catch {
+    return null;
+  }
+}
+
+function isPlainHost(parsed: URL): boolean {
+  const host = parsed.hostname;
+  const labels = host.split(".");
+  const isName = labels.length >= 2 && labels.every((label) => label !== "");
+  const isIpAddress = /^[\d.]+$/.test(host) || /[:[]/.test(host);
+  const hasNoCredentialsOrPort =
+    parsed.protocol === "https:" &&
+    parsed.username === "" &&
+    parsed.password === "" &&
+    parsed.port === "";
+  return isName && !isIpAddress && hasNoCredentialsOrPort;
+}
+
+/* ───────────────────────────── Blocks ─────────────────────────────── */
+
+function buildBlocks(lines: string[], ctx: ParseContext): Block[] {
+  const blocks: Block[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (!lines[i].trim()) {
+      i++;
+      continue;
+    }
+    const parsed = parseBlockAt(lines, i, ctx);
+    spend(ctx);
+    blocks.push(parsed.block);
+    i = parsed.next;
+  }
+  return blocks;
+}
+
+function parseBlockAt(lines: string[], i: number, ctx: ParseContext): Parsed {
+  return (
+    parseFence(lines, i) ??
+    parseHeading(lines, i, ctx) ??
+    parseRule(lines, i) ??
+    parseTable(lines, i, ctx) ??
+    parseList(lines, i, ctx) ??
+    parseParagraph(lines, i, ctx)
+  );
+}
+
+function startsBlock(lines: string[], i: number): boolean {
+  const line = lines[i];
+  return (
+    FENCE.test(line) ||
+    HEADING_MARKER.test(line) ||
+    RULE.test(line) ||
+    isTopItem(line) ||
+    tableStartsAt(lines, i)
+  );
+}
+
+function parseFence(lines: string[], i: number): Parsed | null {
+  if (!FENCE.test(lines[i])) return null;
+  let end = i + 1;
+  while (end < lines.length && !FENCE.test(lines[end])) end++;
+  const text = lines.slice(i + 1, end).join("\n");
+  return { block: { kind: "code", text }, next: end + 1 };
+}
+
+function parseHeading(
+  lines: string[],
+  i: number,
+  ctx: ParseContext,
+): Parsed | null {
+  const marker = HEADING_MARKER.exec(lines[i]);
+  if (!marker) return null;
+  const level = marker[1].length >= SMALL_HEADING_LEVEL ? 4 : 3;
+  const rest = lines[i].slice(marker[0].length).trimEnd();
+  const content = inlineNodes(withoutClosingHashes(rest), ctx);
+  return { block: { kind: "heading", level, content }, next: i + 1 };
+}
+
+// A pattern with a lazy group before an optional group and "$" backtracks
+// quadratically on a line of many spaces, so the marker is matched on its own
+// and the closing run of "#" is cut by hand, only after a space:
+// "Title ##" gives "Title", "Title#" and "###" stay as they are.
+function withoutClosingHashes(text: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "#") end--;
+  const hasClosingRun = end > 0 && end < text.length && text[end - 1] === " ";
+  return hasClosingRun ? text.slice(0, end).trimEnd() : text;
+}
+
+function parseRule(lines: string[], i: number): Parsed | null {
+  return RULE.test(lines[i]) ? { block: { kind: "rule" }, next: i + 1 } : null;
+}
+
+function parseParagraph(lines: string[], i: number, ctx: ParseContext): Parsed {
+  const taken = [stripQuote(lines[i])];
+  let next = i + 1;
+  while (
+    next < lines.length &&
+    lines[next].trim() &&
+    !startsBlock(lines, next)
+  ) {
+    taken.push(stripQuote(lines[next]));
+    next++;
+  }
+  const content = inlineNodes(taken.join("\n").trim(), ctx);
+  return { block: { kind: "paragraph", content }, next };
+}
+
+// A quote reads as its text: the sidebar has no quote style to give it.
+function stripQuote(line: string): string {
+  return line.replace(/^ {0,3}> ?/, "");
+}
+
+/* ───────────────────────────── Tables ─────────────────────────────── */
+
+interface TableHead {
+  header: string[];
+  align: (Align | undefined)[];
+}
+
+// Reads only the header and separator rows: startsBlock asks this of every
+// line of a paragraph, so it must not build the table (cells and all) just
+// to learn that one begins here.
+function readTableHead(lines: string[], i: number): TableHead | null {
+  const header = splitRow(lines[i]);
+  const align = header && parseSeparator(lines[i + 1], header.length);
+  return header && align ? { header, align } : null;
+}
+
+function tableStartsAt(lines: string[], i: number): boolean {
+  return readTableHead(lines, i) !== null;
+}
+
+function parseTable(
+  lines: string[],
+  i: number,
+  ctx: ParseContext,
+): Parsed | null {
+  const head = readTableHead(lines, i);
+  if (!head) return null;
+  const columns = head.header.length;
+  const { rows, next } = collectRows(lines, i + 2);
+  if (columns > MAX_TABLE_COLUMNS || rows.length > MAX_TABLE_ROWS) {
+    const text = lines.slice(i, next).join("\n");
+    return { block: { kind: "code", text }, next };
+  }
+  const fitted = rows.map((row) => fitRow(row, columns));
+  spend(ctx, columns * (fitted.length + 1));
+  const block: Block = {
+    kind: "table",
+    align: head.align.map((a, column) => a ?? autoAlign(fitted, column)),
+    header: head.header.map((cell) => inlineNodes(cell, ctx)),
+    rows: fitted.map((row) => row.map((cell) => inlineNodes(cell, ctx))),
+  };
+  return { block, next };
+}
+
+// Rows stay as the cells the line split into: padding them to the header's
+// width happens only after the limits are checked, or a table with a very
+// wide header and thousands of one-cell rows would build millions of cells.
+function collectRows(
+  lines: string[],
+  from: number,
+): { rows: string[][]; next: number } {
+  const rows: string[][] = [];
+  let next = from;
+  while (next < lines.length) {
+    const row = splitRow(lines[next]);
+    if (!row) break;
+    rows.push(row);
+    next++;
+  }
+  return { rows, next };
+}
+
+// An escaped pipe is part of its cell; it is set aside while the row splits.
+function splitRow(line: string): string[] | null {
+  const trimmed = line.trim().replaceAll("\\|", ESCAPED_PIPE);
+  if (!trimmed.includes("|")) return null;
+  const inner = trimmed.replace(/^\|/, "").replace(/\|$/, "");
+  return inner
+    .split("|")
+    .map((cell) => cell.trim().replaceAll(ESCAPED_PIPE, "|"));
+}
+
+function parseSeparator(
+  line: string | undefined,
+  columns: number,
+): (Align | undefined)[] | null {
+  const cells = line === undefined ? null : splitRow(line);
+  if (!cells || cells.length !== columns) return null;
+  if (!cells.every((cell) => SEPARATOR_CELL.test(cell))) return null;
+  return cells.map(separatorAlign);
+}
+
+function separatorAlign(cell: string): Align | undefined {
+  const left = cell.startsWith(":");
+  const right = cell.endsWith(":");
+  if (left && right) return "center";
+  if (right) return "right";
+  return left ? "left" : undefined;
+}
+
+// GFM: a short row is padded with empty cells and a long one cut.
+function fitRow(row: string[], columns: number): string[] {
+  return Array.from({ length: columns }, (_, i) => row[i] ?? "");
+}
+
+function autoAlign(rows: string[][], column: number): Align {
+  const cells = rows
+    .map((row) => row[column])
+    .filter((cell) => cell && !EMPTY_CELL.test(cell));
+  const numeric = cells.length > 0 && cells.every((c) => NUMERIC_CELL.test(c));
+  return numeric ? "right" : "left";
+}
+
+/* ───────────────────────────── Lists ──────────────────────────────── */
+
+interface RawItem {
+  lines: string[];
+  nested: string[];
+}
+
+interface ListLine {
+  indent: number;
+  marker: string;
+  text: string;
+}
+
+type ListStep =
+  | { kind: "item"; item: ListLine }
+  | { kind: "nested" | "lazy" | "end" }
+  | { kind: "skip"; to: number };
+
+const END_OF_LIST: ListStep = { kind: "end" };
+
+function matchItem(line: string): ListLine | null {
+  const match = LIST_MARKER.exec(line);
+  if (!match) return null;
+  return {
+    indent: match[1].length,
+    marker: match[2],
+    text: line.slice(match[0].length),
+  };
+}
+
+function isTopItem(line: string): boolean {
+  const item = matchItem(line);
+  return item !== null && item.indent < NEST_INDENT;
+}
+
+function isOrderedMarker(marker: string): boolean {
+  return /\d/.test(marker);
+}
+
+function parseList(
+  lines: string[],
+  i: number,
+  ctx: ParseContext,
+): Parsed | null {
+  const first = matchItem(lines[i]);
+  if (!first || first.indent >= NEST_INDENT) return null;
+  const ordered = isOrderedMarker(first.marker);
+  const inner = { ...ctx, listDepth: ctx.listDepth + 1 };
+  const { items, next } = collectItems(lines, i, first, ordered);
+  const start = ordered ? Number.parseInt(first.marker, 10) : 1;
+  const block: Block = {
+    kind: "list",
+    ordered,
+    start,
+    items: items.map((item) => toListItem(item, inner)),
+  };
+  return { block, next };
+}
+
+function collectItems(
+  lines: string[],
+  i: number,
+  first: ListLine,
+  ordered: boolean,
+): { items: RawItem[]; next: number } {
+  let current: RawItem = { lines: [first.text], nested: [] };
+  const items = [current];
+  let next = i + 1;
+  while (next < lines.length) {
+    const step = classifyListLine(lines, next, ordered);
+    if (step.kind === "end") break;
+    if (step.kind === "skip") {
+      next = step.to;
+      continue;
+    }
+    if (step.kind === "item") {
+      current = { lines: [step.item.text], nested: [] };
+      items.push(current);
+    } else if (step.kind === "nested") current.nested.push(lines[next]);
+    else current.lines.push(lines[next].trim());
+    next++;
+  }
+  return { items, next };
+}
+
+// Indented lines belong to the last item; a blank run ends the list unless
+// another item of the same kind, or indented text, follows it.
+function classifyListLine(
+  lines: string[],
+  i: number,
+  ordered: boolean,
+): ListStep {
+  const line = lines[i];
+  const item = matchItem(line);
+  if (item && item.indent < NEST_INDENT)
+    return isOrderedMarker(item.marker) === ordered
+      ? { kind: "item", item }
+      : END_OF_LIST;
+  if (!line.trim()) return classifyBlankRun(lines, i, ordered);
+  if (line.startsWith(NESTED_PREFIX)) return { kind: "nested" };
+  return startsBlock(lines, i) ? END_OF_LIST : { kind: "lazy" };
+}
+
+// The run's end is found once and the whole run is skipped: looking ahead
+// again from every blank line of a long run is quadratic in the run's length.
+function classifyBlankRun(
+  lines: string[],
+  i: number,
+  ordered: boolean,
+): ListStep {
+  let after = i;
+  while (after < lines.length && !lines[after].trim()) after++;
+  return continuesList(lines, after, ordered)
+    ? { kind: "skip", to: after }
+    : END_OF_LIST;
+}
+
+function continuesList(lines: string[], at: number, ordered: boolean): boolean {
+  if (at >= lines.length) return false;
+  const item = matchItem(lines[at]);
+  if (!item) return lines[at].startsWith(NESTED_PREFIX);
+  return item.indent >= NEST_INDENT || isOrderedMarker(item.marker) === ordered;
+}
+
+// ctx.listDepth is the depth of the list this item belongs to. At the limit
+// an item's deeper lines stay in it as text lines, so nothing is dropped.
+function toListItem(raw: RawItem, ctx: ParseContext): ListItem {
+  if (ctx.listDepth >= MAX_LIST_DEPTH) {
+    const folded = [...raw.lines, ...raw.nested.map((line) => line.trim())];
+    return { content: inlineNodes(folded.join("\n"), ctx), children: [] };
+  }
+  const indent = commonIndent(raw.nested);
+  const nested = raw.nested.map((line) =>
+    line.slice(Math.min(indent, line.length)),
+  );
+  return {
+    content: inlineNodes(raw.lines.join("\n"), ctx),
+    children: buildBlocks(nested, ctx),
+  };
+}
+
+// A reduce, not Math.min(...lines): spreading thousands of arguments can
+// throw a RangeError.
+function commonIndent(lines: string[]): number {
+  return lines.reduce(
+    (least, line) => (line.trim() ? Math.min(least, line.search(/\S/)) : least),
+    Number.POSITIVE_INFINITY,
+  );
+}
+
+/* ──────────────────────────── Inline ──────────────────────────────── */
+
+interface InlineMatch {
+  nodes: Inline[];
+  end: number;
+}
+
+interface LinkParts {
+  label: string;
+  url: string;
+  end: number;
+}
+
+/** Where a token was last found, so a run of "[" does not search again. */
+interface TokenMemo {
+  token: string;
+  from: number;
+  at: number;
+}
+
+interface LinkScan {
+  closeLabel: TokenMemo;
+  closeUrl: TokenMemo;
+}
+
+function inlineNodes(text: string, ctx: ParseContext): Inline[] {
+  const out: Inline[] = [];
+  const scan = newLinkScan();
+  let i = 0;
+  while (i < text.length) {
+    const match = matchInlineAt(text, i, ctx, scan);
+    if (!match) {
+      pushInline(out, { kind: "text", text: text[i] }, ctx);
+      i++;
+      continue;
+    }
+    match.nodes.forEach((node) => pushInline(out, node, ctx));
+    i = match.end;
+  }
+  return out;
+}
+
+function matchInlineAt(
+  text: string,
+  i: number,
+  ctx: ParseContext,
+  scan: LinkScan,
+): InlineMatch | null {
+  const char = text[i];
+  if (char === "\\" && ESCAPABLE.test(text[i + 1] ?? ""))
+    return { nodes: [{ kind: "text", text: text[i + 1] }], end: i + 2 };
+  if (char === "\n") return { nodes: [{ kind: "break" }], end: i + 1 };
+  if (char === "`") return matchCode(text, i);
+  if (char === "!" && text[i + 1] === "[") return matchImage(text, i, scan);
+  if (char === "[") return matchLink(text, i, ctx, scan);
+  if (char === "*" || char === "_") return matchEmphasis(text, i, ctx);
+  return null;
+}
+
+function matchCode(text: string, i: number): InlineMatch | null {
+  const close = text.indexOf("`", i + 1);
+  if (close <= i + 1) return null;
+  return {
+    nodes: [{ kind: "code", text: text.slice(i + 1, close) }],
+    end: close + 1,
+  };
+}
+
+function matchLink(
+  text: string,
+  i: number,
+  ctx: ParseContext,
+  scan: LinkScan,
+): InlineMatch | null {
+  if (ctx.inlineDepth >= MAX_INLINE_DEPTH) return null;
+  const parts = splitLink(text, i, scan);
+  if (!parts) return null;
+  const deeper = { ...ctx, inlineDepth: ctx.inlineDepth + 1 };
+  const children = inlineNodes(parts.label, deeper);
+  const target = safeHref(parts.url);
+  // A refused link keeps its label: the reader sees the words, not the target.
+  const nodes: Inline[] = target
+    ? [{ kind: "link", ...target, children }]
+    : children;
+  return { nodes, end: parts.end };
+}
+
+// No images in a sidebar answer: the alternative text stands in.
+function matchImage(
+  text: string,
+  i: number,
+  scan: LinkScan,
+): InlineMatch | null {
+  const parts = splitLink(text, i + 1, scan);
+  if (!parts) return null;
+  return { nodes: [{ kind: "text", text: parts.label }], end: parts.end };
+}
+
+// A link must fit in MAX_LINK_SPAN characters from its "[" and on one line.
+// Searching the whole rest of the text from every "[" is quadratic on a long
+// run of them, so each token is searched once per run and remembered (see
+// findToken); the window is then a comparison, not a scan.
+function splitLink(text: string, i: number, scan: LinkScan): LinkParts | null {
+  const limit = i + MAX_LINK_SPAN;
+  const closeLabel = findToken(text, scan.closeLabel, i + 1);
+  if (closeLabel < 0 || closeLabel >= limit) return null;
+  const closeUrl = findToken(text, scan.closeUrl, closeLabel + 2);
+  if (closeUrl < 0 || closeUrl >= limit) return null;
+  const label = text.slice(i + 1, closeLabel);
+  const target = text.slice(closeLabel + 2, closeUrl);
+  if (label.includes("\n") || target.includes("\n")) return null;
+  const [url = ""] = target.trim().split(/\s+/);
+  return { label, url, end: closeUrl + 1 };
+}
+
+function newLinkScan(): LinkScan {
+  return {
+    closeLabel: { token: "](", from: 0, at: NOT_SEARCHED },
+    closeUrl: { token: ")", from: 0, at: NOT_SEARCHED },
+  };
+}
+
+// The first position of the token at or after `from`. Callers ask with a
+// start that never goes back, so one search answers every later question
+// until the match is passed (or, when there is none, for the rest of the run).
+function findToken(text: string, memo: TokenMemo, from: number): number {
+  const known = memo.at !== NOT_SEARCHED && from >= memo.from;
+  if (known && (memo.at === NOT_FOUND || memo.at >= from)) return memo.at;
+  memo.from = from;
+  memo.at = text.indexOf(memo.token, from);
+  return memo.at;
+}
+
+function matchEmphasis(
+  text: string,
+  i: number,
+  ctx: ParseContext,
+): InlineMatch | null {
+  if (ctx.inlineDepth >= MAX_INLINE_DEPTH) return null;
+  const char = text[i];
+  if (char === "_" && /\w/.test(text[i - 1] ?? "")) return null;
+  const delimiter = text[i + 1] === char ? char + char : char;
+  const start = i + delimiter.length;
+  let close = text.indexOf(delimiter, start);
+  // In "**due *soon***" the closing pair is the run's last two marks.
+  while (close >= 0 && text[close + delimiter.length] === char) close++;
+  const inner = text.slice(start, close);
+  if (close <= start || inner.trim() !== inner) return null;
+  const end = close + delimiter.length;
+  if (char === "_" && /\w/.test(text[end] ?? "")) return null;
+  const deeper = { ...ctx, inlineDepth: ctx.inlineDepth + 1 };
+  const kind = delimiter.length === 2 ? "strong" : "em";
+  return { nodes: [{ kind, children: inlineNodes(inner, deeper) }], end };
+}
+
+// A refused link's label nodes were counted when built and count again when
+// they join the run, so MAX_NODES is a bound, not an exact tally.
+function pushInline(out: Inline[], node: Inline, ctx: ParseContext): void {
+  const last = out.at(-1);
+  if (node.kind === "text" && last?.kind === "text") {
+    last.text += node.text;
+    return;
+  }
+  spend(ctx);
+  out.push(node);
+}
