@@ -78,7 +78,10 @@ compliance recorded on an inspection, an AD or a service requirement, or below
 a component's installation reading. The save is not refused and none of those
 records changes. Before you save, **Edit aircraft** shows "These totals are
 below recorded values on:" with the records, five at most and then "and N
-more". Correct those records afterwards.
+more". Correct those records afterwards. An inspection that cannot be compared
+with the totals (for example, it is linked to a component that is no longer
+installed) is named on its own line, "Could not be checked against these
+totals:"; correct it under **Inspections**.
 
 Installed components keep the time and cycles they read. If lowering the totals
 would take a component's installation reading below zero, the reading stops at
@@ -86,7 +89,12 @@ zero and the rest is added to the component's own time since new (and since
 overhaul and since repair, when recorded) or cycles since new. The form then
 shows "Installation readings stop at zero for:" with the components. Each
 component that changed gets its own row in Change history beside the
-aircraft's.
+aircraft's. Raising the totals later does not move the reading back: it rises
+from zero with the aircraft, and what was added to the component's own time
+stays there, so the component still reads the same time and cycles.
 
 A flight review that would move the totals below recorded compliance is still
-refused. See [Correct a flight](Flight-Log-Imports-and-Corrections.md#correct-a-flight).
+refused. That includes the held flights of an aircraft whose totals you lowered
+below a record: none of them can be reviewed until that record is corrected,
+also a review that raises the totals but not past it. See
+[Correct a flight](Flight-Log-Imports-and-Corrections.md#correct-a-flight).
