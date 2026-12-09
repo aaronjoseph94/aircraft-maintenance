@@ -164,6 +164,19 @@ describe("AskAIPanel", () => {
     expect(panel()).toContain(`role="dialog" aria-modal="${modal}"`);
   });
 
+  it("dims the page only where it covers it, outside the dialog and out of reach", () => {
+    scene.modal = false;
+    expect(panel()).not.toContain("ask-ai-scrim");
+    scene.modal = true;
+    const html = panel();
+    const scrim = html.match(/<div[^>]*ask-ai-scrim[^>]*>/)?.[0];
+    expect(scrim).toContain('aria-hidden="true"');
+    expect(scrim).not.toMatch(/tabindex|role=/);
+    expect(html.indexOf("ask-ai-scrim")).toBeLessThan(html.indexOf("<section"));
+    expect(html.slice(html.indexOf("<section"))).not.toContain("ask-ai-scrim");
+    expect(html.match(/role="dialog"/g)).toHaveLength(1);
+  });
+
   it("is named by its heading and offers search and close", () => {
     const html = panel();
     const titleId = html.match(/aria-labelledby="([^"]+)"/)?.[1];

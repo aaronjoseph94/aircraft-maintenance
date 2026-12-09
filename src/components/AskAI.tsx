@@ -132,28 +132,41 @@ export function AskAIPanel({
   const bar = phone ? null : (opener?.closest("header") ?? null);
   const modal = useSidebarModal(panel, onClose, bar);
   const titleId = useId();
+  // One body child holds the sidebar and its scrim, so the page is shut out
+  // around both and the scrim stays pressable.
   return (
-    <section
-      ref={panel}
-      id={id}
-      className="ask-ai"
-      role="dialog"
-      aria-modal={modal}
-      aria-labelledby={titleId}
-    >
-      <header className="ask-ai-header">
-        <div>
-          <h2 id={titleId}>Ask AI</h2>
-          <p>
-            Search your records, or ask a question about the app or your
-            records.
-          </p>
-        </div>
-        <RoundButton label="Close Ask AI" onClick={onClose} />
-      </header>
-      <AskAIBody onFollow={phone ? onClose : undefined} />
-    </section>
+    <div className="ask-ai-layer">
+      {modal && <Scrim onClose={onClose} />}
+      <section
+        ref={panel}
+        id={id}
+        className="ask-ai"
+        role="dialog"
+        aria-modal={modal}
+        aria-labelledby={titleId}
+      >
+        <header className="ask-ai-header">
+          <div>
+            <h2 id={titleId}>Ask AI</h2>
+            <p>
+              Search your records, or ask a question about the app or your
+              records.
+            </p>
+          </div>
+          <RoundButton label="Close Ask AI" onClick={onClose} />
+        </header>
+        <AskAIBody onFollow={phone ? onClose : undefined} />
+      </section>
+    </div>
   );
+}
+
+// Dims the page the sidebar covers, and closes it when pressed: a pointer
+// shortcut for the close button. It is no control (no role, no tab stop) and
+// is hidden from assistive technology, so the sidebar stays the one dialog;
+// Escape and the close button are the keyboard's way out.
+function Scrim({ onClose }: { onClose: () => void }) {
+  return <div className="ask-ai-scrim" aria-hidden="true" onClick={onClose} />;
 }
 
 // Focuses the search once, on open, and closes on Escape pressed inside the

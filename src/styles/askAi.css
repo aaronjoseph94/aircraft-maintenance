@@ -1,6 +1,7 @@
 /*
- * Responsibility: The Ask AI sidebar's look: the docked frame, the search
- *   and Ask row, the note under it, the answer, and the result list.
+ * Responsibility: The Ask AI sidebar's look: the docked frame, the scrim
+ *   under it where it covers the page, the search and Ask row, the note under
+ *   it, the answer, and the result list.
  * Layer: UI. Styles for src/components/AskAI.tsx.
  * Dependencies: src/styles/tokens.css (colours, spacing, motion),
  *   src/styles/design.css (ds-search, ds-round-button, ds-notice),
@@ -55,6 +56,10 @@
     margin-left: auto;
   }
 }
+/* The sidebar and its scrim share one body child, which draws nothing. */
+.ask-ai-layer {
+  display: contents;
+}
 /* Below the top bar's z-index, so its menus still drop over the sidebar. */
 .ask-ai {
   position: fixed;
@@ -107,11 +112,29 @@
 /* Wide screens make room for the sidebar instead of covering the screen;
  * the top bar keeps the full width, as the sidebar starts below it. */
 @media (min-width: 1200px) {
-  body:has(> .ask-ai) .main-area {
+  body:has(.ask-ai) .main-area {
     padding-right: var(--ask-ai-width);
   }
-  body:has(> .ask-ai) .topbar {
+  body:has(.ask-ai) .topbar {
     margin-right: calc(-1 * var(--ask-ai-width));
+  }
+}
+/* Below that the sidebar covers the page, which it dims (the colour the menu
+ * scrim uses) from the top bar's lower edge down, so the bar still reads as
+ * live and is. The sidebar draws over it: the same z-index, and later. A
+ * phone's sheet covers the bar and the scrim alike. The tint is kept in
+ * forced colours, which would otherwise swap it for an opaque page colour
+ * and hide what is behind it. */
+.ask-ai-scrim {
+  position: fixed;
+  inset: var(--topbar-h) 0 0;
+  z-index: 19;
+  background: var(--scrim);
+  animation: fade var(--dur) var(--ease) both;
+}
+@media (forced-colors: active) {
+  .ask-ai-scrim {
+    forced-color-adjust: none;
   }
 }
 /* A phone or a finger: every control in the sidebar is 44px, as the shell's. */

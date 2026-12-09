@@ -319,6 +319,146 @@ for (const size of [OVERLAY_TABLET, WIDEST_OVERLAY])
     expect(await inertCount(page)).toBe(0);
   });
 
+const SCRIM_CASES = [
+  { name: "768px", size: OVERLAY_TABLET, theme: "light", large: false },
+  {
+    name: "768px in the dark theme",
+    size: OVERLAY_TABLET,
+    theme: "dark",
+    large: false,
+  },
+  {
+    name: "768px in Larger text",
+    size: OVERLAY_TABLET,
+    theme: "light",
+    large: true,
+  },
+  { name: "1199px", size: WIDEST_OVERLAY, theme: "light", large: false },
+] as const;
+
+for (const { name, size, theme, large } of SCRIM_CASES)
+  test(`dims the page at ${name}: under the top bar, beneath the sidebar, in the theme's scrim colour`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.addInitScript(
+      ([t, l]) => {
+        localStorage.setItem("mr-theme", t);
+        if (l) localStorage.setItem("mr-large-text", "on");
+      },
+      [theme, large] as const,
+    );
+    await openDemo(page);
+    await askButton(page).click();
+    const scrim = page.locator(".ask-ai-scrim");
+    await expect(scrim).toBeVisible();
+    const bar = (await page.locator(".topbar").boundingBox())!;
+    const box = (await scrim.boundingBox())!;
+    expect([box.x, box.width, box.height]).toEqual([
+      0,
+      size.width,
+      size.height - (bar.y + bar.height),
+    ]);
+    expect(box.y).toBeCloseTo(bar.y + bar.height, 0);
+    const below = bar.y + bar.height + 100;
+    expect(await drawnAt(page, 40, below)).toBe("scrim");
+    expect(await drawnAt(page, size.width - 100, below)).toBe("sidebar");
+    const button = (await askButton(page).boundingBox())!;
+    expect(await drawnAt(page, button.x + button.width / 2, button.y + 4)).toBe(
+      "bar",
+    );
+    const colour = await scrim.evaluate((el) => {
+      const probe = document.createElement("div");
+      probe.style.background = "var(--scrim)";
+      document.body.append(probe);
+      const token = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return { drawn: getComputedStyle(el).backgroundColor, token };
+    });
+    expect(colour.drawn).toBe(colour.token);
+    expect(colour.drawn).not.toBe("rgba(0, 0, 0, 0)");
+  });
+
+for (const size of [OVERLAY_TABLET, WIDEST_OVERLAY])
+  test(`closes at a click on the dimmed page at ${size.width}px and returns focus to the Ask AI button`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await openDemo(page);
+    await askButton(page).click();
+    await field(page).fill(SEARCH);
+    await expect(field(page)).toBeFocused();
+    await page.mouse.click(40, size.height / 2);
+    await expect(sidebar(page)).toHaveCount(0);
+    await expect(page.locator(".ask-ai-scrim")).toHaveCount(0);
+    await expect(askButton(page)).toBeFocused();
+    await expect(askButton(page)).toHaveAttribute("aria-expanded", "false");
+    expect(await inertCount(page)).toBe(0);
+  });
+
+test("keeps the dimmed page out of the keyboard and the accessibility tree: the sidebar is the one dialog", async ({
+  page,
+}) => {
+  await page.setViewportSize(OVERLAY_TABLET);
+  await openDemo(page);
+  await askButton(page).click();
+  const scrim = page.locator(".ask-ai-scrim");
+  await expect(scrim).toHaveAttribute("aria-hidden", "true");
+  await expect(scrim).not.toHaveAttribute("tabindex");
+  await expect(scrim).not.toHaveAttribute("role");
+  expect(
+    await scrim.evaluate((el) => el.matches("a, button, input, [tabindex]")),
+  ).toBe(false);
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  for (let press = 0; press < TAB_PRESSES; press++) {
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe(
+      "BODY",
+    );
+    expect(await focusInside(page)).toBe(true);
+  }
+});
+
+test("draws no scrim where the page makes room beside the sidebar", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await openDemo(page);
+  await askButton(page).click();
+  await expect(sidebar(page)).toBeVisible();
+  await expect(page.locator(".ask-ai-scrim")).toHaveCount(0);
+});
+
+test("fades its scrim in, unless reduced motion is asked for", async ({
+  page,
+}) => {
+  await page.setViewportSize(OVERLAY_TABLET);
+  await openDemo(page);
+  await askButton(page).click();
+  const fade = () =>
+    page
+      .locator(".ask-ai-scrim")
+      .evaluate((el) => getComputedStyle(el).animationName);
+  expect(await fade()).toBe("fade");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await fade()).toBe("none");
+});
+
+test("keeps its tint in forced colours, where a plain page colour would hide the page", async ({
+  page,
+}) => {
+  await page.setViewportSize(OVERLAY_TABLET);
+  await page.emulateMedia({ forcedColors: "active" });
+  await openDemo(page);
+  await askButton(page).click();
+  // The emulation switches the media query, not the palette, so the tint
+  // itself cannot be seen here: this pins that the scrim opts out of the swap.
+  await expect(page.locator(".ask-ai-scrim")).toHaveCSS(
+    "forced-color-adjust",
+    "none",
+  );
+});
+
 test("leaves Tab and Escape to the top bar while focus is on it", async ({
   page,
 }) => {
@@ -412,6 +552,24 @@ async function shutOutState(
 // How many elements are inert: none once the sidebar has let go of the page.
 async function inertCount(page: Page): Promise<number> {
   return page.evaluate(() => document.querySelectorAll("[inert]").length);
+}
+
+// What is drawn on top at a point: the scrim, the sidebar, the top bar, or
+// the page itself.
+async function drawnAt(
+  page: Page,
+  x: number,
+  y: number,
+): Promise<"scrim" | "sidebar" | "bar" | "page"> {
+  return page.evaluate(
+    ([px, py]) => {
+      const top = document.elementFromPoint(px, py);
+      if (top?.closest(".ask-ai-scrim")) return "scrim";
+      if (top?.closest(".ask-ai")) return "sidebar";
+      return top?.closest(".topbar") ? "bar" : "page";
+    },
+    [x, y],
+  );
 }
 
 async function focusInside(page: Page): Promise<boolean> {
