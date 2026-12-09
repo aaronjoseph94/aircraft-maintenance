@@ -407,6 +407,34 @@ describe("reading the body", () => {
       return { stream, seen, started };
     }
 
+    // A body that never ends, in 16 KiB chunks, and whose cancel is `cancel`.
+    function endlessStream(cancel: () => void | Promise<void>) {
+      const seen = { cancelled: false };
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          controller.enqueue(new Uint8Array(CHUNK).fill(97));
+        },
+        cancel() {
+          seen.cancelled = true;
+          return cancel();
+        },
+      });
+      return { stream, seen };
+    }
+
+    // The rejections nothing handled, read once the test is done: Node reports
+    // one on the turn after it happens, so the clock is moved to give it one.
+    function trackUnhandled() {
+      const seen: unknown[] = [];
+      const record = (reason: unknown) => seen.push(reason);
+      process.on("unhandledRejection", record);
+      return async () => {
+        await vi.advanceTimersByTimeAsync(1);
+        process.off("unhandledRejection", record);
+        return seen;
+      };
+    }
+
     // A body that sends `pieces[i]` after waiting `gaps[i]` and then ends.
     // `started` settles once the first wait has begun, so a test knows when
     // to move the clock.
@@ -532,6 +560,60 @@ describe("reading the body", () => {
       expect(settled()).toBe(true);
       await timeout;
     });
+
+    // Past the limit the read is over whatever the sender does about being
+    // cancelled, so it must not wait: a sender that never acknowledges the
+    // cancel, or fails to cancel, would otherwise outlast the deadline.
+    const CANCELS: [string, () => void | Promise<void>][] = [
+      ["never acknowledges the cancel", () => new Promise(() => {})],
+      [
+        "fails to cancel",
+        () => {
+          throw new Error("cancel failed");
+        },
+      ],
+    ];
+
+    it.each(CANCELS)(
+      "refuses a body past the limit at once, though its sender %s",
+      async (_label, cancel) => {
+        fakeTimers();
+        const unhandled = trackUnhandled();
+        const { stream, seen } = endlessStream(cancel);
+        const { read, settled } = watch(stream);
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(settled()).toBe(true);
+        expect(await read).toBeNull();
+        expect(seen.cancelled).toBe(true);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(await unhandled()).toEqual([]);
+      },
+    );
+
+    it.each(CANCELS)(
+      "answers 413 over HTTP to a body past the limit, though its sender %s",
+      async (_label, cancel) => {
+        fakeTimers();
+        const unhandled = trackUnhandled();
+        const { stream, seen } = endlessStream(cancel);
+        const response = await world.t.fetch("/mcp", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...bearer(syntheticToken()),
+          },
+          body: stream,
+          duplex: "half",
+        } as RequestInit);
+        expect(response.status).toBe(413);
+        expect(await response.json()).toEqual({
+          jsonrpc: "2.0",
+          error: { code: INVALID_REQUEST, message: "Request body too large." },
+        });
+        expect(seen.cancelled).toBe(true);
+        expect(await unhandled()).toEqual([]);
+      },
+    );
 
     // The token's shape is checked first, so a body that stalls is waited for
     // only when the token is well shaped; a real one, or one never issued.

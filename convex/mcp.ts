@@ -146,12 +146,13 @@ export class BodyReadTimeout extends Error {
 
 /**
  * Reads a request's body, but never more than `limit` bytes of it and never
- * for longer than MCP_BODY_READ_TIMEOUT_MS in all: it stops at the first byte
- * past the limit and cancels the sender, so a chunked body or a lying
- * Content-Length cannot make this action hold more than the limit plus the
- * chunk that crossed it, and a sender that stalls cannot hold it open (a body
- * is read before the token is looked up, so any caller with a well-shaped
- * token could otherwise make it buffer or wait).
+ * for longer than MCP_BODY_READ_TIMEOUT_MS in all. It stops at the first byte
+ * past the limit, or at the deadline, and cancels the sender without waiting
+ * for it to acknowledge, so a chunked body or a lying Content-Length cannot
+ * make this action hold more than the limit plus the chunk that crossed it,
+ * and a sender that stalls or ignores a cancel cannot hold it open (a body is
+ * read before the token is looked up, so any caller with a well-shaped token
+ * could otherwise make it buffer or wait).
  *
  * @param request - The request.
  * @param limit - The most bytes allowed.
@@ -253,7 +254,7 @@ async function readChunks(
     if (next.done) return joinChunks(chunks, total);
     total += next.value.byteLength;
     if (total > limit) {
-      await reader.cancel();
+      abandon(reader);
       return null;
     }
     chunks.push(next.value);
@@ -261,9 +262,9 @@ async function readChunks(
 }
 
 function abandon(reader: ReadableStreamDefaultReader<Uint8Array>): void {
-  // Not awaited, and a failure is dropped: the client is told 408 either way,
-  // and a sender that has stalled may never acknowledge a cancel, which would
-  // defeat the deadline this runs because of.
+  // Not awaited, and a failure is dropped: the client is told 408 or 413 either
+  // way, and a sender that has stalled may never acknowledge a cancel, which
+  // would hold this request past the deadline.
   reader.cancel().catch(() => undefined);
 }
 
