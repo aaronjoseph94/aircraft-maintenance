@@ -2,7 +2,8 @@
  * Responsibility: Pins the core maintenance screens: a recurring inspection
  *   completed with history kept, component install, removal and overhaul,
  *   stock balances and over-issue, the stock item editor's titled parts
- *   and top row, component baselines and service requirements, and
+ *   and top row, its unit cost worked out from an invoice total, component
+ *   baselines and service requirements, and
  *   inspection tracking choices.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, src/domain/model (localDate),
@@ -12,6 +13,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { localDate } from "../../src/domain/model";
 import { openMovementOrder } from "../fixtures/workOrderTasks";
 import { openScreen } from "../fixtures/shell";
+import { resizeTo } from "../fixtures/viewport";
 
 const DAY_MS = 86400000;
 // Service age counts average months (365.25 / 12 days), not calendar months.
@@ -155,7 +157,7 @@ test("manages stock balances, rejects over-issue, and disables offline writes", 
   await page.getByLabel("Vendor", { exact: true }).fill("Aircraft Supply Co");
   await page.getByLabel("Invoice #", { exact: true }).fill("INV-100");
   await page.getByLabel("PO Ref", { exact: true }).fill("PO-200");
-  await page.getByLabel("Cost", { exact: true }).fill("123.45");
+  await page.getByLabel("Unit cost", { exact: true }).fill("123.45");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   const row = page.getByRole("row").filter({ hasText: "FILTER-1" });
@@ -165,7 +167,9 @@ test("manages stock balances, rejects over-issue, and disables offline writes", 
   await expect(row).toContainText("PO-200");
   await expect(row).toContainText("123.45");
   await row.getByRole("button", { name: "Details", exact: true }).click();
-  await expect(page.getByLabel("Cost", { exact: true })).toHaveValue("123.45");
+  await expect(page.getByLabel("Unit cost", { exact: true })).toHaveValue(
+    "123.45",
+  );
   await expect(page.getByLabel("Qty", { exact: true })).toHaveValue("7");
   // The record's history names each change in words, not by its stored key.
   await page.getByText("Record history", { exact: true }).click();
@@ -174,7 +178,7 @@ test("manages stock balances, rejects over-issue, and disables offline writes", 
   await expect(history.getByText("record.save")).toHaveCount(0);
   await page.getByLabel("Qty", { exact: true }).fill("0");
   await page.getByLabel("Invoice #", { exact: true }).fill("");
-  await page.getByLabel("Cost", { exact: true }).fill("0");
+  await page.getByLabel("Unit cost", { exact: true }).fill("0");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await expect(row).not.toContainText("INV-100");
@@ -224,6 +228,95 @@ test("the stock item editor reads in titled parts, with the oil checkbox on its 
   const oil = dialog.locator("label.mx-check", { hasText: "Engine oil" });
   await expect(oil).toHaveCSS("grid-column-end", "-1");
   await expect(oil).toHaveCSS("min-height", "44px");
+});
+
+test("the stock item editor works the unit cost out from an invoice total", async ({
+  page,
+}) => {
+  await openScreen(page, "Inventory");
+  await addLocation(page);
+  await page.getByRole("button", { name: "New stock item" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Part number", { exact: true }).fill("TOTAL-1");
+  await dialog.getByLabel("Description", { exact: true }).fill("Invoiced lot");
+  const unit = dialog.getByLabel("Unit cost", { exact: true });
+  const total = dialog.getByLabel("Invoice total", { exact: true });
+  const quantity = dialog.getByLabel("Qty", { exact: true });
+  const hint = "Cost of one unit, not the invoice total.";
+  await expect(unit).toHaveAccessibleDescription(hint);
+  await expect(total).toHaveAccessibleDescription(
+    "Fills unit cost from the total and the quantity.",
+  );
+
+  // A new item starts at Qty 0, so a total alone cannot be divided yet.
+  await total.fill("100");
+  await expect(unit).toHaveValue("");
+  await expect(unit).toHaveAccessibleDescription(
+    `${hint} Enter the quantity to work out the unit cost.`,
+  );
+  await quantity.fill("3");
+  await expect(unit).toHaveValue("33.33");
+  const line = "Unit cost 33.33 × 3 = 99.99 (1 cent rounding)";
+  await expect(dialog.getByText(line, { exact: true })).toBeVisible();
+  await expect(unit).toHaveAccessibleDescription(`${hint} ${line}`);
+  await quantity.fill("4");
+  await expect(unit).toHaveValue("25.00");
+  await expect(
+    dialog.getByText("Unit cost 25.00 × 4 = 100.00", { exact: true }),
+  ).toBeVisible();
+
+  // The person's own unit cost wins: the total clears, and Qty leaves it be.
+  await unit.fill("30");
+  await expect(total).toHaveValue("");
+  await expect(unit).toHaveAccessibleDescription(hint);
+  await quantity.fill("5");
+  await expect(unit).toHaveValue("30");
+  await quantity.fill("3");
+  await total.fill("100");
+  await expect(unit).toHaveValue("33.33");
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "TOTAL-1" });
+  await expect(row).toContainText("$33.33");
+  await row.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(unit).toHaveValue("33.33");
+  await expect(total).toHaveValue("");
+  await expect(quantity).toHaveValue("3");
+  // Saving without touching either field stores the same unit cost.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(row).toContainText("$33.33");
+});
+
+test("the unit cost and invoice total share a row from 760px and stack on a phone", async ({
+  page,
+}) => {
+  await openScreen(page, "Inventory");
+  await addLocation(page);
+  await page.getByRole("button", { name: "New stock item" }).click();
+  const dialog = page.getByRole("dialog");
+  const unit = dialog.getByLabel("Unit cost", { exact: true });
+  const total = dialog.getByLabel("Invoice total", { exact: true });
+  // Where the total sits from the unit cost; polled because the dialog and
+  // the page layout may still be settling after an open or a resize.
+  const offset = async () => {
+    const [from, to] = [await unit.boundingBox(), await total.boundingBox()];
+    return {
+      across: to!.x - from!.x,
+      down: to!.y - from!.y,
+      height: from!.height,
+    };
+  };
+  await resizeTo(page, { width: 1280, height: 900 });
+  await expect.poll(async () => (await offset()).down).toBeCloseTo(0, 0);
+  expect((await offset()).across).toBeGreaterThan(0);
+  await resizeTo(page, { width: 390, height: 844 });
+  await expect.poll(async () => (await offset()).across).toBeCloseTo(0, 0);
+  expect((await offset()).down).toBeGreaterThan((await offset()).height);
+  expect((await offset()).height).toBeGreaterThanOrEqual(44);
+  const sideways = await dialog.evaluate((d) => d.scrollWidth - d.clientWidth);
+  expect(sideways).toBeLessThanOrEqual(0);
 });
 
 test("a saved stock item shares its top row between the Flight Program line and Print Label", async ({

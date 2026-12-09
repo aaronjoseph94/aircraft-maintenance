@@ -277,7 +277,7 @@
       },
       {
         "do": "fill",
-        "label": "Cost",
+        "label": "Unit cost",
         "in": "dialog",
         "value": "18.50"
       },

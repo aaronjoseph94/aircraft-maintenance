@@ -1,0 +1,97 @@
+/**
+ * Responsibility: The stock form's cost fields: Unit cost, an optional
+ *   Invoice total that fills it, and the line that shows the working.
+ * Layer: UI. The rules and arithmetic live in src/domain/invoiceTotal.ts; the
+ *   saved field stays `cost`, read by the form's own save.
+ * Dependencies: react, src/domain/invoiceTotal.ts, src/domain/management.ts
+ *   (Stock type), ./ui.tsx (Field).
+ *
+ * The Qty field belongs to the Stock section above, so this reads it from the
+ * form instead of moving it.
+ */
+import { useEffect, useId, useReducer, useRef, type RefObject } from "react";
+import {
+  editUnitCost,
+  startUnitCostEntry,
+  unitCostLine,
+  type UnitCostEdit,
+} from "../domain/invoiceTotal";
+import type { Stock } from "../domain/management";
+import { Field } from "./ui";
+
+const QUANTITY_FIELD = "quantity";
+
+/**
+ * Unit cost and Invoice total, side by side, with the working under them.
+ *
+ * Only Unit cost has a `name`, so the form's save reads it as it always has
+ * and the invoice total is never sent or stored. The working sits in a live
+ * region that exists before its text arrives, and Unit cost is described by
+ * it, so a screen reader hears each result as it changes.
+ *
+ * @param props.item - The saved item being edited; its unit cost is shown,
+ *   and the invoice total starts empty. Undefined for a new item.
+ */
+export function StockCostFields({ item }: { item: Stock | undefined }) {
+  const [entry, edit] = useReducer(
+    editUnitCost,
+    item?.cost,
+    startUnitCostEntry,
+  );
+  const costInput = useRef<HTMLInputElement>(null);
+  useQuantityFromForm(costInput, edit);
+  const id = useId();
+  const [hintId, lineId] = [`${id}-hint`, `${id}-line`];
+  return (
+    <>
+      <div className="form-grid">
+        <div className="field">
+          <label htmlFor={id}>Unit cost</label>
+          <input
+            id={id}
+            ref={costInput}
+            name="cost"
+            type="number"
+            min="0"
+            step="0.01"
+            value={entry.cost}
+            aria-describedby={`${hintId} ${lineId}`}
+            onChange={(e) => edit({ field: "cost", text: e.target.value })}
+          />
+          <small id={hintId}>Cost of one unit, not the invoice total.</small>
+        </div>
+        <Field
+          label="Invoice total"
+          hint="Fills unit cost from the total and the quantity."
+        >
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={entry.total}
+            onChange={(e) => edit({ field: "total", text: e.target.value })}
+          />
+        </Field>
+      </div>
+      <p id={lineId} className="muted form-hint" aria-live="polite">
+        {unitCostLine(entry)}
+      </p>
+    </>
+  );
+}
+
+// Reads the form's Qty field once it is on the page and again on every
+// change, so the form's own Qty input stays uncontrolled and where it is.
+function useQuantityFromForm(
+  anchor: RefObject<HTMLInputElement | null>,
+  edit: (edit: UnitCostEdit) => void,
+) {
+  useEffect(() => {
+    const field = anchor.current?.form?.elements.namedItem(QUANTITY_FIELD);
+    if (!(field instanceof HTMLInputElement)) return;
+    const read = () => edit({ field: "quantity", text: field.value });
+    read();
+    field.addEventListener("input", read);
+    return () => field.removeEventListener("input", read);
+  }, [anchor, edit]);
+}
