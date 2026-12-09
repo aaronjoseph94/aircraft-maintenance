@@ -28,7 +28,9 @@ export {
 export {
   inspectionCounters,
   MissingInspectionComponent,
+  totalsConflicts,
   validateMaintenanceTotals,
+  type TotalsConflict,
 } from "./management/counters";
 export { applyManagement } from "./management/apply";
 export { mayMaintain } from "./management/checks";

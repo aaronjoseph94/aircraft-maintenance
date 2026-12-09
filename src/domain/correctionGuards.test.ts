@@ -210,7 +210,7 @@ describe("Aircraft total-time correction", () => {
   it("is refused below an aircraft AD's compliance hours, naming the AD", () => {
     const s = aircraftWithAD({ hours: 2340, cycles: 1 });
     expect(() => correctTo(s, 2000)).toThrow(
-      "Correction would move usage before the recorded compliance of AD 2026-01-01.",
+      "Correction would move total time below the last compliance of AD 2026-01-01 (2,340 hours).",
     );
     expect(() => correctTo(s, 2340)).not.toThrow();
   });
@@ -230,7 +230,9 @@ describe("Aircraft total-time correction", () => {
         },
         NOW,
       );
-    expect(save).toThrow("before the recorded compliance of AD 2026-01-01.");
+    expect(save).toThrow(
+      "Correction would move cycles below the last compliance of AD 2026-01-01 (1,800 cycles).",
+    );
   });
 
   // The correction moves the engine's installation baseline with the

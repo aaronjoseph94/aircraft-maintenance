@@ -174,7 +174,7 @@ describe("reviewFlight refusals", () => {
           corrected.hobbsOn = held.hobbsOn;
           s.inspections.push(inspection);
         },
-        "Correction would move usage before recorded inspection compliance.",
+        "Correction would move total time below the last compliance of 100-hour inspection (1,000,000 hours).",
       ],
     ];
     for (const [clear, message] of steps) {
@@ -219,7 +219,7 @@ describe("reviewFlight refusals", () => {
     };
     expect(refusal(s, { ...review, input })).toMatchObject({
       message:
-        "Correction would move usage before the recorded compliance of AD 2026-05-05.",
+        "Correction would move total time below the last compliance of AD 2026-05-05 (1,000,000 hours).",
     });
   });
 

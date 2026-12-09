@@ -1166,7 +1166,7 @@ describe("management refusals", () => {
 });
 
 describe("maintenance totals", () => {
-  it("refuses totals before an installation, service compliance or inspection compliance", () => {
+  it("refuses totals before an installation, below a service or below an inspection, naming the record", () => {
     const { s, a } = world();
     const records = s.management!;
     const earlier = { ...a, currentHobbs: a.currentHobbs - HOUR_SECONDS };
@@ -1179,11 +1179,11 @@ describe("maintenance totals", () => {
       lastLandings: a.landings + 1,
     } as ManagedRecord;
     expect(() => validateMaintenanceTotals(a, [service], [])).toThrow(
-      "Correction would move landings before recorded service compliance.",
+      "Correction would move landings below the last compliance of Life (2,195 landings).",
     );
     const inspection = { ...phase(s), lastSeconds: totalSeconds(a) + 1 };
     expect(() => validateMaintenanceTotals(a, [], [inspection])).toThrow(
-      "Correction would move usage before recorded inspection compliance.",
+      "Correction would move total time below the last compliance of phase (2,341.2 hours).",
     );
     expect(() =>
       validateMaintenanceTotals(a, records, s.inspections),

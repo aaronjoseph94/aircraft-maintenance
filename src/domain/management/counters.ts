@@ -1,6 +1,6 @@
 /**
- * Responsibility: The usage an inspection is measured against, and the check
- *   that corrected aircraft totals stay after recorded maintenance.
+ * Responsibility: The usage an inspection is measured against, and the
+ *   recorded values that corrected aircraft totals would fall below.
  * Layer: Domain. Pure functions; no I/O, no React (a `today` left to its
  *   default reads the clock).
  * Dependencies: ../adCompliance, ../adOwnership, ../airworthiness (types),
@@ -27,6 +27,41 @@ import { Rejection } from "../rejection";
 import type { ManagedRecord } from "./schemas";
 
 const SECONDS_PER_HOUR = 3600;
+
+/** What each measure of a {@link TotalsConflict} is counted in. */
+const MEASURE_UNITS = {
+  "total time": "hours",
+  "component time": "hours",
+  cycles: "cycles",
+  "component cycles": "cycles",
+  landings: "landings",
+} as const;
+
+const INSTALLATION_REFUSAL =
+  "Correction would move aircraft totals before a component installation.";
+
+const VALUE_FORMAT = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 1,
+});
+
+/** What a recorded value is measured in, as a refusal names it. */
+export type TotalsMeasure = keyof typeof MEASURE_UNITS;
+
+/** One recorded value that corrected aircraft totals would fall below. */
+export interface TotalsConflict {
+  /** The kind of record that holds the value. */
+  kind: "installation" | "service" | "inspection" | "ad";
+  /**
+   * The record as a sentence names it: an inspection's reference, else its
+   * description; a service requirement's description; "AD <number>". Empty
+   * for an installation, which belongs to a component, not a named record.
+   */
+  name: string;
+  /** What the value counts; "component" measures are a component inspection's. */
+  measure: TotalsMeasure;
+  /** The recorded value: hours for a time measure, a count otherwise. */
+  value: number;
+}
 
 /**
  * An inspection names a component that is not on its aircraft, which valid
@@ -79,8 +114,8 @@ export function inspectionCounters(
 }
 
 /**
- * Checks that corrected aircraft totals do not fall before recorded work:
- * an installed component's installation, a landing-based service, an
+ * Lists the recorded values that corrected aircraft totals would fall below:
+ * an installed component's installation reading, a landing-based service, an
  * inspection's last compliance, or an aircraft AD's recorded compliance.
  *
  * @param a - The aircraft with its corrected totals.
@@ -88,11 +123,34 @@ export function inspectionCounters(
  * @param inspections - The inspections to check; others' aircraft are skipped.
  * @param ads - The ADs to check; component ADs and others' aircraft are
  *   skipped (a correction moves component baselines with the aircraft).
+ * @returns The conflicts in the order the checks run: installations, service
+ *   landings, inspections, then ADs, each in the order given. Each record
+ *   appears once, with its first measure: time, then cycles, then landings.
+ * @throws As {@link inspectionCounters}.
+ */
+export function totalsConflicts(
+  a: Aircraft,
+  records: ManagedRecord[],
+  inspections: Inspection[],
+  ads: AD[] = [],
+): TotalsConflict[] {
+  return [...walkConflicts(a, records, inspections, ads)];
+}
+
+/**
+ * Checks that corrected aircraft totals do not fall before recorded work, as
+ * {@link totalsConflicts} lists it, and refuses on the first conflict.
+ *
+ * @param a - The aircraft with its corrected totals.
+ * @param records - The program's records.
+ * @param inspections - The inspections to check; others' aircraft are skipped.
+ * @param ads - The ADs to check; component ADs and others' aircraft are
+ *   skipped.
  * @throws {Rejection} "Correction would move aircraft totals before a
- *   component installation.", "… landings before recorded service
- *   compliance.", "… usage before recorded inspection compliance." or "…
- *   usage before the recorded compliance of AD <number>.", in that order; as
- *   {@link inspectionCounters}.
+ *   component installation."; or "Correction would move <measure> below the
+ *   last compliance of <name> (<value> <unit>)." for a service requirement,
+ *   an inspection or an AD, such as "Correction would move cycles below the
+ *   last compliance of Phase 2 (5,400 cycles)."; as {@link inspectionCounters}.
  */
 export function validateMaintenanceTotals(
   a: Aircraft,
@@ -100,24 +158,38 @@ export function validateMaintenanceTotals(
   inspections: Inspection[],
   ads: AD[] = [],
 ) {
-  if (records.some((c) => precedesInstallation(a, c)))
-    throw new Rejection(
-      "Correction would move aircraft totals before a component installation.",
-    );
-  if (records.some((r) => precedesServiceLandings(a, r)))
-    throw new Rejection(
-      "Correction would move landings before recorded service compliance.",
-    );
-  for (const i of inspections)
-    if (i.aircraftUuid === a.uuid && precedesCompliance(a, i, records))
-      throw new Rejection(
-        "Correction would move usage before recorded inspection compliance.",
-      );
-  const blocking = ads.find((r) => precedesAircraftAD(a, r, records));
-  if (blocking)
-    throw new Rejection(
-      `Correction would move usage before the recorded compliance of AD ${blocking.source.number}.`,
-    );
+  const first = walkConflicts(a, records, inspections, ads).next();
+  if (!first.done) throw new Rejection(conflictMessage(first.value));
+}
+
+// Lazy, so a refusal stops at the first conflict as the checks always did: a
+// record after the deciding one is never read.
+function* walkConflicts(
+  a: Aircraft,
+  records: ManagedRecord[],
+  inspections: Inspection[],
+  ads: AD[],
+): Generator<TotalsConflict, void> {
+  yield* conflictsOf(records, (r) => installationConflict(a, r));
+  yield* conflictsOf(records, (r) => serviceConflict(a, r));
+  yield* conflictsOf(inspections, (i) => inspectionConflict(a, i, records));
+  yield* conflictsOf(ads, (r) => adConflict(a, r, records));
+}
+
+function* conflictsOf<T>(
+  items: readonly T[],
+  find: (item: T) => TotalsConflict | undefined,
+): Generator<TotalsConflict, void> {
+  for (const item of items) {
+    const conflict = find(item);
+    if (conflict) yield conflict;
+  }
+}
+
+function conflictMessage(c: TotalsConflict) {
+  if (c.kind === "installation") return INSTALLATION_REFUSAL;
+  const unit = MEASURE_UNITS[c.measure];
+  return `Correction would move ${c.measure} below the last compliance of ${c.name} (${VALUE_FORMAT.format(c.value)} ${unit}).`;
 }
 
 function findInspectionComponent(
@@ -168,54 +240,113 @@ function readUsageWithoutTime(
   return status === "overdue" ? untimed : undefined;
 }
 
-// An AD with more hours left than its interval after a downward correction
-// would fall due late, as an inspection would; the AD must be corrected first.
-function precedesAircraftAD(a: Aircraft, r: AD, records: ManagedRecord[]) {
-  if (r.componentUuid || adAircraftUuid({ management: records }, r) !== a.uuid)
-    return false;
-  const seconds = recordedTotalSeconds(a);
-  return effectiveCompliance(r).some(
-    (h) =>
-      (h.hours !== null &&
-        seconds !== undefined &&
-        h.hours > seconds / SECONDS_PER_HOUR + HOURS_ROUNDING_ALLOWANCE) ||
-      (h.cycles !== null && h.cycles > a.cycles) ||
-      (h.landings != null && h.landings > a.landings),
-  );
+function installationConflict(
+  a: Aircraft,
+  c: ManagedRecord,
+): TotalsConflict | undefined {
+  if (c.kind !== "component" || c.aircraftUuid !== a.uuid || !c.installed)
+    return undefined;
+  const conflict = (measure: TotalsMeasure, value: number) =>
+    ({ kind: "installation", name: "", measure, value }) as const;
+  if (tracking(c).time && componentAircraftSeconds(c, a) < c.installedSeconds)
+    return conflict("total time", c.installedSeconds / SECONDS_PER_HOUR);
+  if (tracking(c).cycles && a.cycles < c.installedCycles)
+    return conflict("cycles", c.installedCycles);
+  return undefined;
 }
 
-function precedesInstallation(a: Aircraft, c: ManagedRecord) {
-  return (
-    c.kind === "component" &&
-    c.aircraftUuid === a.uuid &&
-    c.installed &&
-    ((tracking(c).time &&
-      componentAircraftSeconds(c, a) < c.installedSeconds) ||
-      (tracking(c).cycles && a.cycles < c.installedCycles))
-  );
+function serviceConflict(
+  a: Aircraft,
+  r: ManagedRecord,
+): TotalsConflict | undefined {
+  if (r.kind !== "componentRequirement" || r.aircraftUuid !== a.uuid)
+    return undefined;
+  if (!r.intervalLandings) return undefined;
+  if (
+    r.landingReferenceAircraftUuid &&
+    r.landingReferenceAircraftUuid !== a.uuid
+  )
+    return undefined;
+  const last = r.lastLandings ?? 0;
+  if (a.landings >= last) return undefined;
+  return {
+    kind: "service",
+    name: r.description,
+    measure: "landings",
+    value: last,
+  };
 }
 
-function precedesServiceLandings(a: Aircraft, r: ManagedRecord) {
-  return (
-    r.kind === "componentRequirement" &&
-    r.aircraftUuid === a.uuid &&
-    !!r.intervalLandings &&
-    (!r.landingReferenceAircraftUuid ||
-      r.landingReferenceAircraftUuid === a.uuid) &&
-    a.landings < (r.lastLandings ?? 0)
-  );
-}
-
-function precedesCompliance(
+function inspectionConflict(
   a: Aircraft,
   i: Inspection,
   records: ManagedRecord[],
-) {
+): TotalsConflict | undefined {
+  if (i.aircraftUuid !== a.uuid) return undefined;
   const counters = inspectionCounters(i, a, records);
-  return (
-    (counters.seconds !== undefined &&
-      counters.seconds < (i.lastSeconds ?? 0)) ||
-    counters.cycles < (i.lastCycles ?? 0) ||
-    a.landings < (i.lastLandings ?? 0)
+  const onComponent = Boolean(i.componentUuid);
+  const [lastSeconds, lastCycles, lastLandings] = [
+    i.lastSeconds ?? 0,
+    i.lastCycles ?? 0,
+    i.lastLandings ?? 0,
+  ];
+  const conflict = (measure: TotalsMeasure, value: number) =>
+    ({
+      kind: "inspection",
+      name: i.reference || i.description,
+      measure,
+      value,
+    }) as const;
+  if (counters.seconds !== undefined && counters.seconds < lastSeconds)
+    return conflict(
+      onComponent ? "component time" : "total time",
+      lastSeconds / SECONDS_PER_HOUR,
+    );
+  if (counters.cycles < lastCycles)
+    return conflict(onComponent ? "component cycles" : "cycles", lastCycles);
+  if (a.landings < lastLandings) return conflict("landings", lastLandings);
+  return undefined;
+}
+
+// An AD with more hours left than its interval after a downward correction
+// would fall due late, as an inspection would; the AD names its highest
+// recorded value on the first measure the totals fall below.
+function adConflict(
+  a: Aircraft,
+  r: AD,
+  records: ManagedRecord[],
+): TotalsConflict | undefined {
+  if (r.componentUuid || adAircraftUuid({ management: records }, r) !== a.uuid)
+    return undefined;
+  const entries = effectiveCompliance(r);
+  const seconds = recordedTotalSeconds(a);
+  const hours = highestAbove(
+    entries.map((h) => h.hours),
+    seconds === undefined
+      ? undefined
+      : seconds / SECONDS_PER_HOUR + HOURS_ROUNDING_ALLOWANCE,
   );
+  const cycles = highestAbove(
+    entries.map((h) => h.cycles),
+    a.cycles,
+  );
+  const landings = highestAbove(
+    entries.map((h) => h.landings),
+    a.landings,
+  );
+  const conflict = (measure: TotalsMeasure, value: number) =>
+    ({ kind: "ad", name: `AD ${r.source.number}`, measure, value }) as const;
+  if (hours !== undefined) return conflict("total time", hours);
+  if (cycles !== undefined) return conflict("cycles", cycles);
+  if (landings !== undefined) return conflict("landings", landings);
+  return undefined;
+}
+
+function highestAbove(
+  recorded: (number | null | undefined)[],
+  limit: number | undefined,
+) {
+  if (limit === undefined) return undefined;
+  const above = recorded.filter((v): v is number => v != null && v > limit);
+  return above.length ? Math.max(...above) : undefined;
 }
