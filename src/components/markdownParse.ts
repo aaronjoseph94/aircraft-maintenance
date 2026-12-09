@@ -310,8 +310,8 @@ function httpsHref(url: string): SafeHref | null {
   return { href: parsed.href, external: true, host: parsed.hostname };
 }
 
-// URL.canParse is missing in browsers this app still serves, so the parser
-// throws and a throw means "not a link": an expected, specific failure.
+// The static URL check is missing in browsers this app still serves, so the
+// constructor's throw is the test: it means "not a link", an expected failure.
 function tryParseUrl(url: string): URL | null {
   try {
     return new URL(url);
