@@ -804,7 +804,7 @@ describe("malformed input never throws and keeps its characters", () => {
   // link's brackets and target, a list's markers, a fence line.
   it.each([
     ["an unterminated link", "[a](b", "[a](b"],
-    ["a link with no target", "[a]()", "a"],
+    ["a link with no target", "[a]()", "[a]()"],
     ["a link split over two lines", "[a](x\ny)", "[a](x\ny)"],
     ["a label split over two lines", "[a\nb](x)x", "[a\nb](x)x"],
     ["an unterminated image", "![alt", "![alt"],
@@ -1198,46 +1198,66 @@ describe("link targets (safeHref)", () => {
     },
   );
 
+  // Rule 11: a refused link is not a link, and none of its characters go.
   it.each(REFUSED)(
-    "shows the label of a link to %s as text, with no link",
+    "shows a link to %s as the whole text, with no link",
     (_what, target) => {
       const source = `[label](${target})`;
       expect(linksIn(source)).toEqual([]);
-      expect(blockChars(parseBlocks(source))).toContain("label");
+      expect(blockChars(parseBlocks(source))).toBe(source);
     },
   );
 
-  it("shows a refused link as its label alone", () => {
-    for (const target of [
-      "http://example.org",
-      "//evil.example",
-      "https://user:pw@example.org",
-      "/a/../b",
-    ])
-      expect(blockChars(parseBlocks(`[click](${target})`))).toBe("click");
+  it.each([
+    ["an http address", "see [the manual](http://example.org/manual.pdf) now"],
+    ["a mailto address", "[mail us](mailto:ops@example.org)"],
+    ["a regulation citation", "see 91.409[a](1) now"],
+    ["a protocol-relative address", "[click](//evil.example)"],
+    ["an address with a user name", "[click](https://user:pw@example.org)"],
+    ["a path with a dot-dot segment", "[click](/a/../b)"],
+    ["a script address", "[click](javascript:alert(1))"],
+  ])("shows %s as written", (_what, source) => {
+    expect(linksIn(source)).toEqual([]);
+    expect(blockChars(parseBlocks(source))).toBe(source);
   });
 
-  it("Characterizes current behaviour: a target ends at the first parenthesis, so the rest shows as text", () => {
-    expect(blockChars(parseBlocks("[click](javascript:alert(1))"))).toBe(
-      "click)",
-    );
+  it.each([
+    ["a parenthesis", "[x](https://en.wikipedia.org/wiki/A_(b))"],
+    ["a space and more words", "[x](/a and more words)"],
+    ["a title", '[a](/x "the title")'],
+    ["a title in single quotes", "[a](https://example.org/x 'the title')"],
+    ["a scheme split by a space", "[click](java script:alert(1)"],
+    ["a space before the colon", "[click](javascript :alert(1)"],
+  ])(
+    "makes no link of a target that is not one safe word: %s",
+    (_what, source) => {
+      expect(linksIn(source)).toEqual([]);
+      expect(blockChars(parseBlocks(source))).toBe(source);
+    },
+  );
+
+  it("Characterizes current behaviour: a link ends at the first closing parenthesis, and the next one is text", () => {
+    expect(blockChars(parseBlocks("[x](/a) b)"))).toBe("x b)");
+    expect(linksIn("[x](/a) b)")).toMatchObject([{ href: "/a" }]);
   });
 
-  it("reads only the first word of the parentheses, so spaces cannot hide a scheme", () => {
-    for (const target of [
-      "java script:alert(1",
-      "javascript :alert(1",
-      " javascript:x",
-    ])
-      expect(linksIn(`[click](${target})`)).toEqual([]);
+  it("shows the marks of a refused link's label as written, not as marks", () => {
+    const source = "[**bold** text](javascript:x)";
+    expect(blockOf(source, "paragraph").content).toEqual([
+      { kind: "text", text: source },
+    ]);
   });
 
-  it("keeps a refused link's formatted label", () => {
-    const [node] = blockOf(
-      "[**bold** text](javascript:x)",
-      "paragraph",
-    ).content;
-    expect(node).toMatchObject({ kind: "strong" });
+  it("keeps the text after a refused link, and a link that follows it", () => {
+    const blocks = parseBlocks("[a](http://x.example) then [b](/y)!");
+    expect(blockChars(blocks)).toBe("[a](http://x.example) then b!");
+    expect(linksIn("[a](http://x.example) then [b](/y)!")).toMatchObject([
+      { href: "/y" },
+    ]);
+  });
+
+  it("still reads a target with spaces around it as one word", () => {
+    expect(linksIn("[a](  /x  )")).toMatchObject([{ href: "/x" }]);
   });
 
   it("allows an in-app path of 2,000 characters and refuses 2,001", () => {
@@ -1275,10 +1295,6 @@ describe("links in a paragraph", () => {
         children: [{ kind: "text", text: "FAA" }],
       },
     ]);
-  });
-
-  it("takes the first word of the parentheses as the target, so a title is ignored", () => {
-    expect(linksIn('[a](/x "the title")')).toMatchObject([{ href: "/x" }]);
   });
 
   it("keeps marks in a link label", () => {

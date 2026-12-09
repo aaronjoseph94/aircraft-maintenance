@@ -494,11 +494,19 @@ describe("outside links", () => {
 });
 
 describe("refused links", () => {
+  const escaped = (text: string) =>
+    text
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+
   it.each([
     "javascript:alert(1)",
     "JavaScript:alert(1)",
     "data:text/html,<b>x</b>",
     "http://example.com",
+    "mailto:ops@example.org",
     "//evil.example",
     "https://user:pw@example.com",
     "https://example.com:8443/",
@@ -507,11 +515,22 @@ describe("refused links", () => {
     "docs/wiki/Home.md",
     "/a/../b",
     "/a//b",
-  ])("keep the label of a link to %s as text, with no link", (url) => {
+  ])("show the whole source of a link to %s as text, with no link", (url) => {
     const out = html(`[click](${url})`, { canOpen: () => true });
-    expect(out).not.toContain("<a");
-    expect(out).toContain("click");
+    expect(out).toBe(`<div class="md"><p>[click](${escaped(url)})</p></div>`);
     expect(parser.safeHref(url)).toBeNull();
+  });
+
+  it.each([
+    [
+      "a parenthesis in the target",
+      "See [x](https://en.wikipedia.org/wiki/A_(b)) now",
+    ],
+    ["a title", 'See [x](/inspections "all of them") now'],
+    ["a citation", "see 91.409[a](1) now"],
+  ])("show a link with %s as written", (_what, source) => {
+    const out = html(source, { canOpen: () => true });
+    expect(out).toBe(`<div class="md"><p>${escaped(source)}</p></div>`);
   });
 });
 

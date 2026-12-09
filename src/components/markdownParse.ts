@@ -808,17 +808,26 @@ function matchLink(
   if (ctx.inlineDepth >= MAX_INLINE_DEPTH) return null;
   const parts = splitLink(text, i, scan);
   if (!parts) return null;
+  const target = linkTarget(parts.url);
+  if (!target) {
+    // Not a link, so none of it is a mark: the reader sees what was written.
+    const written = text.slice(i, parts.end);
+    return { nodes: [{ kind: "text", text: written }], end: parts.end };
+  }
+  const label = removeCodes(parts.label, (code) =>
+    LABEL_REMOVED_CODES.has(code),
+  );
   const deeper = { ...ctx, inlineDepth: ctx.inlineDepth + 1 };
-  const target = safeHref(parts.url);
-  const label = target
-    ? removeCodes(parts.label, (code) => LABEL_REMOVED_CODES.has(code))
-    : parts.label;
   const children = inlineNodes(label, deeper);
-  // A refused link keeps its label: the reader sees the words, not the target.
-  const nodes: Inline[] = target
-    ? [{ kind: "link", ...target, children }]
-    : children;
-  return { nodes, end: parts.end };
+  return { nodes: [{ kind: "link", ...target, children }], end: parts.end };
+}
+
+// A link goes only where its target is one word that safeHref accepts (it
+// refuses a space, so a title or more words make no link) and holds no "(".
+// The target ends at the first ")", so "A_(b)" would point at "A_(b", an
+// address the model did not write; a ")" cannot be inside it.
+function linkTarget(url: string): SafeHref | null {
+  return url.includes("(") ? null : safeHref(url);
 }
 
 // No images in a sidebar answer: the alternative text stands in.
@@ -845,8 +854,7 @@ function splitLink(text: string, i: number, scan: LinkScan): LinkParts | null {
   const label = text.slice(i + 1, closeLabel);
   const target = text.slice(closeLabel + 2, closeUrl);
   if (label.includes("\n") || target.includes("\n")) return null;
-  const [url = ""] = target.trim().split(/\s+/);
-  return { label, url, end: closeUrl + 1 };
+  return { label, url: target.trim(), end: closeUrl + 1 };
 }
 
 function newLinkScan(): LinkScan {
@@ -889,8 +897,7 @@ function matchEmphasis(
   return { nodes: [{ kind, children: inlineNodes(inner, deeper) }], end };
 }
 
-// A refused link's label nodes were counted when built and count again when
-// they join the run, so MAX_NODES is a bound, not an exact tally.
+// Adjacent text joins one node, so a run of plain characters costs one.
 function pushInline(out: Inline[], node: Inline, ctx: ParseContext): void {
   const last = out.at(-1);
   if (node.kind === "text" && last?.kind === "text") {
