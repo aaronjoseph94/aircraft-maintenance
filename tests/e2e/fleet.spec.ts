@@ -1,7 +1,9 @@
 /**
  * Responsibility: Pins Flight Programs and aircraft setup: a new program with
  *   its default groups, total time from the chosen meter and its adjustment,
- *   switching programs, and edits refused offline.
+ *   switching programs, edits refused offline, and totals lowered below a
+ *   recorded inspection, with the caution before the save and the change-log
+ *   row after it.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  */
@@ -174,4 +176,52 @@ test("program directory and aircraft total-time setup persist through editing an
   await expect(
     page.getByRole("button", { name: "Add aircraft", exact: true }),
   ).toBeDisabled();
+});
+
+test("totals lowered below a recorded inspection show a caution, save, and reach the change log", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/");
+  // N206DF reads 2,341.2 hours; this inspection was last complied with at 2,300.
+  await openScreen(page, "Inspections");
+  await page.getByRole("button", { name: "New inspection" }).click();
+  await page.getByLabel("ATA Chapter", { exact: true }).selectOption("05");
+  await page.getByLabel("Reference", { exact: true }).fill("TEST-100");
+  await page.getByLabel("Description", { exact: true }).fill("Workshop check");
+  await page.getByRole("checkbox", { name: "Hours", exact: true }).check();
+  await page.getByLabel("Repeat every (hours)", { exact: true }).fill("100");
+  await page.getByLabel("Last complied at (tracked hours)").fill("2300");
+  await page
+    .getByRole("button", { name: "Save inspection", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await openScreen(page, "Aircraft");
+  const row = page
+    .getByRole("list", { name: "Aircraft", exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: "N206DF" });
+  await row.getByRole("button", { name: "Edit aircraft", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const caution = dialog
+    .getByRole("status")
+    .filter({ hasText: "These totals are below" });
+  await expect(caution).toHaveCount(0);
+  // 100 hours less puts the total at 2,241.2, below the 2,300 on record.
+  const adjustment = dialog.getByLabel("Total time adjustment (hours)", {
+    exact: true,
+  });
+  await adjustment.fill(String(Number(await adjustment.inputValue()) - 100));
+  await expect(caution).toHaveText(
+    "These totals are below recorded values on: TEST-100. Saving does not change those records. Correct them afterwards.",
+  );
+  await dialog
+    .getByRole("button", { name: "Save aircraft", exact: true })
+    .click();
+  await expect(dialog).not.toBeVisible();
+  await expect(row).toContainText("2,241.2 h");
+  await openScreen(page, "Change history");
+  await expect(
+    page.getByText("Aircraft · updated", { exact: true }),
+  ).toHaveCount(1);
 });
