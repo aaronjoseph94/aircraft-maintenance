@@ -129,6 +129,11 @@ describe("who may change ADs", () => {
     const compliance = render(Airworthiness);
     expect(compliance).toContain("Correct AD compliance record");
     expect(compliance).toContain("The original entry stays");
+    // ADR-0027: what a correction does to the due limits, in plain words.
+    expect(compliance).toContain(
+      "recalculated only when you change the date, counters or whether the action ends on the entry that sets the next due",
+    );
+    expect(compliance).toContain("including limits set by hand");
     expect(draftState()).toMatchObject({ corrects: "h1" });
   });
 
