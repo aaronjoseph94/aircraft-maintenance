@@ -24,6 +24,7 @@ import {
   adStatus,
   adTaskStatus,
   effectiveCompliance,
+  latestADCompliance,
   type AD,
   type ADCompliance,
   type ADTask,
@@ -384,9 +385,7 @@ function writeEntry(sheet: Sheet, r: AD): void {
   // Corrections replace the entries they correct; originals are listed
   // with them below.
   const history = effectiveCompliance(r);
-  const latest = [...history]
-    .sort((x, z) => x.date.localeCompare(z.date) || x.recordedAt - z.recordedAt)
-    .at(-1);
+  const latest = latestADCompliance(r);
   writeSourceRows(sheet, r, latest);
   writeLatestComplianceRows(sheet, r, latest);
   writeApplicabilityRows(sheet, r);
