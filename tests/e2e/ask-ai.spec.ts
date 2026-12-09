@@ -5,7 +5,9 @@
  *   above each title, says why asking is unavailable (the demo, the owner
  *   and board views), keeps nothing once closed, sits beside the page on a
  *   wide screen and fills a phone, fits Larger text, and leaves the phone
- *   top bar's product name whole beside the button, offline too.
+ *   top bar's product name whole beside the button, offline too. Where it
+ *   covers the page it is modal: the page is shut out and the top bar stays
+ *   live, so the Ask AI button there still closes it.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/shell.ts.
  *
@@ -28,6 +30,8 @@ const QUESTION = "zz-private-question-0451";
 // Below this width the sidebar covers part of the page (the phone sheet, the
 // tablet panel) and is modal; from it, the page makes room and stays live.
 const OVERLAY_TABLET = { width: 768, height: 1024 };
+// The widest window that is still modal: one pixel under the push layout.
+const WIDEST_OVERLAY = { width: 1199, height: 800 };
 // More Tab presses than the sidebar has controls, so a wrap must have shown.
 const TAB_PRESSES = 30;
 // Phone widths where the offline chip, the Ask AI button, the alerts bell
@@ -228,14 +232,41 @@ for (const width of NARROW_PHONE_WIDTHS)
       expect(await sidewaysScroll(page)).toBe(false);
     });
 
+// A phone's sheet covers the top bar, so the bar is shut out with the page;
+// on a tablet the sidebar starts below the bar, which stays live.
 const MODAL_CASES = [
-  { name: "390px", size: PHONE, theme: "light", large: false },
-  { name: "390px in the dark theme", size: PHONE, theme: "dark", large: false },
-  { name: "390px in Larger text", size: PHONE, theme: "light", large: true },
-  { name: "768px", size: OVERLAY_TABLET, theme: "light", large: false },
+  { name: "390px", size: PHONE, theme: "light", large: false, bar: false },
+  {
+    name: "390px in the dark theme",
+    size: PHONE,
+    theme: "dark",
+    large: false,
+    bar: false,
+  },
+  {
+    name: "390px in Larger text",
+    size: PHONE,
+    theme: "light",
+    large: true,
+    bar: false,
+  },
+  {
+    name: "768px",
+    size: OVERLAY_TABLET,
+    theme: "light",
+    large: false,
+    bar: true,
+  },
+  {
+    name: "1199px",
+    size: WIDEST_OVERLAY,
+    theme: "light",
+    large: false,
+    bar: true,
+  },
 ] as const;
 
-for (const { name, size, theme, large } of MODAL_CASES)
+for (const { name, size, theme, large, bar } of MODAL_CASES)
   test(`is modal at ${name}: focus stays in it, the page is out of reach, Escape closes and returns focus`, async ({
     page,
   }) => {
@@ -252,7 +283,7 @@ for (const { name, size, theme, large } of MODAL_CASES)
     await expect(sidebar(page)).toHaveAttribute("aria-modal", "true");
     await field(page).fill(SEARCH);
     await expect(results(page)).toBeVisible();
-    expect(await pageOutsideInert(page)).toBe("all");
+    expect(await shutOutState(page)).toEqual({ strayLive: 0, barInert: !bar });
     for (let press = 0; press < TAB_PRESSES; press++) {
       await page.keyboard.press("Tab");
       expect(await focusInside(page)).toBe(true);
@@ -267,8 +298,64 @@ for (const { name, size, theme, large } of MODAL_CASES)
     await page.keyboard.press("Escape");
     await expect(sidebar(page)).toHaveCount(0);
     await expect(askButton(page)).toBeFocused();
-    expect(await pageOutsideInert(page)).toBe("none");
+    expect(await inertCount(page)).toBe(0);
   });
+
+for (const size of [OVERLAY_TABLET, WIDEST_OVERLAY])
+  test(`keeps the top bar live at ${size.width}px, so its Ask AI button closes the sidebar`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await openDemo(page);
+    await askButton(page).click();
+    await expect(sidebar(page)).toHaveAttribute("aria-modal", "true");
+    await expect(askButton(page)).toHaveAttribute("aria-expanded", "true");
+    // Playwright clicks only a control that receives the pointer, so this
+    // fails if anything, a scrim or an inert bar, sits over the button.
+    await askButton(page).click();
+    await expect(sidebar(page)).toHaveCount(0);
+    await expect(askButton(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(askButton(page)).toBeFocused();
+    expect(await inertCount(page)).toBe(0);
+  });
+
+test("leaves Tab and Escape to the top bar while focus is on it", async ({
+  page,
+}) => {
+  await page.setViewportSize(OVERLAY_TABLET);
+  await openDemo(page);
+  await askButton(page).click();
+  await page.getByRole("button", { name: /^Switch to \w+ theme$/ }).focus();
+  await page.keyboard.press("Tab");
+  expect(await focusInside(page)).toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(sidebar(page)).toBeVisible();
+  await field(page).focus();
+  await page.keyboard.press("Escape");
+  await expect(sidebar(page)).toHaveCount(0);
+});
+
+test("closes the modal sidebar when the top bar goes to another page, and keeps the wide one open", async ({
+  page,
+}) => {
+  const home = page
+    .locator(".topbar")
+    .getByRole("link", { name: "Overview", exact: true });
+  await page.setViewportSize(OVERLAY_TABLET);
+  await openDemo(page, "/flights");
+  await askButton(page).click();
+  await expect(sidebar(page)).toBeVisible();
+  await home.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(sidebar(page)).toHaveCount(0);
+  expect(await inertCount(page)).toBe(0);
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/flights");
+  await askButton(page).click();
+  await home.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(sidebar(page)).toBeVisible();
+});
 
 test("is not modal at 1440px: the page stays live and Tab can leave the sidebar", async ({
   page,
@@ -277,7 +364,7 @@ test("is not modal at 1440px: the page stays live and Tab can leave the sidebar"
   await openDemo(page);
   await askButton(page).click();
   await expect(sidebar(page)).toHaveAttribute("aria-modal", "false");
-  expect(await pageOutsideInert(page)).toBe("none");
+  expect(await inertCount(page)).toBe(0);
   await field(page).fill(SEARCH);
   await expect(results(page)).toBeVisible();
   await results(page).getByRole("link").last().focus();
@@ -298,24 +385,33 @@ test("becomes modal when the window narrows with it open, and frees the page whe
   await page.getByRole("main").focus();
   await page.setViewportSize(OVERLAY_TABLET);
   await expect(sidebar(page)).toHaveAttribute("aria-modal", "true");
-  expect(await pageOutsideInert(page)).toBe("all");
+  expect(await shutOutState(page)).toEqual({ strayLive: 0, barInert: false });
   expect(await focusInside(page)).toBe(true);
   await page.setViewportSize(DESKTOP);
   await expect(sidebar(page)).toHaveAttribute("aria-modal", "false");
-  expect(await pageOutsideInert(page)).toBe("none");
+  expect(await inertCount(page)).toBe(0);
 });
 
-// Whether the things on the page outside the sidebar (the app, and whatever
-// else sits on the body beside it) are all inert, or none is.
-async function pageOutsideInert(page: Page): Promise<"all" | "none" | "some"> {
+// What the modal sidebar has shut out: how many focusable controls are still
+// live outside it and outside the top bar (none, while modal), and whether the
+// bar itself was shut out (only where the sidebar covers it).
+async function shutOutState(
+  page: Page,
+): Promise<{ strayLive: number; barInert: boolean }> {
   return page.evaluate(() => {
-    const outside = Array.from(document.body.children).filter(
-      (el) => !el.matches(".ask-ai, script, style, link, noscript"),
-    ) as HTMLElement[];
-    const inert = outside.filter((el) => el.inert).length;
-    if (outside.length && inert === outside.length) return "all";
-    return inert === 0 && outside.length ? "none" : "some";
+    const focusable =
+      'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
+    const strayLive = Array.from(document.querySelectorAll(focusable)).filter(
+      (el) => !el.closest(".ask-ai, .topbar, [inert]"),
+    ).length;
+    const barInert = !!document.querySelector(".topbar")?.closest("[inert]");
+    return { strayLive, barInert };
   });
+}
+
+// How many elements are inert: none once the sidebar has let go of the page.
+async function inertCount(page: Page): Promise<number> {
+  return page.evaluate(() => document.querySelectorAll("[inert]").length);
 }
 
 async function focusInside(page: Page): Promise<boolean> {

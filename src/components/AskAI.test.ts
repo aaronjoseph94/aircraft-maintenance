@@ -63,7 +63,8 @@ vi.mock("react", async (original) => {
       if (initial === false) return seeded(scene.open);
       if (initial === "") return seeded(scene.query);
       if (initial === undefined) return seeded(scene.availability);
-      if ((initial as Reply).state === "idle") return seeded(scene.reply);
+      if ((initial as Reply | null)?.state === "idle")
+        return seeded(scene.reply);
       return real.useState(initial);
     },
   };

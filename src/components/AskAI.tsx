@@ -70,21 +70,20 @@ const NEAR_CAP_NOTE = `This month's Ask AI budget is over ${Math.round(ASSISTANT
  */
 export function AskAIButton() {
   const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
   const wasOpen = useRef(false);
   const sidebarId = useId();
-  // After the sidebar has let go of the page: while it covers the page the
-  // button is inert and cannot take focus.
+  // After the sidebar has let go of the page: on a phone the button is inert
+  // while the sheet covers it and cannot take focus before then.
   useEffect(() => {
-    if (wasOpen.current && !open)
-      button.current?.focus({ preventScroll: true });
+    if (wasOpen.current && !open) button?.focus({ preventScroll: true });
     wasOpen.current = open;
-  }, [open]);
+  }, [open, button]);
   const close = () => setOpen(false);
   return (
     <>
       <button
-        ref={button}
+        ref={setButton}
         type="button"
         className="icon-button ask-ai-button"
         aria-label="Ask AI"
@@ -98,7 +97,7 @@ export function AskAIButton() {
           would be placed inside the bar rather than the window. */}
       {open &&
         createPortal(
-          <AskAIPanel id={sidebarId} onClose={close} />,
+          <AskAIPanel id={sidebarId} onClose={close} opener={button} />,
           document.body,
         )}
     </>
@@ -114,19 +113,25 @@ export function AskAIButton() {
  * @param props.id - The element id the top-bar button controls.
  * @param props.onClose - Closes it: the close button, Escape inside it, and
  *   on a phone a followed result, which the sheet would otherwise cover.
+ * @param props.opener - The top-bar button that opened it, whose bar stays
+ *   live beside it where the sidebar does not cover the bar.
  * @returns The sidebar. Questions and answers are not kept once it closes.
  */
 export function AskAIPanel({
   id,
   onClose,
+  opener = null,
 }: {
   id?: string;
   onClose: () => void;
+  opener?: HTMLElement | null;
 }) {
   const panel = useSidebarKeys(onClose);
-  const modal = useSidebarModal(panel, onClose);
-  const titleId = useId();
   const phone = useBreakpoint() === "phone";
+  // A phone's sheet covers the bar, so it is shut out with the page.
+  const bar = phone ? null : (opener?.closest("header") ?? null);
+  const modal = useSidebarModal(panel, onClose, bar);
+  const titleId = useId();
   return (
     <section
       ref={panel}
