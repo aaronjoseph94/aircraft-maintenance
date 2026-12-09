@@ -393,15 +393,16 @@ function useCorrectionReview(
   ]);
 }
 
-// What the typed totals fall below, once a counter differs from the stored
-// aircraft: editing a name or a status reviews no records.
+// What the typed totals fall below, once a counter or the Helicopter option
+// differs from the stored aircraft: editing a name or a status reviews no
+// records.
 function correctionReview(
   form: TypedForm,
   initial: Aircraft,
   typed?: FormData,
 ) {
   const command = typed && commandBeingTyped(typed, form, initial);
-  if (!command || !countersChanged(command.aircraft, initial)) return undefined;
+  if (!command || !readingsChanged(command.aircraft, initial)) return undefined;
   return reviewAircraftCorrection(form.s, command, Date.now());
 }
 
@@ -416,8 +417,13 @@ function commandBeingTyped(d: FormData, form: TypedForm, initial: Aircraft) {
   }
 }
 
-function countersChanged(input: AircraftInput, initial: Aircraft) {
-  return counterFields.some((k) => input[k] !== initial[k]);
+// Helicopter is not a counter, but unticking it takes away the collective
+// hourmeter that inspections are measured on, which refuses the save.
+function readingsChanged(input: AircraftInput, initial: Aircraft) {
+  return (
+    Boolean(input.helicopter) !== Boolean(initial.helicopter) ||
+    counterFields.some((k) => input[k] !== initial[k])
+  );
 }
 
 function aircraftSaveCommand(

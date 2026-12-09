@@ -1,8 +1,9 @@
 /**
  * Responsibility: The caution on the edit-aircraft form that names the
  *   recorded values the new totals fall below, the inspections that could not
- *   be checked, and the installed components whose installation reading stops
- *   at zero.
+ *   be checked, the installed components whose installation reading stops at
+ *   zero, and why the save would be refused when it would leave inspections
+ *   unreadable.
  * Layer: UI. React component; the review is worked out in
  *   src/domain/aircraftCorrectionReview.ts.
  * Dependencies: @phosphor-icons/react, src/domain/aircraftCorrectionReview.ts
@@ -50,8 +51,10 @@ function noticeLines({
   conflicts,
   unchecked,
   carried,
+  refusal,
 }: AircraftCorrectionReview) {
   const lines: string[] = [];
+  if (refusal) lines.push(refusal);
   if (conflicts.length)
     lines.push(
       `These totals are below recorded values on: ${named(conflicts.map((c) => c.name))}. Saving does not change those records. Correct them afterwards.`,

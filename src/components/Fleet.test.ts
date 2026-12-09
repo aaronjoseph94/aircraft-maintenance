@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins how the aircraft form keeps total time across meters
  *   and which readings it saves, the caution it shows when the typed totals
- *   fall below recorded values (worked out again only when they or the
- *   workspace change), what an aircraft row lists, the status
+ *   fall below recorded values or would leave an inspection unreadable
+ *   (worked out again only when they or the workspace change), what an
+ *   aircraft row lists, the status
  *   strip's count per status, who may add aircraft and edit programs, and
  *   what a program transfer offers.
  * Layer: Test. Vitest suite; never shipped in the build.
@@ -330,6 +331,54 @@ describe("the caution on the edit form", () => {
     expect(review).toHaveBeenCalledTimes(3);
     edit({ data: other.data, readings: ["99.0", ...other.readings.slice(1)] });
     expect(review).toHaveBeenCalledTimes(4);
+  });
+
+  describe("when saving would leave an inspection unreadable", () => {
+    const UNREADABLE =
+      "Saving would leave no collective hourmeter reading for the inspections measured on it: Phase 2. Change or remove those inspections under Inspections first, or keep Helicopter selected with a Collective hourmeter reading.";
+    const heli = {
+      ...stored,
+      helicopter: true,
+      currentCyclicHobbs: 100 * HOUR,
+    } as Aircraft;
+    // The typed readings are the stored ones: no counter changed.
+    const asStored = typed([
+      hoursField(heli.currentHobbs),
+      hoursField(heli.currentTach),
+      hoursField(heli.adjustmentSeconds),
+    ]);
+    const collective = (usageMeter: Inspection["usageMeter"]) => ({
+      ...inspection("Phase 2", 0),
+      dueSeconds: 200 * HOUR,
+      usageMeter,
+    });
+    const editHeli = (helicopter: boolean) =>
+      form("hobbs", heli, [false, helicopter], asStored);
+
+    beforeEach(() => {
+      workspace.snapshot.aircraft = workspace.snapshot.aircraft.map((a) =>
+        a.uuid === heli.uuid ? heli : a,
+      );
+    });
+
+    it("says so before the save, with no counter changed", () => {
+      workspace.snapshot.inspections = [collective("collective")];
+      expect(editHeli(false)).toContain(UNREADABLE);
+    });
+
+    it.each([
+      ["Helicopter stays ticked", true, "collective"],
+      [
+        "no inspection is measured on the collective hourmeter",
+        false,
+        "aircraft",
+      ],
+    ] as const)("says nothing when %s", (_, helicopter, usageMeter) => {
+      workspace.snapshot.inspections = [collective(usageMeter)];
+      const html = editHeli(helicopter);
+      expect(html).not.toContain("Saving would leave");
+      expect(html).toContain('<div role="status"></div>');
+    });
   });
 
   it("keeps its live region on the form before any text arrives", () => {
