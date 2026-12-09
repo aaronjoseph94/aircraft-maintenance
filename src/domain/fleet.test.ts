@@ -1035,6 +1035,18 @@ describe("aircraft saves that would leave an inspection unreadable", () => {
     expect(save(s, { helicopter: false })).toEqual([false, "saved"]);
   });
 
+  // The base refused this through the installation check; the carry that
+  // moves the baseline reads the same meter, so the refusal is still there.
+  it("still refuses unticking Helicopter under an installed collective component that tracks time", () => {
+    const s = demoSnapshot();
+    collectiveInspection(s, { usageMeter: "aircraft" });
+    s.management = [pump(s.aircraft[0].uuid, { usageMeter: "collective" })];
+    expect(save(s, { helicopter: false })).toEqual([
+      true,
+      "Collective component tracking requires a helicopter collective hourmeter reading.",
+    ]);
+  });
+
   it("does not block a save over an inspection that was unreadable already", () => {
     const s = demoSnapshot();
     collectiveInspection(s);
