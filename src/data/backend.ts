@@ -121,6 +121,7 @@ import type {
 } from "../domain/trackingTypes";
 import type {
   AssistantAnswer,
+  AssistantAvailability,
   AssistantSettings,
   AssistantStatus,
 } from "../domain/assistantSettings";
@@ -398,6 +399,17 @@ export interface Backend {
    * The key itself is never returned.
    */
   assistantStatus(): Promise<AssistantStatus>;
+  /**
+   * Whether Ask AI can answer a question now and, only then, which provider
+   * receives it. Any signed-in member may ask: the answer is "off" (always,
+   * for an owner or board account), or "on" with the provider's id, and holds
+   * no address, model, price, cap, spend or key state. The demo is always
+   * off.
+   *
+   * @returns The answer. Needs a connection: offline it rejects, and a caller
+   *   that has no answer offers no Ask AI.
+   */
+  assistantAvailability(): Promise<AssistantAvailability>;
   /**
    * System administrators: switches Ask AI on or off and sets the provider,
    * model, monthly cap and prices. Writes an `assistant.settings.updated`
@@ -1548,6 +1560,8 @@ function bindAssistantCalls(client: ConvexReactClient) {
     askAssistant: (question) =>
       client.action(api.assistant.ask, inProgram({ question })),
     assistantStatus: () => client.query(api.assistantSettings.status, {}),
+    assistantAvailability: () =>
+      client.query(api.assistantSettings.availability, {}),
     saveAssistantSettings: (settings) =>
       client.mutation(api.assistantSettings.saveSettings, { settings }),
     updateAssistantKey: (input) =>

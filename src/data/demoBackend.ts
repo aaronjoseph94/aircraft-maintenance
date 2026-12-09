@@ -1335,6 +1335,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       nearCap: false,
       month: capMonth(Date.now()),
     }),
+    assistantAvailability: async () => ({ on: false }),
     askAssistant: async () => {
       throw Error(ASSISTANT_UNAVAILABLE_MESSAGE);
     },

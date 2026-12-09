@@ -880,6 +880,7 @@ it("keeps Ask AI off in the demo: no answer, no key, nothing stored and nothing 
     nearCap: false,
     month: capMonth(Date.now()),
   });
+  expect(await backend.assistantAvailability()).toStrictEqual({ on: false });
   await expect(backend.askAssistant("Which aircraft are due?")).rejects.toThrow(
     ASSISTANT_UNAVAILABLE_MESSAGE,
   );

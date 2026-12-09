@@ -1,0 +1,244 @@
+/*
+ * Responsibility: The Ask AI sidebar's look: the docked frame, the scrim
+ *   under it where it covers the page, the search and Ask row, the note under
+ *   it, the answer, and the result list.
+ * Layer: UI. Styles for src/components/AskAI.tsx.
+ * Dependencies: src/styles/tokens.css (colours, spacing, motion),
+ *   src/styles/design.css (ds-search, ds-round-button, ds-notice),
+ *   src/styles/shell.css (.main-area, .topbar).
+ *
+ * The button itself is a top-bar .icon-button (src/styles/shell.css), which
+ * grows to the 44px touch target on phones and touch screens. The sidebar
+ * fades in; it never slides, so nothing here moves on entrance.
+ */
+:root {
+  --ask-ai-width: 420px;
+}
+.topbar-status .ask-ai-button[aria-expanded="true"] {
+  background: var(--band-ink);
+}
+/* The phone bar has room for three 44px controls beside the product name
+ * (largeText.css counts them), and the Ask AI button is a fourth. The online
+ * circle, which only says all is as usual, gives its room up and keeps its
+ * word for screen readers; Offline changes what can be saved, so it keeps its
+ * chip. */
+@media (max-width: 759px) {
+  .topbar:has(.ask-ai-button) .connection.live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+  }
+}
+/* Offline, the chip keeps its word, and the name beside it and the four
+ * controls no longer fits whole below these widths (about 400px, and 468px in
+ * Larger text), so it gives way as largeText.css already does under 380px in
+ * Larger text: the tab bar's Overview is the same link. */
+@media (max-width: 399px) {
+  .topbar:has(.ask-ai-button):has(.connection.offline) .topbar-title {
+    display: none;
+  }
+  .topbar:has(.ask-ai-button):has(.connection.offline) .topbar-status {
+    margin-left: auto;
+  }
+}
+@media (max-width: 467px) {
+  html.large-text
+    .topbar:has(.ask-ai-button):has(.connection.offline)
+    .topbar-title {
+    display: none;
+  }
+  html.large-text
+    .topbar:has(.ask-ai-button):has(.connection.offline)
+    .topbar-status {
+    margin-left: auto;
+  }
+}
+/* The sidebar and its scrim share one body child, which draws nothing. */
+.ask-ai-layer {
+  display: contents;
+}
+/* Below the top bar's z-index, so its menus still drop over the sidebar. */
+.ask-ai {
+  position: fixed;
+  top: var(--topbar-h);
+  right: 0;
+  bottom: 0;
+  z-index: 19;
+  width: var(--ask-ai-width);
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--text);
+  border-left: 1px solid var(--border);
+  animation: fade var(--dur) var(--ease) both;
+}
+.ask-ai-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-6) var(--space-2);
+}
+.ask-ai-header h2 {
+  margin: 0;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+/* The close button is a touch target at every width. */
+.ask-ai-header .ds-round-button {
+  width: var(--control-h-touch);
+  height: var(--control-h-touch);
+}
+.ask-ai-header p {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: var(--fw-light);
+}
+/* A long answer or list scrolls inside the sidebar, not the page behind it. */
+.ask-ai-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-6) var(--space-6);
+}
+/* Wide screens make room for the sidebar instead of covering the screen;
+ * the top bar keeps the full width, as the sidebar starts below it. */
+@media (min-width: 1200px) {
+  body:has(.ask-ai) .main-area {
+    padding-right: var(--ask-ai-width);
+  }
+  body:has(.ask-ai) .topbar {
+    margin-right: calc(-1 * var(--ask-ai-width));
+  }
+}
+/* Below that the sidebar covers the page, which it dims (the colour the menu
+ * scrim uses) from the top bar's lower edge down, so the bar still reads as
+ * live and is. The sidebar draws over it: the same z-index, and later. A
+ * phone's sheet covers the bar and the scrim alike. The tint is kept in
+ * forced colours, which would otherwise swap it for an opaque page colour
+ * and hide what is behind it. */
+.ask-ai-scrim {
+  position: fixed;
+  inset: var(--topbar-h) 0 0;
+  z-index: 19;
+  background: var(--scrim);
+  animation: fade var(--dur) var(--ease) both;
+}
+@media (forced-colors: active) {
+  .ask-ai-scrim {
+    forced-color-adjust: none;
+  }
+}
+/* A phone or a finger: every control in the sidebar is 44px, as the shell's. */
+@media (max-width: 759px), (pointer: coarse) {
+  .ask-ai {
+    --control-h: var(--control-h-touch);
+  }
+}
+/* Phones: a full-screen sheet over the top bar and the tab bar (z-index 30),
+ * with its own close button. */
+@media (max-width: 759px) {
+  .ask-ai {
+    top: 0;
+    z-index: 31;
+    width: 100%;
+    border-left: 0;
+  }
+  .ask-ai-header {
+    padding: calc(20px + env(safe-area-inset-top)) 18px var(--space-2);
+  }
+  .ask-ai-body {
+    padding: var(--space-3) 18px calc(24px + env(safe-area-inset-bottom));
+  }
+}
+.ask-ai-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.ask-ai-form .ds-search {
+  flex: 1 1 240px;
+}
+.ask-ai-form .button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+/* Quiet lines: the disclosure under the field, "Thinking…", the check-the-
+ * record reminder. The notices around them keep their own surface. */
+.ask-ai-hint {
+  margin: var(--space-3) 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.ask-ai-body .ds-notice {
+  margin: var(--space-3) 0 0;
+}
+/* The live region stays in the page, so screen readers hear the answer when
+ * it arrives; it is drawn only once it holds something. */
+.ask-ai-answer:not(:empty) {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--blue-soft);
+  color: var(--text);
+}
+.ask-ai-answer .ask-ai-hint {
+  margin-top: 0;
+}
+.ask-ai-answer-text {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ask-ai-results {
+  display: grid;
+  gap: 4px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* The kind sits above the title, so every title starts at one edge and gets
+ * the sidebar's full width. */
+.ask-ai-hit {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-height: var(--control-h);
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  color: var(--text);
+  text-decoration: none;
+}
+.ask-ai-hit:hover,
+.ask-ai-hit:focus-visible {
+  background: var(--row-hover-bg);
+}
+.ask-ai-kind {
+  margin-bottom: 2px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-bg);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.ask-ai-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ask-ai-detail {
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}

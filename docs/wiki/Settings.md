@@ -133,6 +133,7 @@ are in [Privacy notice and terms of use](../privacy-and-terms.md).
 | Address verification      | The address lookup key (**Update…**)                                                                                                                                                                                                           |
 | Email sending             | The install's own Resend key and sender address for alert email (**Update…**). A test email goes to you before anything is saved. **Send test email** and **Turn off email** while it is on. Alert email comes only from here once it is saved |
 | Flight tracking           | On or off, the provider, its key and the monthly budget in US dollars ([Flight tracking](#flight-tracking))                                                                                                                                    |
+| Ask AI                    | On or off, the provider, model, monthly cap, prices and key ([Ask AI](#ask-ai))                                                                                                                                                                |
 | MCP connections           | One switch, **Allow MCP connections**, off until you turn it on ([AI tool connections](#ai-tool-connections-mcp))                                                                                                                              |
 | Deployment expiring dates | Dates the deployment must renew ([Alerts](Alerts.md#expiring-dates))                                                                                                                                                                           |
 | CSV extract (partial)     | Some tables, all programs                                                                                                                                                                                                                      |
@@ -179,6 +180,55 @@ works and what it costs: [Flight tracking](Flight-Tracking.md).
 
 In the demo, tracking starts off and takes any well-formed key, which it
 checks and drops; its provider is fake.
+
+### Ask AI
+
+Only system administrators see this panel. Ask AI stays off, sends nothing
+and costs nothing until you save a key and switch it on. It answers questions
+from the user guide and from each person's own records, read only
+([Ask AI](Ask-AI.md)).
+
+The panel opens with its status (**Off**, **Needs a key**, on but with no key
+for the chosen provider and API address, or **On**) and "This month: $X of
+$Y", what questions have cost this month against the monthly cap. The month is
+the UTC calendar month. Once spend reaches 80% of the cap, the panel adds
+"80% of this month's Ask AI budget is used." At the cap, questions are
+refused until the 1st.
+
+| Control                                                            | Does                                                                                                                                                                                                 |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ask AI on**                                                      | Switches asking on or off for everyone                                                                                                                                                               |
+| **Provider**                                                       | **Anthropic**, **OpenAI**, **Groq**, **OpenRouter**, **Google Gemini**, **Mistral**, **DeepSeek**, **xAI** or **Other (OpenAI-compatible)**. Choosing one fills in its default model and list prices |
+| **Model**                                                          | Chosen from the provider's list; choosing one fills in its list prices. A saved model the list lacks stays selected. Typed for **Other (OpenAI-compatible)**                                         |
+| **API address**                                                    | For **Other (OpenAI-compatible)** only: the API root, starting with https://. Questions and record details go to this address, so use only a provider your organization has an agreement with        |
+| **Monthly cap (US dollars)**                                       | The most questions may cost in a month, from $0 to $200, in whole cents. $25 until you change it                                                                                                     |
+| **Input $ per million tokens** and **Output $ per million tokens** | From the provider's price list for the model. Each question is counted at these prices when it is asked                                                                                              |
+| **Save Ask AI settings**                                           | Saves all of the above: "Ask AI settings saved."                                                                                                                                                     |
+| **Update…** beside the key                                         | Opens **Update Ask AI key**: enter the **New API key** and choose **Save key** ("Ask AI key saved."). The key shows **Key saved** or **No key**                                                      |
+
+The key is sealed on the server and never shown again, and the field is empty
+each time the dialog opens. It works only for the provider and API address it
+was saved for: after changing either, save a new key ("Changing the provider
+means entering its key again."). Switching Ask AI off, or changing its
+provider, address, model or key, stops a question already running.
+
+Saving is refused with "Enter a monthly cap from $0 to $200.", "Enter a price
+per million tokens above $0 and at most $1000.", "Enter the model name as the
+provider writes it: …" or "Enter the provider's API address, starting with
+https://." A key outside 16 to 512 letters, digits or symbols is refused with
+"Enter the provider's API key: 16 to 512 letters, digits or symbols, without
+spaces." If someone else saved first, the panel reloads with their values and says
+"This record was changed by someone else. Review the differences." Both saves
+are recorded in Change history, a key as replaced and never its value;
+questions and answers never are. Saving needs a connection.
+
+Program managers do not see this panel, and no permission group grants it.
+What leaves the install, and why, is in
+[ADR-0024](../adr/0024-ask-ai-sends-questions-to-an-outside-provider.md).
+
+In the demo, the panel reads **Off** with "Not set up in the demo." and
+"Not available in the demo: keys and accounts are saved only on a live
+deployment." It has no form, and the demo's Ask AI sidebar searches only.
 
 In the demo only, System ends with **Download this demo's data**: **Download
 demo data** saves everything the browser's demo holds as one JSON file. It

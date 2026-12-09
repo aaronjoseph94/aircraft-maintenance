@@ -199,6 +199,8 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
     "Says whether the install is open for its first administrator, the same for everyone; the caller has no session yet.",
   "setupCode:claim":
     "Creates the first administrator with the one-time setup code, and answers closed once any account exists, so no Flight Program record can exist yet.",
+  "assistantSettings:availability":
+    "Whether Ask AI is on and its provider's id, off for accounts admission refuses by role; takes no program, reads no Flight Program record (only the caller's groups and the program list, for that role check), and returns no address, model, price, cap, spend or key.",
   "organization:save": "Install-wide setting; system administrators only.",
   "organization:get":
     "The install's one organization, contact included; system administrators only.",

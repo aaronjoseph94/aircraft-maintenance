@@ -209,6 +209,12 @@ vi.mock("./AddressVerificationSettings", () => ({
   AddressVerificationSettings: stub("AddressVerificationSettings"),
 }));
 vi.mock("./DemoBackup", () => ({ DemoBackup: stub("DemoBackup") }));
+vi.mock("./AssistantSettings", () => ({
+  AssistantSettings: stub("AssistantSettings"),
+}));
+vi.mock("./TrackingSettings", () => ({
+  TrackingSettings: stub("TrackingSettings"),
+}));
 
 // A stub records its props, so a test can read them and call callbacks.
 function stub(name: string) {
@@ -516,6 +522,26 @@ describe("settings", () => {
     expect(ui.buttons.map((b) => b.text)).toContain(
       "Edit Flight Program details",
     );
+  });
+
+  it("puts Ask AI in the System card directly after Flight tracking, for system administrators only", () => {
+    const html = render(h(Settings));
+    const system = html.slice(html.indexOf('id="system"'));
+    expect(system.match(/\[AssistantSettings\]/g)).toHaveLength(1);
+    const panels = [...system.matchAll(/\[([A-Za-z]+)\]/g)].map((m) => m[1]);
+    expect(panels[panels.indexOf("TrackingSettings") + 1]).toBe(
+      "AssistantSettings",
+    );
+    expect(panels.indexOf("AddressVerificationSettings")).toBeLessThan(
+      panels.indexOf("TrackingSettings"),
+    );
+    asProgramAdmin();
+    expect(render(h(Settings))).not.toContain("[AssistantSettings]");
+    asMember({ groupIds: ["demo-pilots"] });
+    ui.workspace.hash = "system";
+    const byUrl = render(h(Settings));
+    expect(sections(byUrl)).not.toContain("System");
+    expect(byUrl).not.toContain("[AssistantSettings]");
   });
 
   it("keeps Organization and System blocks from a Flight Program administrator", () => {

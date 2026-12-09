@@ -65,6 +65,7 @@ Every feature, one line each. A feature's name links to its page in the user gui
 | [Status sheet](../../wiki/Records-Package-and-Exports.md#status-sheet)                   | The 91.417(a)(2) status records for one aircraft as a PDF                                                         | [Records package](../../records-export.md)                                                                   |
 | [Settings](../../wiki/Settings.md)                                                       | My account, Alerts, This device, Flight Program, System (deployment status, keys, backups); a partial CSV extract | [README: settings on the deployment](../../../README.md#settings-that-live-on-the-deployment)                |
 | [Reading aids](../../wiki/Home.md#words-you-will-see)                                    | Larger text, term tips, glossary                                                                                  | [Reading aids](../../reading-aids.md)                                                                        |
+| [Ask AI](../../wiki/Ask-AI.md)                                                           | Search the records on the device; with a provider key, ask a question: read only, never saved                     | [ADR-0024](../../adr/0024-ask-ai-sends-questions-to-an-outside-provider.md)                                  |
 
 ## Owners and board
 

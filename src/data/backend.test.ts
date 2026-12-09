@@ -1179,6 +1179,13 @@ const CASES: Case[] = [
     args: {},
   },
   {
+    method: "assistantAvailability",
+    call: (b) => b.assistantAvailability(),
+    kind: "query",
+    name: "assistantSettings:availability",
+    args: {},
+  },
+  {
     method: "saveAssistantSettings",
     call: (b) => b.saveAssistantSettings(DEFAULT_ASSISTANT_SETTINGS),
     kind: "mutation",
