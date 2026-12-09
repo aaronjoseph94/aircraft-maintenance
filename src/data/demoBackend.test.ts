@@ -9,7 +9,8 @@
  *   changes, and the records time zone's changes and the numbering year it
  *   gives, the legal drafts it reads, and the refused password reset and
  *   change, against the server's rules: the same refusals, stored records and
- *   change-log rows, and its Ask AI methods, which only refuse.
+ *   change-log rows (including who may correct AD compliance), and its Ask
+ *   AI methods, which only refuse.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
  *   (seed), ./demoSettings, ./errors, src/domain (assistantCap,
@@ -1210,6 +1211,112 @@ it("audits AD changes as the server does: with the program, newest first", async
     row(saved("2099-02-02")),
     ...before.audit,
   ]);
+});
+
+const COMPLIANCE_UUID = "7b0d1a52-6c1e-4f3a-9a52-1d3c5e7f9a01";
+const CORRECTION_UUID = "7b0d1a52-6c1e-4f3a-9a52-1d3c5e7f9a02";
+
+// A recorded compliance of the demo's 206, due 100 hours on.
+function adWithCompliance(): AD {
+  const r = blankAD("demo-206");
+  r.version = 1;
+  r.programUuid = "demo-program";
+  r.source.number = "2026-01-01";
+  r.source.subject = "Inspect";
+  r.applicability = "Applicable";
+  r.reviewRequired = false;
+  const task = {
+    ...blankADTask(),
+    description: "Inspect",
+    recurrence: "Recurring" as const,
+    intervalHours: 100,
+    dueHours: 2440,
+  };
+  r.tasks = [task];
+  r.history = [
+    {
+      uuid: COMPLIANCE_UUID,
+      taskUuid: task.uuid,
+      date: "2026-01-02",
+      hours: 2340,
+      cycles: null,
+      method: "Inspected per paragraph (g)",
+      serviceBulletin: "",
+      terminatedBy: "",
+      workOrderUuid: "",
+      mechanic: "Mechanic",
+      certificate: "A&P 123",
+      evidence: "Logbook page 4",
+      recordedAt: 0,
+      recordedBy: "",
+    },
+  ];
+  return r;
+}
+
+const CORRECTION_REASON = "Hours copied from the wrong logbook page";
+const correctionOf = (r: AD) => ({
+  kind: "correct" as const,
+  uuid: r.uuid,
+  version: r.version,
+  corrects: r.history[0].uuid,
+  reason: CORRECTION_REASON,
+  entry: { ...r.history[0], uuid: CORRECTION_UUID, hours: 2330 },
+});
+
+it.each<[string, Group["permissions"], string | undefined]>([
+  [
+    "lets a member with maintenance on the aircraft correct AD compliance, as the server does",
+    ["read", "maintenance"],
+    undefined,
+  ],
+  [
+    "refuses a correction to a member without maintenance on the aircraft, with the server's message, and changes nothing",
+    ["read"],
+    "Aircraft maintenance permission required.",
+  ],
+])("%s", async (_, permissions, refusal) => {
+  const ad = adWithCompliance();
+  const { backend, stored } = await demo(
+    `demo-correct-${permissions.length}`,
+    (seed) => {
+      seed.airworthiness = [ad];
+      seed.groups.push({
+        id: "demo-members",
+        name: "Members",
+        programUuid: "demo-program",
+        aircraftIds: ["demo-206"],
+        permissions,
+      });
+      seed.user = { ...seed.user, isAdmin: false, groupIds: ["demo-members"] };
+    },
+  );
+  const before = await stored();
+  const command = correctionOf(ad);
+  if (refusal) {
+    const error = await backend.saveAD(command).catch((e) => e);
+    expect(error).toBeInstanceOf(Rejection);
+    expect(error).toMatchObject({ message: refusal });
+    expect(await stored()).toEqual(before);
+    return;
+  }
+  await backend.saveAD(command);
+  const s = await stored();
+  const saved = s.airworthiness!.find((r) => r.uuid === ad.uuid)!;
+  expect(saved.history).toHaveLength(2);
+  expect(saved.history[1]).toMatchObject({
+    corrects: COMPLIANCE_UUID,
+    correctionReason: CORRECTION_REASON,
+    hours: 2330,
+  });
+  expect(saved.tasks[0].dueHours).toBe(2430);
+  expect(s.audit[0]).toMatchObject({
+    action: "ad.correct",
+    actorId: s.user.id,
+    entityUuid: ad.uuid,
+    programUuid: "demo-program",
+    reason: CORRECTION_REASON,
+  });
 });
 
 const FULL = "This record already has the maximum of 25 attachments.";

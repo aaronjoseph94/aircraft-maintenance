@@ -3,13 +3,17 @@
  *   checks, compliance and its correction, an AD uuid another Flight Program
  *   holds, the change-log rows an import writes, that keeping a stale draft
  *   never puts back a due point a later compliance moved, the work order an
- *   entry names, and the earliest completion date.
+ *   entry names, the earliest completion date, and that a correction in any
+ *   order moves the due only when the entry setting it changes (once per
+ *   request id), with the sample program's due-setting entries.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/airworthiness, convex/operations, convex/workOrders,
- *   src/data/demo, src/domain/airworthiness, src/domain/recordMerge,
- *   src/domain/keepMineRules, tests/fixtures/workOrders.
+ *   convex/sampleProgram, src/data/demo, src/domain/airworthiness,
+ *   src/domain/adCompliance, src/domain/recordMerge, src/domain/keepMineRules,
+ *   tests/fixtures/workOrders.
  */
 import { convexTest } from "convex-test";
+import { makeFunctionReference } from "convex/server";
 import { it, expect } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
@@ -22,6 +26,10 @@ import {
   blankADTask,
   type AD,
 } from "../src/domain/airworthiness";
+import {
+  effectiveCompliance,
+  lastCompliance,
+} from "../src/domain/adCompliance";
 import { mergeKeepMine } from "../src/domain/recordMerge";
 import { AD_KEEP_MINE } from "../src/domain/keepMineRules";
 import { workOrderCommand } from "../tests/fixtures/workOrders";
@@ -390,6 +398,134 @@ it("refuses a compliance correction on another Flight Program's AD or without ma
     send(subjects.mechanic, correction(foreign.uuid)),
   ).rejects.toMatchObject({ data: "AD not found." });
   expect(await stored()).toEqual(before);
+});
+
+// Between the 2,200 h the compliance gives and a value no entry produces.
+const HAND_SET_HOURS = 2250;
+it("corrects entries out of order, once per request id, and refuses a correction that leaves the due without a counter, writing nothing", async () => {
+  const t = convexTest(schema, modules),
+    s = demoSnapshot();
+  const mechanic = await t.run(async (ctx) => {
+    for (const a of s.aircraft) await ctx.db.insert("aircraft", a);
+    await ctx.db.insert("programs", s.programs![0]);
+    return memberOf(ctx, ["read", "maintenance"]);
+  });
+  const send = (command: object) =>
+    t.withIdentity({ subject: mechanic }).mutation(api.airworthiness.save, {
+      programUuid: "demo-program",
+      payload: JSON.stringify(command),
+    });
+  const ad = trackedAD(s.aircraft[0].uuid);
+  Object.assign(ad.tasks[0], { intervalDays: 365, dueHours: 2100 });
+  const taskUuid = ad.tasks[0].uuid;
+  const first = { ...complianceAt(taskUuid, 2000), date: "2026-01-10" };
+  const second = { ...complianceAt(taskUuid, 2100), date: "2026-03-10" };
+  await send({ kind: "save", record: ad });
+  await send({ kind: "comply", uuid: ad.uuid, version: 1, entry: first });
+  await send({ kind: "comply", uuid: ad.uuid, version: 2, entry: second });
+  const correction = (
+    version: number,
+    original: typeof first,
+    change: Partial<Record<"hours" | "date", number | string | null>>,
+    requestUuid?: string,
+  ) => ({
+    kind: "correct",
+    uuid: ad.uuid,
+    version,
+    corrects: original.uuid,
+    reason: "Checked against the logbook",
+    entry: { ...original, uuid: crypto.randomUUID(), ...change },
+    requestUuid,
+  });
+  const correct = (...args: Parameters<typeof correction>) =>
+    send(correction(...args));
+  const stored = () =>
+    t.run(async (ctx) => ({
+      ads: await ctx.db.query("airworthiness").collect(),
+      audit: (await ctx.db.query("audit").collect()).filter(
+        (a) => a.action === "ad.correct",
+      ),
+    }));
+  const due = async () => {
+    const row = (await stored()).ads[0];
+    const task = adSchema.parse(JSON.parse(row.payload)).tasks[0];
+    return [task.dueHours, task.dueDate];
+  };
+  expect(await due()).toEqual([2200, "2027-03-10"]);
+  // The limit is moved by hand after the last compliance, as the AD screen
+  // allows; a correction that leaves the setter alone must not undo it.
+  await t.run(async (ctx) => {
+    const row = (await ctx.db.query("airworthiness").first())!;
+    const moved = adSchema.parse(JSON.parse(row.payload));
+    moved.tasks[0].dueHours = HAND_SET_HOURS;
+    await ctx.db.patch(row._id, { payload: JSON.stringify(moved) });
+  });
+
+  // Row 2: the older entry is corrected; the later one still sets the due.
+  const requestUuid = crypto.randomUUID();
+  const replayed = correction(3, first, { hours: 1990 }, requestUuid);
+  await send(replayed);
+  const afterFirst = await stored();
+  expect(afterFirst.audit).toHaveLength(1);
+  expect(await due()).toEqual([HAND_SET_HOURS, "2027-03-10"]);
+  await expect(send(replayed)).resolves.toBeNull();
+  expect(await stored()).toEqual(afterFirst);
+
+  // Row 7: the entry that sets the due may not lose the counter it needs.
+  const counter = "Record the counter needed to calculate the next due.";
+  await expect(correct(4, second, { hours: null })).rejects.toMatchObject({
+    data: counter,
+  });
+  expect(await stored()).toEqual(afterFirst);
+
+  // Row 8, then row 9: an entry stored without hours cannot become the setter.
+  await correct(4, first, { hours: null });
+  expect(await due()).toEqual([HAND_SET_HOURS, "2027-03-10"]);
+  const beforeRefusal = await stored();
+  await expect(
+    correct(5, second, { date: "2026-01-05" }),
+  ).rejects.toMatchObject({
+    data: "This correction would make the entry of 2026-01-10 set the next due, and it lacks the hours the interval needs. Correct that entry first.",
+  });
+  expect(await stored()).toEqual(beforeRefusal);
+
+  // Row 3: once that entry has its hours, the later-dated entry sets the due.
+  await correct(5, first, { hours: 2000 });
+  await correct(6, second, { date: "2026-01-05" });
+  expect(await due()).toEqual([2100, "2027-01-10"]);
+  const final = await stored();
+  expect(final.audit).toHaveLength(4);
+  expect(JSON.parse(final.audit[3].before!).tasks[0].dueHours).toBe(
+    HAND_SET_HOURS,
+  );
+  expect(JSON.parse(final.audit[3].after!).tasks[0].dueHours).toBe(2100);
+});
+
+it("has the due set by the last entry of every sample program action", async () => {
+  const t = convexTest(schema, modules);
+  await t.run((ctx) =>
+    ctx.db.insert("users", {
+      name: "Admin",
+      email: "admin@example.test",
+      active: true,
+      isAdmin: true,
+      groupIds: [],
+      activeProgramUuid: "real-program",
+    }),
+  );
+  await t.mutation(makeFunctionReference<"mutation">("sampleProgram:seed"), {
+    email: "admin@example.test",
+  });
+  const rows = await t.run((ctx) => ctx.db.query("airworthiness").collect());
+  const ads = rows.map((row) => adSchema.parse(JSON.parse(row.payload)));
+  expect(ads.length).toBeGreaterThan(0);
+  for (const r of ads)
+    for (const task of r.tasks) {
+      const own = effectiveCompliance(r).filter(
+        (h) => h.taskUuid === task.uuid,
+      );
+      expect(lastCompliance(r, task.uuid)).toBe(own.at(-1));
+    }
 });
 
 it("writes one ad.import row per changed AD, in the order of the entries", async () => {
