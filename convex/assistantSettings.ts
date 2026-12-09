@@ -1,11 +1,13 @@
 /**
  * Responsibility: The system administrator's Ask AI settings and provider
  *   key: reading their status and saving them, audited; and the one answer
- *   every member may read, whether Ask AI is on and with which provider.
+ *   a member Ask AI would admit may read, whether it is on and with which
+ *   provider.
  * Layer: Server. Public queries, a mutation and an action over internal
  *   steps; the rules are src/domain/assistantSettings and assistantCap.
- * Dependencies: convex (access, assistantStore, secrets, userErrors,
- *   validators), src/domain (assistantCap, assistantSettings, rejection), zod.
+ * Dependencies: convex (access, assistantStore, programContext, secrets,
+ *   userErrors, validators), src/domain (assistantCap, assistantSettings,
+ *   rejection), zod.
  *
  * Mirrors convex/trackingSettings.ts: the key is sealed in an action, never
  * returned, logged or audited, and only whether one is saved leaves here.
@@ -31,6 +33,7 @@ import {
   readAssistant,
   type StoredAssistant,
 } from "./assistantStore";
+import { roleContext, roleRefusal } from "./programContext";
 import { SEALED_V2, sealSecret } from "./secrets";
 import { exposeRejections } from "./userErrors";
 import { assistantSettingsValidator } from "./validators";
@@ -83,23 +86,31 @@ export const status = query({
 });
 
 /**
- * Tells any signed-in member whether Ask AI can answer a question now, so
- * the sidebar offers it only where it works. Read only.
+ * Tells a signed-in member whether Ask AI can answer a question for them now,
+ * so the sidebar offers it only where it works. Read only.
  *
- * What a member can learn from it: that Ask AI is on and which provider
- * receives their questions. Nothing else leaves: not the address, model,
- * prices, cap, spend, nor whether a key is saved.
+ * An account admission always refuses for its role (an aircraft owner, a
+ * board member, or someone without read permission in a Flight Program) is
+ * told it is off, by the rule admission uses, so it is never shown a
+ * provider's name for a service it cannot use. What anyone else can learn:
+ * that Ask AI is on and which provider receives their questions. Nothing else
+ * leaves: not the address, model, prices, cap, spend, nor whether a key is
+ * saved.
  *
  * @returns `{ on: true, provider }` when switched on with a key saved for the
  *   provider and API root in force (the checks admission makes before it
- *   counts a question), otherwise `{ on: false }`.
+ *   counts a question) and admission would not refuse the caller for their
+ *   role, otherwise `{ on: false }`.
  * @throws {Error} "An active account and session are required."
  */
 export const availability = query({
   args: {},
   handler: async (ctx): Promise<AssistantAvailability> => {
-    await currentUser(ctx);
-    return availabilityOf(await readAssistant(ctx));
+    const user = await currentUser(ctx);
+    const answer = availabilityOf(await readAssistant(ctx));
+    if (!answer.on || roleRefusal(await roleContext(ctx, user)))
+      return { on: false };
+    return answer;
   },
 });
 

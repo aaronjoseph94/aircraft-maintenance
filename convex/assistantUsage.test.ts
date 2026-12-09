@@ -55,6 +55,15 @@ const WRONG_PROGRAM =
   "Flight Program changed. Reopen the form in the correct program.";
 const OWNER_READ_ONLY = "Aircraft owner access is read-only.";
 const BOARD_READ_ONLY = "Board access is read-only.";
+const ROLE_REFUSALS = [NO_PROGRAM, OWNER_READ_ONLY, BOARD_READ_ONLY];
+const ALL_ROLES: Role[] = [
+  "admin",
+  "pilot",
+  "untracked",
+  "owner",
+  "board",
+  "outsider",
+];
 // The limits written out, so changing one fails a test.
 const HOURLY_LIMIT = 20;
 const DAILY_LIMIT = 100;
@@ -403,6 +412,51 @@ describe("availability beside admission", () => {
     await seedUnsafeRoot();
     expect(await available()).toBe(false);
     await expect(admit("pilot")).rejects.toThrow(ASSISTANT_BASE_URL_MESSAGE);
+  });
+
+  // With Ask AI on for everyone, an account is told it is off exactly when
+  // admission refuses it for its role, whichever refusal that is.
+  it("is off for every account admission refuses for its role, and for no other", async () => {
+    await switchAssistantOn(world);
+    const accounts = [
+      ...ALL_ROLES.map((role) => ({
+        who: role,
+        caller: world.as(role),
+        programUuid: role === "outsider" ? OTHER_PROGRAM : PROGRAM,
+      })),
+      {
+        who: "read permission missing",
+        caller: await newPerson({
+          programUuid: PROGRAM,
+          permissions: ["tracking"],
+        }),
+        programUuid: PROGRAM,
+      },
+      { who: "no group", caller: await newPerson({}), programUuid: undefined },
+    ];
+    const verdicts: Record<string, { refused: boolean; on: boolean }> = {};
+    for (const { who, caller, programUuid } of accounts) {
+      const refused = await caller
+        .mutation(internal.assistantUsage.admit, {
+          programUuid,
+          question: QUESTION,
+        })
+        .then(
+          () => false,
+          (e: Error) => ROLE_REFUSALS.some((m) => e.message.includes(m)),
+        );
+      const answer = await caller.query(api.assistantSettings.availability, {});
+      verdicts[who] = { refused, on: answer.on };
+    }
+    expect(
+      Object.entries(verdicts).filter(([, v]) => v.refused === v.on),
+    ).toEqual([]);
+    expect(
+      Object.entries(verdicts)
+        .filter(([, v]) => v.refused)
+        .map(([who]) => who)
+        .sort(),
+    ).toEqual(["board", "no group", "owner", "read permission missing"]);
   });
 });
 

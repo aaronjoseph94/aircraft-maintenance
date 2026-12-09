@@ -3,9 +3,10 @@
  *   system administrator reaches them, that the administrator check comes
  *   before the key is read, that the key is stored sealed, bound to its
  *   provider and API root, and never appears in a response, a table or the
- *   change log, the stale-form, cap and API-root refusals, and what every
- *   signed-in member may read (whether Ask AI is on and its provider, and
- *   nothing else).
+ *   change log, the stale-form, cap and API-root refusals, and what a member
+ *   admission would let through may read (whether Ask AI is on and its
+ *   provider, and nothing else), while an owner or board account is told it
+ *   is off.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/assistantSettings.ts, convex/assistantStore.ts,
  *   convex/_generated, src/domain (assistantSettings, rejection),
@@ -22,6 +23,7 @@ import {
   ASSISTANT_BASE_URL_MESSAGE,
   DEFAULT_ASSISTANT_SETTINGS,
   withProvider,
+  type AssistantAvailability,
   type AssistantSettings,
 } from "../src/domain/assistantSettings";
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
@@ -44,6 +46,17 @@ import {
 
 const NON_ADMINS: Role[] = ["pilot", "untracked", "owner", "board", "outsider"];
 const ALL_ROLES: Role[] = ["admin", ...NON_ADMINS];
+// Admission refuses an aircraft owner and a board member whatever they ask
+// (convex/assistantUsage.test.ts pins that it agrees), so they are told it is
+// off even when it is on for everyone else.
+const WHEN_SWITCHED_ON: Record<Role, AssistantAvailability> = {
+  admin: { on: true, provider: "anthropic" },
+  pilot: { on: true, provider: "anthropic" },
+  untracked: { on: true, provider: "anthropic" },
+  outsider: { on: true, provider: "anthropic" },
+  owner: { on: false },
+  board: { on: false },
+};
 const KEY_FORMAT_MESSAGE =
   "Enter the provider's API key: 16 to 512 letters, digits or symbols, without spaces.";
 // The longest credential key id, so the longest key seals to the longest value.
@@ -169,7 +182,7 @@ async function expectSessionRefused(caller: Caller, sealed: string) {
   ).rejects.toThrow(SESSION_REFUSAL);
 }
 
-describe("availability, which every signed-in member may read", () => {
+describe("availability, which a member admission would let through may read", () => {
   const ask = (caller: Caller) =>
     caller.query(api.assistantSettings.availability, {});
   const switchOtherOn = async () => {
@@ -187,12 +200,14 @@ describe("availability, which every signed-in member may read", () => {
   });
 
   it.each(ALL_ROLES)(
-    "tells %s it is on, and the provider only",
+    "tells %s whether it is on, and the provider only",
     async (role) => {
       await switchAssistantOn(world);
       const answer = await ask(world.as(role));
-      expect(answer).toStrictEqual({ on: true, provider: "anthropic" });
-      expect(Object.keys(answer).sort()).toEqual(["on", "provider"]);
+      expect(answer).toStrictEqual(WHEN_SWITCHED_ON[role]);
+      expect(Object.keys(answer).sort()).toEqual(
+        Object.keys(WHEN_SWITCHED_ON[role]).sort(),
+      );
     },
   );
 
