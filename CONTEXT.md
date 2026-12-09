@@ -290,5 +290,6 @@ Decisions ([docs/adr/](docs/adr/)):
 | [0016](docs/adr/0016-one-release-for-every-install-and-a-staging-install.md) | One release for every install, its settings read at load time; a vendor staging install.                                     |
 | [0017](docs/adr/0017-install-wide-settings-as-append-only-versions.md)       | Install-wide settings are append-only versions; every role reads the install profile beside the snapshot.                    |
 | [0018](docs/adr/0018-first-administrator-by-one-time-setup-code.md)          | The first administrator is created with a one-time setup code; the vendor holds only its fingerprint.                        |
+| [0028](docs/adr/0028-recorded-history-does-not-block-a-correction.md)        | A correction is saved when it disagrees with recorded history: aircraft totals may be lowered below recorded compliance.     |
 
 There is no ADR-0010: numbers are not reused.

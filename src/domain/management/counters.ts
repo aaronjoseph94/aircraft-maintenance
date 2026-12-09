@@ -158,7 +158,7 @@ export function checkTotals(
 }
 
 /**
- * Checks that corrected aircraft totals do not fall before recorded work, as
+ * Checks that corrected aircraft totals do not fall below recorded work, as
  * {@link checkTotals} lists it, and refuses on the first conflict.
  *
  * @param a - The aircraft with its corrected totals.
