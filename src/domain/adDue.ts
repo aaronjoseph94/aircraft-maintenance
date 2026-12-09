@@ -1,0 +1,156 @@
+/**
+ * Responsibility: Which compliance entry sets an AD action's next due, and
+ *   the due limits that entry gives it.
+ * Layer: Domain. Pure functions shared by the browser, the demo and Convex;
+ *   no I/O, no React.
+ * Dependencies: ./rejection; types from ./airworthiness.
+ *
+ * A correction may leave an action's entries out of date order, so the next
+ * due follows the latest-dated entry, not the last one recorded (ADR-0027).
+ */
+import type { ADCompliance, ADTask } from "./airworthiness";
+import { Rejection } from "./rejection";
+
+/** The due limits an entry gives its action; `null` or "" is not set. */
+export type DueLimits = Pick<
+  ADTask,
+  "dueDate" | "dueHours" | "dueCycles" | "dueLandings"
+>;
+
+/** A counter an action's repeat interval counts from the entry. */
+export type DueCounter = "hours" | "cycles" | "landings";
+
+/** The refusal for an entry that cannot give its action a next due. */
+export const MISSING_COUNTER_MESSAGE =
+  "Record the counter needed to calculate the next due.";
+
+/**
+ * Whether an action repeats: it has a day, hour, cycle or landing interval.
+ *
+ * @param t - The action.
+ */
+export function hasInterval(t: ADTask) {
+  return !!(
+    t.intervalDays ||
+    t.intervalHours ||
+    t.intervalCycles ||
+    t.intervalLandings
+  );
+}
+
+/**
+ * The entry that sets an action's next due: the one with the latest date; on
+ * equal dates, the one whose original was recorded last.
+ *
+ * @param entries - One action's compliance as corrected
+ *   (`effectiveCompliance`), in the order the originals were recorded. A
+ *   correction keeps its original's place, so correcting a note cannot change
+ *   which entry wins a tie.
+ * @returns That entry, or undefined for none.
+ */
+export function dueSettingEntry(entries: readonly ADCompliance[]) {
+  return entries.reduce<ADCompliance | undefined>(
+    (best, h) => (best && h.date < best.date ? best : h),
+    undefined,
+  );
+}
+
+/**
+ * The counters an action's repeat intervals need and an entry lacks.
+ *
+ * @param t - The action.
+ * @param entry - A compliance entry on it.
+ * @returns Any of "hours", "cycles" and "landings", in that order.
+ */
+export function missingDueCounters(t: ADTask, entry: ADCompliance) {
+  const missing: DueCounter[] = [];
+  if (t.intervalHours && entry.hours === null) missing.push("hours");
+  if (t.intervalCycles && entry.cycles === null) missing.push("cycles");
+  if (t.intervalLandings && entry.landings == null) missing.push("landings");
+  return missing;
+}
+
+/**
+ * The due limits an action takes from the entry that sets its due.
+ *
+ * @param t - The action.
+ * @param entry - The entry that sets its due.
+ * @returns The date (entry date plus the day interval, or ""), and the hours,
+ *   cycles and landings (entry counter plus interval, or null where the
+ *   action has no such interval). Undefined when the entry ends the action
+ *   (`terminatedBy`) or the action does not repeat: its limits stay as they
+ *   are.
+ * @throws {Rejection} "Record the counter needed to calculate the next due."
+ *   when the entry lacks a counter an interval needs.
+ */
+export function dueFrom(t: ADTask, entry: ADCompliance): DueLimits | undefined {
+  if (entry.terminatedBy || !hasInterval(t)) return undefined;
+  if (missingDueCounters(t, entry).length)
+    throw new Rejection(MISSING_COUNTER_MESSAGE);
+  // The counters are present: missingDueCounters refused any that were not.
+  return {
+    dueDate: t.intervalDays ? addDays(entry.date, t.intervalDays) : "",
+    dueHours: t.intervalHours ? entry.hours! + t.intervalHours : null,
+    dueCycles: t.intervalCycles ? entry.cycles! + t.intervalCycles : null,
+    dueLandings: t.intervalLandings
+      ? entry.landings! + t.intervalLandings
+      : null,
+  };
+}
+
+/**
+ * The due limits an action takes when one of its entries is corrected: they
+ * are recalculated only when the corrected entry sets the due after the
+ * correction, or the correction moves the setting to another entry. A
+ * correction to an entry that does not set the due leaves limits alone, even
+ * ones changed by hand since.
+ *
+ * @param t - The action.
+ * @param entries - Its compliance as corrected before this correction, in the
+ *   order the originals were recorded.
+ * @param at - Index in `entries` of the entry being corrected.
+ * @param entry - The correction, which takes that entry's place.
+ * @returns The limits to set, or undefined to leave them as they are.
+ * @throws {Rejection} "Record the counter needed to calculate the next due."
+ *   when the correction itself would set the due and lacks a counter; "This
+ *   correction would make the entry of <date> set the next due, and it lacks
+ *   the <counters> the interval needs. Correct that entry first." when
+ *   another entry would, and lacks one.
+ */
+export function dueAfterCorrection(
+  t: ADTask,
+  entries: readonly ADCompliance[],
+  at: number,
+  entry: ADCompliance,
+) {
+  const before = dueSettingEntry(entries);
+  const after = dueSettingEntry(entries.map((h, i) => (i === at ? entry : h)));
+  if (!after || !hasInterval(t) || after.terminatedBy) return undefined;
+  if (after !== entry && before && originalOf(after) === originalOf(before))
+    return undefined;
+  const missing = missingDueCounters(t, after);
+  if (missing.length && after === entry)
+    throw new Rejection(MISSING_COUNTER_MESSAGE);
+  if (missing.length)
+    throw new Rejection(
+      `This correction would make the entry of ${after.date} set the next due, and it lacks the ${listCounters(missing)} the interval needs. Correct that entry first.`,
+    );
+  return dueFrom(t, after);
+}
+
+// Every correction names its original entry, so the latest one wins.
+function originalOf(h: ADCompliance) {
+  return h.corrects ?? h.uuid;
+}
+
+// "hours", "hours and cycles", "hours, cycles and landings".
+function listCounters(counters: DueCounter[]) {
+  if (counters.length < 2) return counters.join("");
+  return `${counters.slice(0, -1).join(", ")} and ${counters.at(-1)}`;
+}
+
+function addDays(isoDate: string, days: number) {
+  const d = new Date(isoDate + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}

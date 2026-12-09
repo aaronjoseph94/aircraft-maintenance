@@ -1,0 +1,305 @@
+/**
+ * Responsibility: Pins which compliance entry sets an AD action's next due
+ *   (the latest date, a tie to the later original), the counters an entry
+ *   must carry, the limits it gives, and when a correction recalculates them.
+ * Layer: Test. Vitest suite; never shipped in the build.
+ * Dependencies: src/domain/adDue.ts, ./airworthiness (blankADTask, types),
+ *   ./rejection.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  dueAfterCorrection,
+  dueFrom,
+  dueSettingEntry,
+  hasInterval,
+  MISSING_COUNTER_MESSAGE,
+  missingDueCounters,
+} from "./adDue";
+import { blankADTask, type ADCompliance, type ADTask } from "./airworthiness";
+import { Rejection } from "./rejection";
+
+const TASK = "11111111-1111-4111-8111-111111111111";
+const entry = (patch: Partial<ADCompliance> = {}): ADCompliance => ({
+  uuid: crypto.randomUUID(),
+  taskUuid: TASK,
+  date: "2026-01-10",
+  hours: 1000,
+  cycles: 500,
+  landings: 300,
+  method: "Inspected per paragraph (g)",
+  serviceBulletin: "",
+  terminatedBy: "",
+  workOrderUuid: "",
+  mechanic: "Test mechanic",
+  certificate: "12345",
+  evidence: "",
+  recordedAt: 0,
+  recordedBy: "",
+  ...patch,
+});
+const action = (patch: Partial<ADTask> = {}): ADTask => ({
+  ...blankADTask(),
+  uuid: TASK,
+  ...patch,
+});
+// The case table's action: every 100 hours and 365 days.
+const A = action({ intervalHours: 100, intervalDays: 365 });
+
+describe("dueSettingEntry", () => {
+  it("is undefined for no entries and the entry itself for one", () => {
+    expect(dueSettingEntry([])).toBeUndefined();
+    const only = entry();
+    expect(dueSettingEntry([only])).toBe(only);
+  });
+
+  it("takes the latest date, whatever order the entries were recorded in", () => {
+    const early = entry({ date: "2026-01-10" });
+    const late = entry({ date: "2026-03-10" });
+    const middle = entry({ date: "2026-02-10" });
+    expect(dueSettingEntry([early, late, middle])).toBe(late);
+    expect(dueSettingEntry([late, middle, early])).toBe(late);
+    expect(dueSettingEntry([middle, early, late])).toBe(late);
+  });
+
+  it("gives a tie on the date to the entry whose original was recorded last", () => {
+    const first = entry({ date: "2026-03-10" });
+    const second = entry({ date: "2026-03-10" });
+    const third = entry({ date: "2026-03-10" });
+    expect(dueSettingEntry([first, second])).toBe(second);
+    expect(dueSettingEntry([first, second, third])).toBe(third);
+    const earlier = entry({ date: "2026-01-01" });
+    expect(dueSettingEntry([first, second, earlier])).toBe(second);
+  });
+});
+
+describe("dueSettingEntry and corrections", () => {
+  it("keeps a corrected entry in its original's place, so it loses a tie it lost before", () => {
+    const first = entry({ date: "2026-01-10", recordedAt: 1 });
+    const second = entry({ date: "2026-03-10", recordedAt: 2 });
+    // Recorded last of all, but it takes the first entry's place in the list.
+    const firstCorrected = {
+      ...first,
+      uuid: crypto.randomUUID(),
+      corrects: first.uuid,
+      date: "2026-03-10",
+      recordedAt: 3,
+    };
+    expect(dueSettingEntry([firstCorrected, second])).toBe(second);
+  });
+});
+
+describe("missingDueCounters", () => {
+  it("lists a counter only when an interval counts from it, in a fixed order", () => {
+    const blank = entry({ hours: null, cycles: null, landings: null });
+    const every = action({
+      intervalHours: 100,
+      intervalCycles: 50,
+      intervalLandings: 20,
+    });
+    expect(missingDueCounters(every, blank)).toEqual([
+      "hours",
+      "cycles",
+      "landings",
+    ]);
+    expect(missingDueCounters(action({ intervalCycles: 50 }), blank)).toEqual([
+      "cycles",
+    ]);
+    expect(missingDueCounters(action({ intervalDays: 30 }), blank)).toEqual([]);
+    expect(missingDueCounters(every, entry())).toEqual([]);
+  });
+
+  it("treats landings that were never recorded like landings left blank", () => {
+    const unrecorded = entry({ landings: undefined });
+    expect(
+      missingDueCounters(action({ intervalLandings: 20 }), unrecorded),
+    ).toEqual(["landings"]);
+  });
+});
+
+describe("dueFrom", () => {
+  it.each([
+    ["days", { intervalDays: 365 }, "2027-01-10", null, null, null],
+    ["hours", { intervalHours: 100 }, "", 1100, null, null],
+    ["cycles", { intervalCycles: 50 }, "", null, 550, null],
+    ["landings", { intervalLandings: 20 }, "", null, null, 320],
+  ])(
+    "counts a repeat interval in %s from the entry alone",
+    (_unit, interval, dueDate, dueHours, dueCycles, dueLandings) => {
+      expect(dueFrom(action(interval), entry())).toEqual({
+        dueDate,
+        dueHours,
+        dueCycles,
+        dueLandings,
+      });
+    },
+  );
+
+  it("counts every interval together", () => {
+    const every = action({
+      intervalDays: 30,
+      intervalHours: 100,
+      intervalCycles: 50,
+      intervalLandings: 20,
+    });
+    expect(dueFrom(every, entry())).toEqual({
+      dueDate: "2026-02-09",
+      dueHours: 1100,
+      dueCycles: 550,
+      dueLandings: 320,
+    });
+  });
+
+  it("carries a day interval over a leap day", () => {
+    const yearly = action({ intervalDays: 366 });
+    expect(dueFrom(yearly, entry({ date: "2023-12-31" }))?.dueDate).toBe(
+      "2024-12-31",
+    );
+  });
+
+  it("leaves the limits alone for an entry that ends the action or an action that does not repeat", () => {
+    expect(dueFrom(A, entry({ terminatedBy: "Replaced per (h)" }))).toBe(
+      undefined,
+    );
+    expect(dueFrom(action({ dueHours: 2000 }), entry())).toBeUndefined();
+  });
+
+  it("refuses an entry without a counter an interval needs", () => {
+    const act = () => dueFrom(A, entry({ hours: null }));
+    expect(act).toThrow(Rejection);
+    expect(act).toThrow(MISSING_COUNTER_MESSAGE);
+    expect(MISSING_COUNTER_MESSAGE).toBe(
+      "Record the counter needed to calculate the next due.",
+    );
+  });
+});
+
+describe("hasInterval", () => {
+  it("is true for any one repeat interval and false for none", () => {
+    expect(hasInterval(action())).toBe(false);
+    for (const interval of [
+      { intervalDays: 1 },
+      { intervalHours: 1 },
+      { intervalCycles: 1 },
+      { intervalLandings: 1 },
+    ])
+      expect(hasInterval(action(interval))).toBe(true);
+  });
+});
+
+// The case table of ADR-0027: E1 on 2026-01-10 at 1,000 h, E2 on 2026-03-10
+// at 1,100 h, recorded after it, on an action due every 100 h and 365 days.
+const E1 = entry({ date: "2026-01-10", hours: 1000 });
+const E2 = entry({ date: "2026-03-10", hours: 1100 });
+const correction = (
+  of: ADCompliance,
+  patch: Partial<ADCompliance>,
+): ADCompliance => ({
+  ...of,
+  uuid: crypto.randomUUID(),
+  corrects: of.corrects ?? of.uuid,
+  correctionReason: "Wrong logbook page",
+  ...patch,
+});
+const MISSING_HOURS =
+  "This correction would make the entry of 2026-01-10 set the next due, and it lacks the hours the interval needs. Correct that entry first.";
+const LIMITS_FROM_E1 = {
+  dueDate: "2027-01-10",
+  dueHours: 1100,
+  dueCycles: null,
+  dueLandings: null,
+};
+
+describe("dueAfterCorrection", () => {
+  const after = (
+    at: number,
+    patch: Partial<ADCompliance>,
+    entries: ADCompliance[] = [E1, E2],
+    t: ADTask = A,
+  ) => dueAfterCorrection(t, entries, at, correction(entries[at], patch));
+
+  it("recalculates from the corrected entry when it sets the due", () => {
+    expect(after(1, { hours: 1090 })).toEqual({
+      dueDate: "2027-03-10",
+      dueHours: 1190,
+      dueCycles: null,
+      dueLandings: null,
+    });
+    // Above the aircraft's totals is the caller's business, not the due's.
+    expect(after(1, { hours: 9999 })?.dueHours).toBe(10_099);
+  });
+
+  it("moves to the earlier entry when the correction takes the later one back before it", () => {
+    expect(after(1, { date: "2026-01-05" })).toEqual(LIMITS_FROM_E1);
+    const terminated = entry({ ...E2, terminatedBy: "Replaced per (h)" });
+    expect(after(1, { date: "2026-01-05" }, [E1, terminated])).toEqual(
+      LIMITS_FROM_E1,
+    );
+  });
+
+  it("moves to the corrected entry when it is dated past the one that set the due", () => {
+    expect(after(0, { date: "2026-04-01" })).toEqual({
+      dueDate: "2027-04-01",
+      dueHours: 1100,
+      dueCycles: null,
+      dueLandings: null,
+    });
+  });
+
+  it("leaves the limits alone when another entry sets the due before and after", () => {
+    expect(after(0, { hours: 990 })).toBeUndefined();
+    expect(after(0, { hours: 1150 })).toBeUndefined();
+    expect(after(0, { hours: null })).toBeUndefined();
+    expect(after(0, { date: "2026-03-10" })).toBeUndefined();
+  });
+
+  it("gives a tie to the later original", () => {
+    expect(after(1, { date: "2026-01-10" })).toEqual({
+      dueDate: "2027-01-10",
+      dueHours: 1200,
+      dueCycles: null,
+      dueLandings: null,
+    });
+  });
+
+  it("leaves the limits alone when the action ends, does not repeat, or the setter is terminated", () => {
+    expect(after(1, { terminatedBy: "Replaced per (h)" })).toBeUndefined();
+    expect(after(1, { hours: 1090 }, [E1, E2], action())).toBeUndefined();
+  });
+
+  it("refuses a correction that would set the due without a counter the interval needs", () => {
+    const refuse = () => after(1, { hours: null });
+    expect(refuse).toThrow(Rejection);
+    expect(refuse).toThrow(MISSING_COUNTER_MESSAGE);
+  });
+
+  it("refuses naming the entry that would take over, and says which counters it lacks", () => {
+    const bare = entry({ date: "2026-01-10", hours: null });
+    expect(() => after(1, { date: "2026-01-05" }, [bare, E2])).toThrow(
+      MISSING_HOURS,
+    );
+    const blank = entry({ date: "2026-01-10", hours: null, cycles: null });
+    const every = action({ intervalHours: 100, intervalCycles: 50 });
+    expect(() => after(1, { date: "2026-01-05" }, [blank, E2], every)).toThrow(
+      "it lacks the hours and cycles the interval needs",
+    );
+    const none = entry({
+      date: "2026-01-10",
+      hours: null,
+      cycles: null,
+      landings: null,
+    });
+    const all = action({
+      intervalHours: 100,
+      intervalCycles: 50,
+      intervalLandings: 20,
+    });
+    expect(() => after(1, { date: "2026-01-05" }, [none, E2], all)).toThrow(
+      "it lacks the hours, cycles and landings the interval needs",
+    );
+  });
+
+  it("does not refuse a correction to another entry for the setter's missing counters", () => {
+    const bare = entry({ date: "2026-03-10", hours: null });
+    expect(after(0, { method: "Inspected again" }, [E1, bare])).toBeUndefined();
+  });
+});
