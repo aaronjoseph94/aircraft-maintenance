@@ -147,10 +147,15 @@ describe("paragraphs, rules and code", () => {
     expect(blockOf("a\nb", "paragraph").content[1]).toEqual({ kind: "break" });
   });
 
-  it("reads a quote as its text", () => {
-    expect(blockChars(parseBlocks("> Check the logbook\n> twice"))).toBe(
-      "Check the logbook\ntwice",
-    );
+  it.each([
+    ["a threshold", "> 60 psi is abnormal"],
+    ["two quoted lines", "> Check the logbook\n> twice"],
+    ["no space after it", ">60 psi"],
+    ["three spaces of indent", "   > note"],
+    ["a comparison mid-line", "a > b and c >= d"],
+  ])("keeps a leading > as text: %s", (_name, source) => {
+    expect(parseBlocks(source).map((b) => b.kind)).toEqual(["paragraph"]);
+    expect(blockChars(parseBlocks(source))).toBe(source.trimStart());
   });
 
   it.each(["---", "***", "___", "- - -", "  ***", "-----"])(

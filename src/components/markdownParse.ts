@@ -448,23 +448,18 @@ function parseRule(lines: string[], i: number): Parsed | null {
 }
 
 function parseParagraph(lines: string[], i: number, ctx: ParseContext): Parsed {
-  const taken = [stripQuote(lines[i])];
+  const taken = [lines[i]];
   let next = i + 1;
   while (
     next < lines.length &&
     lines[next].trim() &&
     !startsBlock(lines, next)
   ) {
-    taken.push(stripQuote(lines[next]));
+    taken.push(lines[next]);
     next++;
   }
   const content = inlineNodes(taken.join("\n").trim(), ctx);
   return { block: { kind: "paragraph", content }, next };
-}
-
-// A quote reads as its text: the sidebar has no quote style to give it.
-function stripQuote(line: string): string {
-  return line.replace(/^ {0,3}> ?/, "");
 }
 
 /* ───────────────────────────── Tables ─────────────────────────────── */

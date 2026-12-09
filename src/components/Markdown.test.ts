@@ -118,9 +118,12 @@ describe("blocks", () => {
     expect(html(source)).toBe(markup);
   });
 
-  it("reads a quote as its text", () => {
-    expect(html("> Check the logbook")).toBe(
-      '<div class="md"><p>Check the logbook</p></div>',
+  it("shows a leading > as the character it is", () => {
+    expect(html("> 60 psi is abnormal")).toBe(
+      '<div class="md"><p>&gt; 60 psi is abnormal</p></div>',
+    );
+    expect(html("> Check the logbook\n> twice")).toBe(
+      '<div class="md"><p>&gt; Check the logbook<br/>&gt; twice</p></div>',
     );
   });
 
