@@ -73,6 +73,20 @@ A file can be imported once, and an aircraft keeps up to 1,000 imports.
 Total time is the chosen meter (Hobbs, tach or flight time log) plus the
 **Total time adjustment**. Switching the source keeps total time unchanged.
 
-A correction to total time, cycles or landings is refused if it would fall
-below the last compliance recorded on an inspection or AD. Correct that
-record first.
+You can correct total time, cycles or landings to a value below the last
+compliance recorded on an inspection, an AD or a service requirement, or below
+a component's installation reading. The save is not refused and none of those
+records changes. Before you save, **Edit aircraft** shows "These totals are
+below recorded values on:" with the records, five at most and then "and N
+more". Correct those records afterwards.
+
+Installed components keep the time and cycles they read. If lowering the totals
+would take a component's installation reading below zero, the reading stops at
+zero and the rest is added to the component's own time since new (and since
+overhaul and since repair, when recorded) or cycles since new. The form then
+shows "Installation readings stop at zero for:" with the components. Each
+component that changed gets its own row in Change history beside the
+aircraft's.
+
+A flight review that would move the totals below recorded compliance is still
+refused. See [Correct a flight](Flight-Log-Imports-and-Corrections.md#correct-a-flight).

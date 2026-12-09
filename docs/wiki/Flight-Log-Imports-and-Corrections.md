@@ -42,6 +42,14 @@ The original always stays in Change history.
 explanation in Change history. Corrections need a connection. Oil already
 issued from stock is not returned; fix stock with an inventory adjustment.
 
+A review is refused when it would move the aircraft's totals below the last
+compliance recorded on an inspection, an aircraft AD or a service requirement,
+and the message names the record and its value, for example "Correction would
+move cycles below the last compliance of Phase 2 (5,400 cycles)." Correct that
+record, then record the review again. Editing the totals on the aircraft
+itself is not refused: see
+[Time source and total time](Aircraft-Page.md#time-source-and-total-time).
+
 ## Paper check
 
 **What this is for:** to tick the app's records against the paper logbook.
