@@ -208,6 +208,27 @@ describe("compliance", () => {
     expect(entryText(html, "2026-01-10")).not.toContain("Sets next due");
   });
 
+  it("tags the entry recorded last when dates tie, though the earlier one was corrected after it", () => {
+    const ad = applicable();
+    ad.tasks[0].intervalHours = 100;
+    const [first] = ad.history;
+    const onTheDate = { ...first, date: "2026-03-10" };
+    ad.history = [
+      { ...onTheDate, uuid: "a", method: "First inspection" },
+      { ...onTheDate, uuid: "b", method: "Second inspection" },
+      // Recorded last of all, but it keeps the first entry's place in a tie.
+      { ...onTheDate, uuid: "a2", corrects: "a", method: "First inspection" },
+    ];
+    setWorkspace(withADs([ad]));
+    openDetails();
+    const html = render(Airworthiness);
+    expect(html.match(/Sets next due/g)).toHaveLength(1);
+    expect(entryText(html, "2026-03-10", "Second")).toContain("Sets next due");
+    expect(entryText(html, "2026-03-10", "First")).not.toContain(
+      "Sets next due",
+    );
+  });
+
   it("tags no entry of an action that does not repeat", () => {
     openDetails();
     expect(render(Airworthiness)).not.toContain("Sets next due");
@@ -322,10 +343,11 @@ function handler(start: string) {
   return found[1];
 }
 
-// The paragraph a history entry of that date is listed in.
-function entryText(html: string, date: string) {
-  const found = html.match(new RegExp(`<p>${date} [^]*?</p>`));
-  if (!found) throw new Error(`No history entry of ${date}`);
+// The paragraph a history entry of that date (and, where dates tie, whose
+// method starts with the given text) is listed in.
+function entryText(html: string, date: string, method = "") {
+  const found = html.match(new RegExp(`<p>${date} · ${method}[^]*?</p>`));
+  if (!found) throw new Error(`No history entry of ${date} ${method}`);
   return found[0];
 }
 
