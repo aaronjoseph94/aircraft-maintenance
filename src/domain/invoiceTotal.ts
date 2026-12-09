@@ -18,7 +18,8 @@ import { CENTS_PER_DOLLAR } from "./costs/units";
  * @param quantity - Units received.
  * @returns Dollars per unit rounded half up to the cent, or undefined when
  *   either number is not finite, the total is negative or too large to count
- *   in whole cents exactly, or the quantity is not above zero.
+ *   in whole cents exactly, the quantity is not above zero, or the result
+ *   is more than a stock lot records (a tiny quantity can push it past that).
  */
 export function unitCostFromTotal(
   total: number,
@@ -33,7 +34,11 @@ export function unitCostFromTotal(
   // Past this a cent count is no longer exact; it is also the largest cost a
   // stock lot records (stockSchema), so nothing is lost by refusing it here.
   if (!Number.isSafeInteger(totalCents)) return undefined;
-  return Math.round(totalCents / quantity) / CENTS_PER_DOLLAR;
+  const unitCents = Math.round(totalCents / quantity);
+  // Dividing by a quantity near zero gives Infinity or a cost past that same
+  // largest cost; neither can be saved, so neither is offered.
+  if (!Number.isSafeInteger(unitCents)) return undefined;
+  return unitCents / CENTS_PER_DOLLAR;
 }
 
 /** The fields the stock form's cost section reads or changes. */

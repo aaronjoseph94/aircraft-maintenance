@@ -81,6 +81,37 @@ describe("unitCostFromTotal", () => {
     expect(unitCostFromTotal(1e300, 1)).toBeUndefined();
   });
 
+  // [total, quantity]: a quantity near zero overflows to Infinity or passes the
+  // largest cost a stock lot records.
+  const PAST_THE_LARGEST_COST: [number, number][] = [
+    [100, 1e-320],
+    [100, 5e-324],
+    [9e13, 0.001],
+    [0.01, 1e-300],
+    [9e13, 0.9],
+  ];
+  it.each(PAST_THE_LARGEST_COST)(
+    "gives no result for %s over %s units",
+    (total, quantity) => {
+      expect(unitCostFromTotal(total, quantity)).toBeUndefined();
+    },
+  );
+
+  it("gives a cost for a small quantity while the result stays storable", () => {
+    expect(unitCostFromTotal(900, 0.00001)).toBe(9e7);
+    expect(isStoredCost(unitCostFromTotal(9e13, 1))).toBe(true);
+  });
+
+  it("never gives a cost a stock lot would refuse", () => {
+    const TOTALS = [0, 0.01, 1, 99.99, 1e6, 9e13];
+    const QUANTITIES = [5e-324, 1e-320, 1e-22, 1e-9, 0.001, 0.5, 1, 7, 1e9];
+    for (const total of TOTALS)
+      for (const quantity of QUANTITIES) {
+        const cost = unitCostFromTotal(total, quantity);
+        if (cost !== undefined) expect(isStoredCost(cost)).toBe(true);
+      }
+  });
+
   it("gives a cost a stock lot accepts, a half cent a unit from the total", () => {
     const MAX_QUANTITY = 40;
     const MAX_TOTAL_CENTS = 1500;
@@ -210,6 +241,25 @@ describe("a stock item's unit cost field", () => {
     "never puts a cost in the field for a total of %j",
     (total) => {
       const entry = typed(["cost", "9"], ["quantity", "2"], ["total", total]);
+      expect(entry.cost).toBe("9");
+      expect(unitCostLine(entry)).toBe("");
+    },
+  );
+
+  // [label, quantity]: dividing by these gives a cost no stock lot can hold.
+  const TINY_QUANTITIES: [string, string][] = [
+    ["21 zeros then a one", "0." + "0".repeat(21) + "1"],
+    ["denormal", "0." + "0".repeat(320) + "1"],
+    ["exponent form", "1e-300"],
+  ];
+  it.each(TINY_QUANTITIES)(
+    "fills nothing and shows no line for a quantity that is %s",
+    (_label, quantity) => {
+      const entry = typed(
+        ["cost", "9"],
+        ["total", "100"],
+        ["quantity", quantity],
+      );
       expect(entry.cost).toBe("9");
       expect(unitCostLine(entry)).toBe("");
     },
