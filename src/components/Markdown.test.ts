@@ -169,6 +169,14 @@ describe("tables", () => {
     expect(out).toContain("<p>| A |");
   });
 
+  it("shows a table with a row wider than its header as plain text, nothing cut", () => {
+    const out = html("| A | B |\n| --- | --- |\n| 1 | 2 | 3 |");
+    expect(out).not.toContain("<table");
+    expect(out).toBe(
+      '<div class="md"><p>| A | B |<br/>| --- | --- |<br/>| 1 | 2 | 3 |</p></div>',
+    );
+  });
+
   it("shows a table over the limits as code, in the same characters", () => {
     const nine = `|${"a|".repeat(9)}\n|${"-|".repeat(9)}\n|${"1|".repeat(9)}`;
     const out = html(nine);

@@ -283,15 +283,43 @@ describe("tables", () => {
     expect(table.align).toEqual(["right"]);
   });
 
-  it("Characterizes current behaviour: pads a short row and cuts a long one to the header's width", () => {
-    const table = blockOf(
-      "| A | B |\n|---|---|\n| 1 |\n| 1 | 2 | 3 |",
+  it("pads a row that has fewer cells than the header", () => {
+    const table = blockOf("| A | B |\n|---|---|\n| 1 |", "table");
+    expect(table.rows.map((row) => row.map(inlineChars))).toEqual([["1", ""]]);
+  });
+
+  it.each([
+    ["one extra cell", "| A | B |\n|---|---|\n| 1 | 2 | 3 |"],
+    ["an extra cell in a later row", "| A |\n|---|\n| 1 |\n| 2 | 3 |"],
+    ["an extra cell that is empty", "| A | B |\n|---|---|\n| 1 | 2 | |"],
+    ["marks and an escaped pipe", "| A |\n|---|\n| **1** | \\| 2 | `3` |"],
+  ])(
+    "is plain text with every character kept when a row has more cells than the header: %s",
+    (_case, source) => {
+      const blocks = parseBlocks(source);
+      expect(blocks.map((b) => b.kind)).toEqual(["paragraph"]);
+      expect(blockChars(blocks)).toBe(source);
+    },
+  );
+
+  it("keeps the text around a wide-row table in blocks of their own, and the next table formatted", () => {
+    const source =
+      "Intro\n| A |\n|---|\n| 1 | 2 |\nAfter\n\n| B |\n|---|\n| 3 |";
+    const blocks = parseBlocks(source);
+    expect(blocks.map((b) => b.kind)).toEqual([
+      "paragraph",
+      "paragraph",
+      "paragraph",
       "table",
-    );
-    expect(table.rows.map((row) => row.map(inlineChars))).toEqual([
-      ["1", ""],
-      ["1", "2"],
     ]);
+    expect(blockChars(blocks.slice(0, 3))).toBe(
+      "Intro\n| A |\n|---|\n| 1 | 2 |\nAfter",
+    );
+  });
+
+  it("shows a table over a size limit as code even when a row is also too wide", () => {
+    const nine = `|${"a|".repeat(9)}\n|${"-|".repeat(9)}\n|${"1|".repeat(10)}`;
+    expect(blockOf(nine, "code").text).toBe(nine);
   });
 
   it("keeps an escaped pipe inside its cell", () => {
@@ -486,6 +514,18 @@ describe("limits: each is formatted at the limit and plain just over it", () => 
     expect(over).toEqual([{ kind: "text", text: spans(1501) }]);
   });
 
+  it("nodes: a wide-row table's plain lines count, 3,000 are the limit and 3,001 are over", () => {
+    // A heading is 2 nodes. This table shows as one paragraph: 1 block and 5
+    // nodes (three lines, two breaks). 499 of them and 4 rules make 3,000.
+    const wide = "| A |\n|---|\n| 1 | 2 |";
+    const answer = (rules: number) =>
+      ["# H", ...Array(499).fill(wide), ...Array(rules).fill("---")].join(
+        "\n\n",
+      );
+    expect(parseMarkdown(answer(4))[0].kind).toBe("heading");
+    expect(parseMarkdown(answer(5))[0].kind).toBe("paragraph");
+  });
+
   it("nodes: table cells count, 24 one-column tables of 60 rows are the limit and 25 are over", () => {
     const table = ["| a |", "|---|", ...Array(60).fill("| a |")].join("\n");
     const tables = (count: number) => Array(count).fill(table).join("\n\n");
@@ -587,6 +627,10 @@ describe("cost on hostile text is linear", () => {
       () => `| A |\n|---|\n${repeated("|a\n")}`,
     ],
     ["a rule-like line that fails at the end", () => `${repeated("- ")}x`],
+    [
+      "one body row of 100,000 cells under a one-column head",
+      () => `| A |\n|---|\n|${repeated("a|")}`,
+    ],
   ];
 
   it.each(HOSTILE)("parses %s in under two seconds", (_name, build) => {
@@ -609,6 +653,11 @@ describe("malformed input never throws and keeps its characters", () => {
     ["an unterminated image", "![alt", "![alt"],
     ["an unterminated emphasis", "a **b and *c", "a **b and *c"],
     ["a lone strong mark", "**", "**"],
+    [
+      "a table row wider than its header",
+      "| A | B |\n|---|---|\n| 1 | 2 | 3 |",
+      "| A | B |\n|---|---|\n| 1 | 2 | 3 |",
+    ],
     ["an unterminated code span", "a `b", "a `b"],
     [
       "a table without a separator",

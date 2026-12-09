@@ -129,7 +129,9 @@ class NodeLimitError extends Error {}
  * Parses an answer into blocks. An answer over 24,000 characters (after
  * control characters are removed), or one that would build more than 3,000
  * nodes, comes back as plain paragraphs instead: the reader sees the same
- * characters, unformatted.
+ * characters, unformatted. A table with a body row that has more cells than
+ * its header is not formatted either: its lines show as one plain paragraph,
+ * so no cell is cut (a table over its size limits shows as code).
  *
  * @param source - Markdown as the model wrote it.
  * @returns The blocks in order; blank input gives [].
@@ -265,7 +267,9 @@ function isRemovedCode(code: number): boolean {
   return isControl || code === DELETE || isEmbedding || isIsolate;
 }
 
-function plainParagraph(lines: string[]): Block {
+function plainParagraph(
+  lines: string[],
+): Extract<Block, { kind: "paragraph" }> {
   const content: Inline[] = [];
   for (const line of lines) {
     if (content.length > 0) content.push({ kind: "break" });
@@ -458,18 +462,27 @@ function parseTable(
   if (!head) return null;
   const columns = head.header.length;
   const { rows, next } = collectRows(lines, i + 2);
-  if (columns > MAX_TABLE_COLUMNS || rows.length > MAX_TABLE_ROWS) {
-    const text = lines.slice(i, next).join("\n");
-    return { block: { kind: "code", text }, next };
-  }
-  const fitted = rows.map((row) => fitRow(row, columns));
-  spend(ctx, columns * (fitted.length + 1));
+  const source = lines.slice(i, next);
+  if (columns > MAX_TABLE_COLUMNS || rows.length > MAX_TABLE_ROWS)
+    return { block: { kind: "code", text: source.join("\n") }, next };
+  if (rows.some((row) => row.length > columns))
+    return plainTable(source, next, ctx);
+  const padded = rows.map((row) => padRow(row, columns));
+  spend(ctx, columns * (padded.length + 1));
   const block: Block = {
     kind: "table",
-    align: head.align.map((a, column) => a ?? autoAlign(fitted, column)),
+    align: head.align.map((a, column) => a ?? autoAlign(padded, column)),
     header: head.header.map((cell) => inlineNodes(cell, ctx)),
-    rows: fitted.map((row) => row.map((cell) => inlineNodes(cell, ctx))),
+    rows: padded.map((row) => row.map((cell) => inlineNodes(cell, ctx))),
   };
+  return { block, next };
+}
+
+// GFM cuts a row's extra cells, which would drop characters the reader was
+// meant to see, so the table's own lines show as one plain paragraph.
+function plainTable(source: string[], next: number, ctx: ParseContext): Parsed {
+  const block = plainParagraph(source);
+  spend(ctx, block.content.length);
   return { block, next };
 }
 
@@ -519,8 +532,9 @@ function separatorAlign(cell: string): Align | undefined {
   return left ? "left" : undefined;
 }
 
-// GFM: a short row is padded with empty cells and a long one cut.
-function fitRow(row: string[], columns: number): string[] {
+// GFM: a short row is padded with empty cells. A long row never gets here:
+// parseTable shows such a table as plain text.
+function padRow(row: string[], columns: number): string[] {
   return Array.from({ length: columns }, (_, i) => row[i] ?? "");
 }
 
