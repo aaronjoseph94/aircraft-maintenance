@@ -194,6 +194,31 @@ test("fills a phone, closes by its button, and leaves it when a result is follow
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
+for (const size of [OVERLAY_TABLET, WIDEST_OVERLAY])
+  test(`leaves the sidebar when a result is followed at ${size.width}px, even to the page it is on`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await openDemo(page);
+    await askButton(page).click();
+    await field(page).fill(SEARCH);
+    const first = results(page).getByRole("link").first();
+    const target = new URL((await first.getAttribute("href"))!, page.url());
+    await first.click();
+    await expect(sidebar(page)).toHaveCount(0);
+    await expect(page).toHaveURL(
+      (url) => url.pathname === target.pathname && url.search === target.search,
+    );
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(await inertCount(page)).toBe(0);
+    // Followed again from the page it leads to, the address does not change,
+    // so only the click can close it.
+    await askButton(page).click();
+    await field(page).fill(SEARCH);
+    await results(page).getByRole("link").first().click();
+    await expect(sidebar(page)).toHaveCount(0);
+  });
+
 test("keeps its controls inside the window in Larger text on a phone", async ({
   page,
 }) => {

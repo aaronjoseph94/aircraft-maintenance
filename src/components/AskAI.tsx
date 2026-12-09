@@ -112,7 +112,7 @@ export function AskAIButton() {
  *
  * @param props.id - The element id the top-bar button controls.
  * @param props.onClose - Closes it: the close button, Escape inside it, and
- *   on a phone a followed result, which the sheet would otherwise cover.
+ *   where it is modal a followed result, which it would otherwise cover.
  * @param props.opener - The top-bar button that opened it, whose bar stays
  *   live beside it where the sidebar does not cover the bar.
  * @returns The sidebar. Questions and answers are not kept once it closes.
@@ -155,7 +155,7 @@ export function AskAIPanel({
           </div>
           <RoundButton label="Close Ask AI" onClick={onClose} />
         </header>
-        <AskAIBody onFollow={phone ? onClose : undefined} />
+        <AskAIBody onFollow={modal ? onClose : undefined} />
       </section>
     </div>
   );
