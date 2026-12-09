@@ -70,6 +70,7 @@ import { PRIVACY_TEMPLATE, TERMS_TEMPLATE } from "../domain/legalTemplates";
 import { applyFlight } from "../domain/flights";
 import {
   adAuditRecord,
+  adTaskStatus,
   blankAD,
   blankADTask,
   type AD,
@@ -1353,6 +1354,53 @@ it.each<[string, Partial<ADCompliance>, number]>([
   expect(saved.history).toHaveLength(2);
   expect(saved.tasks[0].dueHours).toBe(dueHours);
 });
+
+// ADR-0027, as the server pins it: the action repeats by hours alone, so a
+// correction of the cycles or the date moves no limit it counts from, and the
+// limits a person set by hand stay.
+const HAND_SET_DATE = "2026-09-01";
+it.each<[string, Partial<ADCompliance>, [number, string], string]>([
+  [
+    "keeps hand-set limits through a correction of the cycles",
+    { hours: 2340, cycles: 7 },
+    [HAND_SET_LIMIT, HAND_SET_DATE],
+    "Overdue",
+  ],
+  [
+    "keeps hand-set limits through a correction of the date",
+    { hours: 2340, date: "2026-01-03" },
+    [HAND_SET_LIMIT, HAND_SET_DATE],
+    "Overdue",
+  ],
+  [
+    "recalculates hand-set limits when the correction changes the hours",
+    { hours: 2330 },
+    [2430, ""],
+    "Scheduled",
+  ],
+])(
+  "%s on an action with no day interval",
+  async (name, patch, limits, status) => {
+    const ad = adWithCompliance();
+    Object.assign(ad.tasks[0], {
+      dueHours: HAND_SET_LIMIT,
+      dueDate: HAND_SET_DATE,
+    });
+    const { backend, stored } = await demo(
+      `demo-correct-unused-${name.length}`,
+      (seed) => {
+        seed.airworthiness = [ad];
+      },
+    );
+    const command = correctionOf(ad);
+    await backend.saveAD({ ...command, entry: { ...command.entry, ...patch } });
+    const s = await stored();
+    const saved = s.airworthiness!.find((r) => r.uuid === ad.uuid)!;
+    expect(saved.history).toHaveLength(2);
+    expect([saved.tasks[0].dueHours, saved.tasks[0].dueDate]).toEqual(limits);
+    expect(adTaskStatus(s, saved, saved.tasks[0], "2026-12-01")).toBe(status);
+  },
+);
 
 const FULL = "This record already has the maximum of 25 attachments.";
 const SIGNED = { userId: "demo-admin", name: "Alex Morgan", at: 1 };

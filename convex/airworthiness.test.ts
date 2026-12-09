@@ -4,8 +4,9 @@
  *   holds, the change-log rows an import writes, that keeping a stale draft
  *   never puts back a due point a later compliance moved, the work order an
  *   entry names, the earliest completion date, and that a correction in any
- *   order moves the due only when the entry setting it changes (once per
- *   request id), with the sample program's due-setting entries.
+ *   order moves the due only when the entry setting it changes in a value the
+ *   action's intervals count from (once per request id), with the sample
+ *   program's due-setting entries.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/airworthiness, convex/operations, convex/workOrders,
  *   convex/sampleProgram, src/data/demo, src/domain/airworthiness,
@@ -22,6 +23,7 @@ import { demoSnapshot } from "../src/data/demo";
 import {
   adAuditRecord,
   adSchema,
+  adTaskStatus,
   blankAD,
   blankADTask,
   type AD,
@@ -665,6 +667,73 @@ it("keeps limits changed by hand through a note-only correction of the entry tha
   await shortenByHand();
   await correct({ date: "2026-03-11" });
   expect(await limits()).toEqual([2200, "2027-03-11"]);
+});
+
+// ADR-0027: limits are recalculated only when the correction moves a value the
+// action's own intervals count from. Here the action repeats by hours alone, so
+// a cycles or date correction must not replace limits set by hand.
+it("keeps limits set by hand through a correction of a counter or date the action has no interval for, so the item stays Overdue, and recalculates them after an hours correction", async () => {
+  const t = convexTest(schema, modules),
+    s = demoSnapshot();
+  const mechanic = await t.run(async (ctx) => {
+    for (const a of s.aircraft) await ctx.db.insert("aircraft", a);
+    await ctx.db.insert("programs", s.programs![0]);
+    return memberOf(ctx, ["read", "maintenance"]);
+  });
+  const send = (command: object) =>
+    t.withIdentity({ subject: mechanic }).mutation(api.airworthiness.save, {
+      programUuid: "demo-program",
+      payload: JSON.stringify(command),
+    });
+  const ad = trackedAD(s.aircraft[0].uuid);
+  const taskUuid = ad.tasks[0].uuid;
+  const first = { ...complianceAt(taskUuid, 2000), date: "2026-01-10" };
+  const second = { ...complianceAt(taskUuid, 2300), date: "2026-03-10" };
+  await send({ kind: "save", record: ad });
+  await send({ kind: "comply", uuid: ad.uuid, version: 1, entry: first });
+  await send({ kind: "comply", uuid: ad.uuid, version: 2, entry: second });
+  const stored = async () => {
+    const row = (await t.run((ctx) => ctx.db.query("airworthiness").first()))!;
+    return adSchema.parse(JSON.parse(row.payload));
+  };
+  const limits = async () => {
+    const { dueHours, dueDate } = (await stored()).tasks[0];
+    return [dueHours, dueDate];
+  };
+  const status = async () => {
+    const record = await stored();
+    return adTaskStatus(s, record, record.tasks[0], "2026-12-01");
+  };
+  await t.run(async (ctx) => {
+    const row = (await ctx.db.query("airworthiness").first())!;
+    const record = adSchema.parse(JSON.parse(row.payload));
+    Object.assign(record.tasks[0], {
+      dueHours: HAND_SET_HOURS,
+      dueDate: HAND_SET_DATE,
+    });
+    await ctx.db.patch(row._id, { payload: JSON.stringify(record) });
+  });
+  const correct = async (change: object) => {
+    await send({
+      kind: "correct",
+      uuid: ad.uuid,
+      version: (await stored()).version,
+      corrects: second.uuid,
+      reason: "Checked against the logbook",
+      entry: { ...second, uuid: crypto.randomUUID(), ...change },
+    });
+  };
+
+  expect(await status()).toBe("Overdue");
+  await correct({ cycles: 7 });
+  expect(await limits()).toEqual([HAND_SET_HOURS, HAND_SET_DATE]);
+  expect(await status()).toBe("Overdue");
+  await correct({ date: "2026-03-11" });
+  expect(await limits()).toEqual([HAND_SET_HOURS, HAND_SET_DATE]);
+  expect(await status()).toBe("Overdue");
+  expect((await stored()).history).toHaveLength(4);
+  await correct({ hours: 2290 });
+  expect(await limits()).toEqual([2390, ""]);
 });
 
 it("has the due set by the last entry of every sample program action", async () => {
