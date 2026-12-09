@@ -40,26 +40,16 @@ export function StockCostFields({ item }: { item: Stock | undefined }) {
   );
   const costInput = useRef<HTMLInputElement>(null);
   useQuantityFromForm(costInput, edit);
-  const id = useId();
-  const [hintId, lineId] = [`${id}-hint`, `${id}-line`];
+  const lineId = useId();
   return (
     <>
       <div className="form-grid">
-        <div className="field">
-          <label htmlFor={id}>Unit cost</label>
-          <input
-            id={id}
-            ref={costInput}
-            name="cost"
-            type="number"
-            min="0"
-            step="0.01"
-            value={entry.cost}
-            aria-describedby={`${hintId} ${lineId}`}
-            onChange={(e) => edit({ field: "cost", text: e.target.value })}
-          />
-          <small id={hintId}>Cost of one unit, not the invoice total.</small>
-        </div>
+        <UnitCostField
+          value={entry.cost}
+          inputRef={costInput}
+          lineId={lineId}
+          onChange={(text) => edit({ field: "cost", text })}
+        />
         <Field
           label="Invoice total"
           hint="Fills unit cost from the total and the quantity."
@@ -77,6 +67,40 @@ export function StockCostFields({ item }: { item: Stock | undefined }) {
         {unitCostLine(entry)}
       </p>
     </>
+  );
+}
+
+// Built by hand rather than with Field, which would replace the description
+// of the working with the hint alone.
+function UnitCostField({
+  value,
+  inputRef,
+  lineId,
+  onChange,
+}: {
+  value: string;
+  inputRef: RefObject<HTMLInputElement | null>;
+  lineId: string;
+  onChange: (text: string) => void;
+}) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  return (
+    <div className="field">
+      <label htmlFor={id}>Unit cost</label>
+      <input
+        id={id}
+        ref={inputRef}
+        name="cost"
+        type="number"
+        min="0"
+        step="0.01"
+        value={value}
+        aria-describedby={`${hintId} ${lineId}`}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <small id={hintId}>Cost of one unit, not the invoice total.</small>
+    </div>
   );
 }
 
