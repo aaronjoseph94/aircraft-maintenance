@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the preview of an aircraft save: what the new totals
- *   fall below, which components carry a remainder, when there is nothing to
- *   preview, and that the workspace is left as it was.
+ *   fall below, the inspections it could not check, which components carry
+ *   a remainder, when there is nothing to preview, and that the workspace is
+ *   left as it was.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: ./aircraftCorrectionReview, ./fleet, ./airworthiness,
  *   ./components, ./model, src/data/demo.ts (fixture).
@@ -133,10 +134,12 @@ describe("reviewAircraftCorrection", () => {
     const raised = lowered(s, { seconds: HOUR, cycles: 1, landings: 1 });
     expect(reviewAircraftCorrection(s, raised, NOW)).toEqual({
       conflicts: [],
+      unchecked: [],
       carried: [],
     });
     expect(reviewAircraftCorrection(s, lowered(s, {}), NOW)).toEqual({
       conflicts: [],
+      unchecked: [],
       carried: [],
     });
   });
@@ -177,7 +180,7 @@ describe("reviewAircraftCorrection", () => {
     s.management = [pump(a.uuid, { installedSeconds: totalSeconds(a) })];
     expect(
       reviewAircraftCorrection(s, lowered(s, { seconds: -HOUR }), NOW),
-    ).toEqual({ conflicts: [], carried: [] });
+    ).toEqual({ conflicts: [], unchecked: [], carried: [] });
   });
 
   // Characterizes current behaviour: a reading that was already above the
@@ -253,13 +256,41 @@ describe("reviewAircraftCorrection", () => {
     ).toBeUndefined();
   });
 
-  it("has nothing to preview when an inspection names a component that is gone", () => {
+  // Before, one inspection that could not be measured hid the whole caution
+  // while the save, which does not measure inspections, went through.
+  it("lists what it can and names an inspection that cannot be checked", () => {
+    const s = demoSnapshot();
+    recordedAtTotals(s);
+    s.inspections.push({
+      ...s.inspections[0],
+      uuid: "gone",
+      reference: "Borescope",
+      componentUuid: "gone",
+    });
+    const review = reviewAircraftCorrection(
+      s,
+      lowered(s, { seconds: -HOUR, landings: -1 }),
+      NOW,
+    );
+    expect(review?.conflicts.map((c) => c.name)).toEqual([
+      "Replace the filter",
+      "Phase 2",
+      "AD 2026-05-05",
+    ]);
+    expect(review?.unchecked).toEqual(["Borescope"]);
+  });
+
+  it("names an inspection that cannot be checked when it is the only record", () => {
     const s = demoSnapshot();
     recordedAtTotals(s);
     s.inspections[0].componentUuid = "gone";
-    expect(
-      reviewAircraftCorrection(s, lowered(s, { seconds: -HOUR }), NOW),
-    ).toBeUndefined();
+    const review = reviewAircraftCorrection(
+      s,
+      lowered(s, { seconds: -HOUR }),
+      NOW,
+    );
+    expect(review?.unchecked).toEqual(["Phase 2"]);
+    expect(review?.conflicts.map((c) => c.kind)).toEqual(["ad"]);
   });
 
   it("leaves the workspace as it was", () => {

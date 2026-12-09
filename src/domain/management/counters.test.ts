@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins the list of recorded values that corrected aircraft
  *   totals would fall below: what it measures, the order and the one entry
- *   per record, what it leaves alone, and the sentences a refusal builds
- *   from it.
+ *   per record, what it leaves alone, the inspections it names as unchecked,
+ *   and the sentences a refusal builds from it.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: ./counters, ../adCompliance, ../airworthiness, ../components,
  *   ../model, src/data/demo.ts (fixture).
@@ -15,8 +15,8 @@ import type { Component } from "../components";
 import { totalSeconds, type Inspection } from "../model";
 import { Rejection } from "../rejection";
 import {
+  checkTotals,
   MissingInspectionComponent,
-  totalsConflicts,
   validateMaintenanceTotals,
 } from "./counters";
 import type { ManagedRecord } from "./schemas";
@@ -130,12 +130,12 @@ function refusal(run: () => void) {
   return "saved";
 }
 
-describe("totalsConflicts", () => {
+describe("checkTotals", () => {
   it("lists installations, then service landings, then inspections, then ADs", () => {
     const records = [engine(TOTAL + HOUR), service(a.landings + 1)];
     const inspections = [inspection({ lastSeconds: TOTAL + HOUR })];
     const ads = [ad([{ uuid: "done", hours: above(1) }])];
-    expect(totalsConflicts(a, records, inspections, ads)).toEqual([
+    expect(checkTotals(a, records, inspections, ads).conflicts).toEqual([
       {
         kind: "installation",
         name: "",
@@ -170,7 +170,7 @@ describe("totalsConflicts", () => {
       lastLandings: a.landings + 1,
     });
     const measureOf = (i: Inspection) =>
-      totalsConflicts(a, [], [i]).map((c) => c.measure);
+      checkTotals(a, [], [i]).conflicts.map((c) => c.measure);
     expect(measureOf(all)).toEqual(["total time"]);
     expect(measureOf({ ...all, lastSeconds: TOTAL })).toEqual(["cycles"]);
     expect(
@@ -193,7 +193,7 @@ describe("totalsConflicts", () => {
         landings: a.landings,
       },
     ]);
-    expect(totalsConflicts(a, records, [i], [complied])).toEqual([]);
+    expect(checkTotals(a, records, [i], [complied]).conflicts).toEqual([]);
   });
 
   it("measures a component inspection on its component, named by reference, else description", () => {
@@ -201,7 +201,7 @@ describe("totalsConflicts", () => {
     const onEngine = (extra: Partial<Inspection>) =>
       inspection({ componentUuid: "engine", ...extra });
     expect(
-      totalsConflicts(a, records, [onEngine({ lastSeconds: 11 * HOUR })]),
+      checkTotals(a, records, [onEngine({ lastSeconds: 11 * HOUR })]).conflicts,
     ).toEqual([
       {
         kind: "inspection",
@@ -211,9 +211,9 @@ describe("totalsConflicts", () => {
       },
     ]);
     expect(
-      totalsConflicts(a, records, [
+      checkTotals(a, records, [
         onEngine({ reference: "", description: "Borescope", lastCycles: 1 }),
-      ]),
+      ]).conflicts,
     ).toEqual([
       {
         kind: "inspection",
@@ -223,7 +223,7 @@ describe("totalsConflicts", () => {
       },
     ]);
     expect(
-      totalsConflicts(a, records, [onEngine({ lastSeconds: 10 * HOUR })]),
+      checkTotals(a, records, [onEngine({ lastSeconds: 10 * HOUR })]).conflicts,
     ).toEqual([]);
   });
 
@@ -232,7 +232,7 @@ describe("totalsConflicts", () => {
       { uuid: "first", hours: above(1), cycles: a.cycles + 9 },
       { uuid: "second", hours: above(3), cycles: null },
     ];
-    expect(totalsConflicts(a, [], [], [ad(entries)])).toEqual([
+    expect(checkTotals(a, [], [], [ad(entries)]).conflicts).toEqual([
       {
         kind: "ad",
         name: "AD 2026-01-01",
@@ -241,11 +241,11 @@ describe("totalsConflicts", () => {
       },
     ]);
     const cycles = ad([{ uuid: "c", cycles: a.cycles + 9 }]);
-    expect(totalsConflicts(a, [], [], [cycles])).toMatchObject([
+    expect(checkTotals(a, [], [], [cycles]).conflicts).toMatchObject([
       { measure: "cycles", value: a.cycles + 9 },
     ]);
     const landings = ad([{ uuid: "l", landings: a.landings + 1 }]);
-    expect(totalsConflicts(a, [], [], [landings])).toMatchObject([
+    expect(checkTotals(a, [], [], [landings]).conflicts).toMatchObject([
       { measure: "landings", value: a.landings + 1 },
     ]);
   });
@@ -255,7 +255,7 @@ describe("totalsConflicts", () => {
       { uuid: "original", hours: above(5) },
       { uuid: "fix", corrects: "original", hours: above(-1) },
     ];
-    expect(totalsConflicts(a, [], [], [ad(entries)])).toEqual([]);
+    expect(checkTotals(a, [], [], [ad(entries)]).conflicts).toEqual([]);
   });
 
   // Totals are shown to 0.1 h, so a compliance copied from the screen may sit
@@ -263,8 +263,8 @@ describe("totalsConflicts", () => {
   it("allows an AD compliance up to the rounding allowance above total time", () => {
     const edge = TOTAL / HOUR + HOURS_ROUNDING_ALLOWANCE;
     const at = (hours: number) => [ad([{ uuid: "done", hours }])];
-    expect(totalsConflicts(a, [], [], at(edge))).toEqual([]);
-    expect(totalsConflicts(a, [], [], at(edge + 0.01))).toHaveLength(1);
+    expect(checkTotals(a, [], [], at(edge)).conflicts).toEqual([]);
+    expect(checkTotals(a, [], [], at(edge + 0.01)).conflicts).toHaveLength(1);
   });
 
   // A correction moves a component's baseline with the aircraft, so the
@@ -273,12 +273,12 @@ describe("totalsConflicts", () => {
     const high = [{ uuid: "done", hours: above(100) }];
     const elsewhere = { aircraftUuid: "elsewhere" };
     expect(
-      totalsConflicts(
+      checkTotals(
         a,
         [engine(TOTAL)],
         [inspection({ ...elsewhere, lastSeconds: TOTAL + HOUR })],
         [ad(high, { componentUuid: "engine" }), ad(high, elsewhere)],
-      ),
+      ).conflicts,
     ).toEqual([]);
   });
 
@@ -290,9 +290,10 @@ describe("totalsConflicts", () => {
       { ...engine(TOTAL + HOUR), ...elsewhere },
       { ...service(a.landings + 1), ...elsewhere },
     ] as ManagedRecord[];
-    expect(totalsConflicts(a, records, [])).toEqual([]);
+    expect(checkTotals(a, records, []).conflicts).toEqual([]);
     expect(
-      totalsConflicts(a, [engine(TOTAL + HOUR), service(a.landings + 1)], []),
+      checkTotals(a, [engine(TOTAL + HOUR), service(a.landings + 1)], [])
+        .conflicts,
     ).toHaveLength(2);
   });
 
@@ -301,13 +302,13 @@ describe("totalsConflicts", () => {
       ...service(a.landings + 1),
       landingReferenceAircraftUuid: "elsewhere",
     } as ManagedRecord;
-    expect(totalsConflicts(a, [counted], [])).toEqual([]);
+    expect(checkTotals(a, [counted], []).conflicts).toEqual([]);
   });
 
   it("names an installation by its time, then its cycles", () => {
     const both = { ...engine(TOTAL + HOUR), installedCycles: a.cycles + 1 };
     const measureOf = (c: Component) =>
-      totalsConflicts(a, [c], []).map((conflict) => conflict.measure);
+      checkTotals(a, [c], []).conflicts.map((conflict) => conflict.measure);
     expect(measureOf(both)).toEqual(["total time"]);
     expect(measureOf({ ...both, installedSeconds: TOTAL })).toEqual(["cycles"]);
   });
@@ -316,7 +317,7 @@ describe("totalsConflicts", () => {
     const both = ad([
       { uuid: "done", cycles: a.cycles + 9, landings: a.landings + 1 },
     ]);
-    expect(totalsConflicts(a, [], [], [both])).toEqual([
+    expect(checkTotals(a, [], [], [both]).conflicts).toEqual([
       {
         kind: "ad",
         name: "AD 2026-01-01",
@@ -324,6 +325,56 @@ describe("totalsConflicts", () => {
         value: a.cycles + 9,
       },
     ]);
+  });
+});
+
+describe("checkTotals unchecked inspections", () => {
+  const gone = (extra: Partial<Inspection> = {}) =>
+    inspection({
+      uuid: "gone",
+      reference: "Borescope",
+      componentUuid: "gone",
+      ...extra,
+    });
+
+  it("names an inspection that cannot be measured and still lists every other conflict", () => {
+    const records = [engine(TOTAL + HOUR), service(a.landings + 1)];
+    const phase = inspection({ lastSeconds: TOTAL + HOUR });
+    const ads = [ad([{ uuid: "done", hours: above(1) }])];
+    const check = checkTotals(a, records, [gone(), phase], ads);
+    expect(check.unchecked).toEqual(["Borescope"]);
+    expect(check.conflicts.map((c) => [c.kind, c.name])).toEqual([
+      ["installation", ""],
+      ["service", "Replace the filter"],
+      ["inspection", "Phase 2"],
+      ["ad", "AD 2026-01-01"],
+    ]);
+  });
+
+  it("names each such inspection in the order given, by reference, else description", () => {
+    const check = checkTotals(
+      a,
+      [],
+      [
+        gone(),
+        gone({ uuid: "g2", reference: "", description: "Phase inspection" }),
+      ],
+    );
+    expect(check).toEqual({
+      conflicts: [],
+      unchecked: ["Borescope", "Phase inspection"],
+    });
+  });
+
+  it("does not name another aircraft's inspection, which a correction never measures", () => {
+    const check = checkTotals(a, [], [gone({ aircraftUuid: "elsewhere" })]);
+    expect(check).toEqual({ conflicts: [], unchecked: [] });
+  });
+
+  it("names nothing when every inspection can be measured", () => {
+    expect(checkTotals(a, [engine(TOTAL)], [inspection({})]).unchecked).toEqual(
+      [],
+    );
   });
 });
 
@@ -371,7 +422,7 @@ describe("validateMaintenanceTotals", () => {
     expect(refusal(() => validateMaintenanceTotals(a, records, missing))).toBe(
       "Correction would move aircraft totals before a component installation.",
     );
-    expect(() => totalsConflicts(a, records, missing)).toThrow(
+    expect(() => validateMaintenanceTotals(a, [], missing)).toThrow(
       MissingInspectionComponent,
     );
   });

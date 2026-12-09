@@ -26,10 +26,11 @@ export {
   type ManagementCommand,
 } from "./management/schemas";
 export {
+  checkTotals,
   inspectionCounters,
   MissingInspectionComponent,
-  totalsConflicts,
   validateMaintenanceTotals,
+  type TotalsCheck,
   type TotalsConflict,
 } from "./management/counters";
 export { applyManagement } from "./management/apply";

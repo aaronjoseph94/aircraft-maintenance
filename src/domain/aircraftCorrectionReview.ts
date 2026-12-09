@@ -1,7 +1,8 @@
 /**
  * Responsibility: Previews what saving an aircraft would leave in
- *   disagreement: the recorded values its new totals fall below, and the
- *   installed components whose installation reading stops at zero.
+ *   disagreement: the recorded values its new totals fall below, the
+ *   inspections it could not check, and the installed components whose
+ *   installation reading stops at zero.
  * Layer: Domain. Pure; it runs the real save on a copy of the snapshot, so it
  *   never differs from what the save does. No I/O, no React.
  * Dependencies: zod (ZodError), src/domain/fleet.ts (the save),
@@ -15,7 +16,7 @@
 import { ZodError } from "zod";
 import type { Component } from "./components";
 import { applyFleet, type FleetCommand } from "./fleet";
-import { totalsConflicts, type TotalsConflict } from "./management/counters";
+import { checkTotals, type TotalsConflict } from "./management/counters";
 import type { Aircraft, Snapshot } from "./model";
 import { Rejection } from "./rejection";
 
@@ -30,10 +31,16 @@ export interface CarriedComponent {
 export interface AircraftCorrectionReview {
   /**
    * The inspections, aircraft ADs and service requirements the new totals
-   * fall below, in the order {@link totalsConflicts} lists them. Never an
+   * fall below, in the order {@link checkTotals} lists them. Never an
    * installation: the save moves those readings with the aircraft.
    */
   conflicts: TotalsConflict[];
+  /**
+   * The inspections that could not be measured, so are not in `conflicts`.
+   * The save does not measure inspections, so nothing else would tell the
+   * person that these were left unchecked.
+   */
+  unchecked: string[];
   /**
    * The installed components whose installation reading could not go below
    * zero, so the rest was added to their own recorded usage.
@@ -49,9 +56,9 @@ export interface AircraftCorrectionReview {
  * @param s - The workspace the person is editing in.
  * @param command - The aircraft save the form would send.
  * @param now - The time of the save, for the change log of the copy.
- * @returns The review, empty when nothing disagrees; `undefined` when the
- *   save would be refused or the records cannot be measured, because the
- *   save's own message says what to do.
+ * @returns The review, empty when nothing disagrees; `undefined` only when
+ *   the save would be refused or the form does not parse, because the save's
+ *   own message says what to do.
  */
 export function reviewAircraftCorrection(
   s: Snapshot,
@@ -63,7 +70,7 @@ export function reviewAircraftCorrection(
     const saved = applyFleet(copy, command, now);
     if (!saved.aircraft) return undefined;
     return {
-      conflicts: recordedAbove(copy, saved.aircraft),
+      ...recordedAbove(copy, saved.aircraft),
       carried: carriedComponents(s, saved.components),
     };
   } catch (error) {
@@ -77,12 +84,16 @@ export function reviewAircraftCorrection(
 }
 
 function recordedAbove(saved: Snapshot, aircraft: Aircraft) {
-  return totalsConflicts(
+  const { conflicts, unchecked } = checkTotals(
     aircraft,
     saved.management ?? [],
     saved.inspections,
     saved.airworthiness ?? [],
-  ).filter((c) => c.kind !== "installation");
+  );
+  return {
+    conflicts: conflicts.filter((c) => c.kind !== "installation"),
+    unchecked,
+  };
 }
 
 // A component's usage base moves only when the carry added to it.

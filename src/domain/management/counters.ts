@@ -113,10 +113,23 @@ export function inspectionCounters(
   }
 }
 
+/** What {@link checkTotals} found. */
+export interface TotalsCheck {
+  /** The recorded values the totals fall below, in the order checked. */
+  conflicts: TotalsConflict[];
+  /**
+   * The inspections that could not be measured, by name, so were not compared
+   * with the totals.
+   */
+  unchecked: string[];
+}
+
 /**
  * Lists the recorded values that corrected aircraft totals would fall below:
  * an installed component's installation reading, a landing-based service, an
- * inspection's last compliance, or an aircraft AD's recorded compliance.
+ * inspection's last compliance, or an aircraft AD's recorded compliance. An
+ * inspection that cannot be measured is named and set aside, so one broken
+ * record never hides the others.
  *
  * @param a - The aircraft with its corrected totals.
  * @param records - The program's records.
@@ -126,20 +139,27 @@ export function inspectionCounters(
  * @returns The conflicts in the order the checks run: installations, service
  *   landings, inspections, then ADs, each in the order given. Each record
  *   appears once, with its first measure: time, then cycles, then landings.
- * @throws As {@link inspectionCounters}.
+ * @throws As {@link componentAircraftSeconds} for an installed component whose
+ *   meter cannot be read.
  */
-export function totalsConflicts(
+export function checkTotals(
   a: Aircraft,
   records: ManagedRecord[],
   inspections: Inspection[],
   ads: AD[] = [],
-): TotalsConflict[] {
-  return [...walkConflicts(a, records, inspections, ads)];
+): TotalsCheck {
+  const unchecked: string[] = [];
+  const conflicts = [
+    ...walkConflicts(a, records, inspections, ads, (i) =>
+      setAsideIfUnmeasurable(a, i, records, unchecked),
+    ),
+  ];
+  return { conflicts, unchecked };
 }
 
 /**
  * Checks that corrected aircraft totals do not fall before recorded work, as
- * {@link totalsConflicts} lists it, and refuses on the first conflict.
+ * {@link checkTotals} lists it, and refuses on the first conflict.
  *
  * @param a - The aircraft with its corrected totals.
  * @param records - The program's records.
@@ -158,7 +178,9 @@ export function validateMaintenanceTotals(
   inspections: Inspection[],
   ads: AD[] = [],
 ) {
-  const first = walkConflicts(a, records, inspections, ads).next();
+  const first = walkConflicts(a, records, inspections, ads, (i) =>
+    inspectionConflict(a, i, records),
+  ).next();
   if (!first.done) throw new Rejection(conflictMessage(first.value));
 }
 
@@ -169,11 +191,34 @@ function* walkConflicts(
   records: ManagedRecord[],
   inspections: Inspection[],
   ads: AD[],
+  findInspection: (i: Inspection) => TotalsConflict | undefined,
 ): Generator<TotalsConflict, void> {
   yield* conflictsOf(records, (r) => installationConflict(a, r));
   yield* conflictsOf(records, (r) => serviceConflict(a, r));
-  yield* conflictsOf(inspections, (i) => inspectionConflict(a, i, records));
+  yield* conflictsOf(inspections, findInspection);
   yield* conflictsOf(ads, (r) => adConflict(a, r, records));
+}
+
+// An inspection that cannot be measured is named and set aside, not a reason
+// to stop: the refusal of a flight review needs the first failure, but a
+// preview of a correction must still list the records it can measure.
+function setAsideIfUnmeasurable(
+  a: Aircraft,
+  i: Inspection,
+  records: ManagedRecord[],
+  unchecked: string[],
+) {
+  try {
+    return inspectionConflict(a, i, records);
+  } catch (error) {
+    if (!(error instanceof Rejection)) throw error;
+    unchecked.push(inspectionName(i));
+    return undefined;
+  }
+}
+
+function inspectionName(i: Inspection) {
+  return i.reference || i.description;
 }
 
 function* conflictsOf<T>(
@@ -293,7 +338,7 @@ function inspectionConflict(
   const conflict = (measure: TotalsMeasure, value: number) =>
     ({
       kind: "inspection",
-      name: i.reference || i.description,
+      name: inspectionName(i),
       measure,
       value,
     }) as const;
