@@ -43,7 +43,7 @@ import { Rejection, StaleRecordRejection } from "./rejection";
 import { auditEntry } from "./changeLog";
 import { requestUuidField } from "./commandRequest";
 export { adAircraftUuid } from "./adOwnership";
-export { effectiveCompliance } from "./adCompliance";
+export { effectiveCompliance, latestADCompliance } from "./adCompliance";
 
 const TEXT_MAX_LENGTH = 20_000;
 /** Longest reason for changing an AD or correcting its compliance. */
@@ -485,7 +485,9 @@ function adCommandReason(cmd: ADCommand) {
  * An AD as an audit entry records it: everything that can change, including
  * applicability, review state and every action's due limits. The append-only
  * compliance history and prior source versions stay on the record (they can
- * be large); the entry keeps their counts and the latest compliance entry.
+ * be large); the entry keeps their counts and the compliance entry recorded
+ * last. That is what a change appended, a correction included, so it is not
+ * always the entry that sets the due ({@link latestADCompliance}).
  *
  * @param r - The AD.
  */

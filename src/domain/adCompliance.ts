@@ -1,6 +1,6 @@
 /**
- * Responsibility: An AD's compliance history as corrected, and the rounding
- *   allowed when it is compared with the counters.
+ * Responsibility: An AD's compliance history as corrected, its latest entry,
+ *   and the rounding allowed when it is compared with the counters.
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: src/domain/adDue.ts (which entry sets the due); types from
  *   src/domain/airworthiness.ts.
@@ -27,7 +27,7 @@ export const HOURS_ROUNDING_ALLOWANCE = 0.05;
  * @returns One entry per original, in history order: its latest correction,
  *   or the original itself.
  */
-export function effectiveCompliance(r: AD): ADCompliance[] {
+export function effectiveCompliance(r: Pick<AD, "history">): ADCompliance[] {
   const latest = new Map<string, ADCompliance>();
   for (const h of r.history) if (h.corrects) latest.set(h.corrects, h);
   return r.history
@@ -49,6 +49,34 @@ export const lastCompliance = (r: AD, taskUuid: string) =>
   dueSettingEntry(
     effectiveCompliance(r).filter((h) => h.taskUuid === taskUuid),
   );
+
+/**
+ * The AD's latest compliance entry as corrected, across all its actions, for
+ * reports and exports. It is picked by the rule that picks the entry setting
+ * a due, so a printout agrees with the screen.
+ *
+ * @param r - The AD, or its history.
+ * @returns The entry with the latest date; on equal dates the one whose
+ *   original was recorded last. Undefined if the AD has none.
+ */
+export const latestADCompliance = (r: Pick<AD, "history">) =>
+  dueSettingEntry(effectiveCompliance(r));
+
+/**
+ * A compliance history in one line, for comparing two copies of an AD: how
+ * many entries it holds and its latest one ({@link latestADCompliance}).
+ *
+ * @param history - The AD's stored history, corrections included.
+ * @returns "No entries", or "<n> entries; latest <date> at <hours> h by
+ *   <mechanic>", without the hours when the entry has none.
+ */
+export function summarizeComplianceHistory(history: AD["history"]) {
+  const latest = latestADCompliance({ history });
+  if (!latest) return "No entries";
+  const at = latest.hours === null ? "" : ` at ${latest.hours} h`;
+  const count = `${history.length} ${history.length === 1 ? "entry" : "entries"}`;
+  return `${count}; latest ${latest.date}${at} by ${latest.mechanic}`;
+}
 
 /**
  * The compliance entries that give an action its next due, for marking them
