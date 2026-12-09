@@ -601,11 +601,20 @@ describe("inline marks", () => {
     ]);
   });
 
-  it("shows an image's alternative text instead of the image", () => {
-    expect(
-      parseInline("![N101AB on the ramp](https://x.example/p.png)"),
-    ).toEqual([{ kind: "text", text: "N101AB on the ramp" }]);
-  });
+  // Rule 11: an image is not shown, but nothing the model wrote is dropped, so
+  // the whole source stays as text, the same way a refused link does.
+  it.each([
+    "![N101AB on the ramp](https://x.example/p.png)",
+    "![N101AB](/inspections?item=a)",
+    "![**alt**](javascript:x)",
+    "![alt](a b)",
+    "![](https://x.example/p.png)",
+  ])(
+    "shows the whole source of an image as text, with no mark in it: %s",
+    (source) => {
+      expect(parseInline(source)).toEqual([{ kind: "text", text: source }]);
+    },
+  );
 
   it("reads a newline as a line break", () => {
     expect(parseInline("a\nb")).toEqual([
@@ -1449,10 +1458,15 @@ describe("links in a paragraph", () => {
     });
   });
 
-  it("shows an image's alternative text and drops its target", () => {
-    const source = "![N101AB](javascript:x)";
+  // A safe target must not turn the "[alt](target)" inside an image into a
+  // link with a stray "!" in front of it.
+  it.each([
+    "![N101AB](javascript:x)",
+    "![N101AB](https://x.example/p.png)",
+    "![N101AB](/inspections?item=a)",
+  ])("shows an image's whole source and makes no link of it: %s", (source) => {
     expect(linksIn(source)).toEqual([]);
-    expect(blockChars(parseBlocks(source))).toBe("N101AB");
+    expect(blockChars(parseBlocks(source))).toBe(source);
   });
 
   it("keeps a link whose label and target fill 2,100 characters, and not one more", () => {

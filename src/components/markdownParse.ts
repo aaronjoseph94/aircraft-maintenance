@@ -858,7 +858,8 @@ function linkTarget(url: string): SafeHref | null {
   return url.includes("(") ? null : safeHref(url);
 }
 
-// No images in a sidebar answer: the alternative text stands in.
+// No images in a sidebar answer, and none of one is dropped: the whole source
+// stays as text, so a safe target is not read as a link behind a stray "!".
 function matchImage(
   text: string,
   i: number,
@@ -866,7 +867,10 @@ function matchImage(
 ): InlineMatch | null {
   const parts = splitLink(text, i + 1, scan);
   if (!parts) return null;
-  return { nodes: [{ kind: "text", text: parts.label }], end: parts.end };
+  return {
+    nodes: [{ kind: "text", text: text.slice(i, parts.end) }],
+    end: parts.end,
+  };
 }
 
 // A link must fit in MAX_LINK_SPAN characters from its "[" and on one line.

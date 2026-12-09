@@ -268,11 +268,18 @@ describe("inline marks", () => {
     );
   });
 
-  it("shows an image's alternative text instead of the image", () => {
-    expect(html("![N101AB on the ramp](https://x.example/p.png)")).toBe(
-      '<div class="md"><p>N101AB on the ramp</p></div>',
-    );
-  });
+  it.each([
+    "![N101AB on the ramp](https://x.example/p.png)",
+    "![N101AB](/inspections?item=a)",
+    "![N101AB](javascript:x)",
+  ])(
+    "shows the whole source of an image as text, and builds nothing from it: %s",
+    (source) => {
+      const markup = html(source, { canOpen: () => true });
+      expect(markup).toBe(`<div class="md"><p>${source}</p></div>`);
+      expect(markup).not.toMatch(/<(img|a)\b|src=|href=/);
+    },
+  );
 });
 
 describe("invisible characters", () => {
