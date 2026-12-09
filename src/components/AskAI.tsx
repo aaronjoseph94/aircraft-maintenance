@@ -202,9 +202,10 @@ function Scrim({ onClose }: { onClose: () => void }) {
 }
 
 // Focuses the search once, on open, and closes on Escape pressed inside the
-// sidebar; beside the page, Escape elsewhere belongs to the page (where it is
-// modal, askAiModal closes it on Escape anywhere). The listener reads the
-// latest onClose through a ref, so a re-render never steals focus back.
+// sidebar; beside the page, Escape elsewhere belongs to the page. Where the
+// sidebar is modal, askAiModal closes it on Escape wherever focus is, except
+// on the live top bar and in a menu or dialog it opened. The listener reads
+// the latest onClose through a ref, so a re-render never steals focus back.
 function useSidebarKeys(onClose: () => void) {
   const panel = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
