@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the Markdown parser an Ask AI answer passes through:
  *   block and inline shapes, the size limits at and just over each, input
- *   cleaning, linear cost on hostile text, and malformed input.
+ *   cleaning, linear cost on hostile text, malformed input, and the rules
+ *   for what a link may point at.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/markdownParse.ts.
  *
@@ -15,6 +16,7 @@ import {
   parseInline,
   parseMarkdown,
   plainParagraphs,
+  safeHref,
   type Block,
   type Inline,
 } from "./markdownParse";
@@ -776,5 +778,352 @@ describe("plainParagraphs", () => {
   it("cleans the text and gives nothing for blank input", () => {
     expect(blockChars(plainParagraphs("a\u0000\u202eb\r\nc"))).toBe("ab\nc");
     expect(plainParagraphs(" \n\n ")).toEqual([]);
+  });
+});
+
+/** Every inline node of every block, links and marks included. */
+function inlineNodesOf(blocks: Block[]): Inline[] {
+  const found: Inline[] = [];
+  walk(blocks, (node) => {
+    if (
+      typeof node.kind === "string" &&
+      !("level" in node) &&
+      !("ordered" in node)
+    )
+      found.push(node as Inline);
+  });
+  return found;
+}
+
+const linksIn = (source: string) =>
+  inlineNodesOf(parseBlocks(source)).filter((node) => node.kind === "link");
+
+describe("link targets (safeHref)", () => {
+  const ALLOWED: [string, string, ReturnType<typeof safeHref>][] = [
+    [
+      "an in-app path with a query and a fragment",
+      "/inspections?item=x#y",
+      { href: "/inspections?item=x#y", external: false },
+    ],
+    [
+      "an in-app path",
+      "/manuals/abc",
+      { href: "/manuals/abc", external: false },
+    ],
+    ["the root", "/", { href: "/", external: false }],
+    [
+      "every allowed route character",
+      "/a-b_c.d~e/f?g=h&i=j%20k+l#m",
+      { href: "/a-b_c.d~e/f?g=h&i=j%20k+l#m", external: false },
+    ],
+    [
+      "dots that are not a .. segment",
+      "/v1.2/b..c/..d/...",
+      { href: "/v1.2/b..c/..d/...", external: false },
+    ],
+    [
+      "a .. in the query, which is not a path segment",
+      "/a?x=../b",
+      { href: "/a?x=../b", external: false },
+    ],
+    ["one encoded slash", "/a%2Fb", { href: "/a%2Fb", external: false }],
+    [
+      "an https address with a query and a fragment",
+      "https://example.org/a?b=c#d",
+      {
+        href: "https://example.org/a?b=c#d",
+        external: true,
+        host: "example.org",
+      },
+    ],
+    [
+      "an https address on a subdomain",
+      "https://www.faa.gov/regulations",
+      {
+        href: "https://www.faa.gov/regulations",
+        external: true,
+        host: "www.faa.gov",
+      },
+    ],
+    [
+      "an https address with no path, which the browser writes with a slash",
+      "https://example.org",
+      { href: "https://example.org/", external: true, host: "example.org" },
+    ],
+    [
+      "an upper-case host, written in lower case",
+      "https://EXAMPLE.Org/Path",
+      { href: "https://example.org/Path", external: true, host: "example.org" },
+    ],
+    [
+      "an international name, shown in its ASCII form",
+      "https://m\u00fcnchen.de/",
+      {
+        href: "https://xn--mnchen-3ya.de/",
+        external: true,
+        host: "xn--mnchen-3ya.de",
+      },
+    ],
+    [
+      "spaces around the address",
+      "  https://example.org/a  ",
+      { href: "https://example.org/a", external: true, host: "example.org" },
+    ],
+    [
+      "a colon and an @ after the host",
+      "https://example.org/a:b@c",
+      {
+        href: "https://example.org/a:b@c",
+        external: true,
+        host: "example.org",
+      },
+    ],
+  ];
+
+  it.each(ALLOWED)("allows %s", (_what, target, expected) => {
+    expect(safeHref(target)).toEqual(expected);
+  });
+
+  const REFUSED: [string, string][] = [
+    ["javascript:", "javascript:alert(1)"],
+    ["javascript: in mixed case", "JavaScript:alert(1)"],
+    ["javascript: in upper case", "JAVASCRIPT:alert(1)"],
+    ["javascript: spelled with an entity", "jav&#x09;ascript:alert(1)"],
+    ["data: html", "data:text/html,<b>x</b>"],
+    ["data: image", "data:image/png;base64,AAAA"],
+    ["vbscript:", "vbscript:msgbox(1)"],
+    ["blob:", "blob:https://example.org/0000"],
+    ["file:", "file:///etc/passwd"],
+    ["ftp:", "ftp://example.org/x"],
+    ["http:", "http://example.org"],
+    ["mailto:", "mailto:a@example.org"],
+    ["tel:", "tel:+15550100"],
+    ["https in upper case", "HTTPS://example.org"],
+    ["https in mixed case", "Https://example.org"],
+    ["a protocol-relative address", "//evil.example"],
+    ["a protocol-relative path", "//evil.example/a"],
+    ["a UNC path", "\\\\evil.example"],
+    ["a backslash path", "\\evil.example"],
+    ["an empty target", ""],
+    ["a bare word", "example"],
+    ["a bare host", "example.org"],
+    ["a www host without a scheme", "www.example.org"],
+    ["a relative file path", "docs/wiki/Home.md"],
+    ["https with nothing after it", "https://"],
+    ["https to localhost", "https://localhost/"],
+    ["https to an IPv4 address", "https://127.0.0.1/"],
+    ["https to an IPv4 address written as one number", "https://2130706433/"],
+    ["https to an IPv4 address written in hex", "https://0x7f.0.0.1/"],
+    ["https to an IPv6 address", "https://[::1]/"],
+    ["https with a user name", "https://user@example.org"],
+    ["https with a user name and a password", "https://user:pw@example.org"],
+    ["https with a port", "https://example.org:8443/"],
+    ["https with the default port written out", "https://example.org:443/"],
+    ["https with an empty port", "https://example.org:/"],
+    [
+      "https whose real host follows a backslash and @",
+      "https://example.org\\@evil.example/",
+    ],
+    ["https with a host that ends in a dot", "https://example./"],
+    ["https with a host that starts with a dot", "https://.example.org/"],
+    ["https with an empty label in the host", "https://example..org/"],
+    ["an in-app path with two slashes inside", "/a//b"],
+    ["an in-app path of only slashes", "//"],
+    [
+      "an in-app path with a double slash in the query",
+      "/a?next=//evil.example",
+    ],
+    ["an in-app path with .. as a segment", "/a/../b"],
+    ["an in-app path that is only ..", "/.."],
+    ["an in-app path that starts with ..", "/../a"],
+    ["an in-app path that ends with ..", "/a/.."],
+    ["an in-app path with %2e%2e", "/%2e%2e/a"],
+    ["an in-app path with %2E%2E", "/%2E%2E/a"],
+    ["an in-app path with %2e%2E", "/%2e%2E/a"],
+    ["an in-app path with .%2E", "/.%2E/a"],
+    ["an in-app path with %2e.", "/%2e./a"],
+    ["an in-app path ending in %2E%2E", "/a/%2E%2E"],
+    ["an in-app path with a backslash", "/a\\b"],
+    ["an in-app path with %5C", "/a%5Cb"],
+    ["an in-app path with %5c", "/a%5cb"],
+    ["an in-app path with %2F%2F", "/a%2F%2Fb"],
+    ["an in-app path with %2f%2f", "/a%2f%2fb"],
+    ["an in-app path with %2F%2f", "/a%2F%2fb"],
+    ["an in-app path whose second slash is %2F", "/%2Fevil.example"],
+    ["an in-app path with %2F before a slash", "/a%2F/b"],
+    ["an in-app path with an angle bracket", "/a<b"],
+    ["an in-app path with a quote", '/a"b'],
+    ["an in-app path with a colon", "/a:b"],
+    ["an in-app path with a semicolon", "/a;b"],
+    ["an in-app path with a non-ASCII letter", "/\u00e4"],
+  ];
+
+  // Targets with a space, a control or a bidirectional character: cleaning
+  // removes the control and bidi characters, and a link takes only the first
+  // word between the parentheses, so these are refused when checked as written.
+  const REFUSED_AS_WRITTEN: [string, string][] = [
+    ["javascript: with a tab inside", "java\tscript:alert(1)"],
+    ["javascript: with a newline inside", "java\nscript:alert(1)"],
+    ["javascript: with a space inside", "java script:alert(1)"],
+    ["javascript: with a space before the colon", "javascript :alert(1)"],
+    ["javascript: after a space", " javascript:alert(1)"],
+    ["https with a newline inside the scheme", "ht\ntps://example.org"],
+    ["https with a tab inside the scheme", "ht\ttps://example.org"],
+    ["https with a space in the host", "https://exa mple.org"],
+    ["https with a space in the path", "https://example.org/a b"],
+    [
+      "https with a bidirectional override in the path",
+      "https://example.org/\u202efdp.exe",
+    ],
+    [
+      "https with a control character in the path",
+      "https://example.org/\u0001",
+    ],
+    ["an in-app path with a space", "/a b"],
+    ["an in-app path with a tab", "/a\tb"],
+    ["an in-app path with a newline", "/a\nb"],
+    ["an in-app path with a bidirectional override", "/a\u202eb"],
+    ["a blank target", "   "],
+  ];
+
+  it("has at least thirty refused targets", () => {
+    expect(REFUSED.length).toBeGreaterThanOrEqual(30);
+  });
+
+  it.each([...REFUSED, ...REFUSED_AS_WRITTEN])(
+    "refuses %s",
+    (_what, target) => {
+      expect(safeHref(target)).toBeNull();
+    },
+  );
+
+  it.each(REFUSED)(
+    "shows the label of a link to %s as text, with no link",
+    (_what, target) => {
+      const source = `[label](${target})`;
+      expect(linksIn(source)).toEqual([]);
+      expect(blockChars(parseBlocks(source))).toContain("label");
+    },
+  );
+
+  it("shows a refused link as its label alone", () => {
+    for (const target of [
+      "http://example.org",
+      "//evil.example",
+      "https://user:pw@example.org",
+      "/a/../b",
+    ])
+      expect(blockChars(parseBlocks(`[click](${target})`))).toBe("click");
+  });
+
+  it("Characterizes current behaviour: a target ends at the first parenthesis, so the rest shows as text", () => {
+    expect(blockChars(parseBlocks("[click](javascript:alert(1))"))).toBe(
+      "click)",
+    );
+  });
+
+  it("reads only the first word of the parentheses, so spaces cannot hide a scheme", () => {
+    for (const target of [
+      "java script:alert(1",
+      "javascript :alert(1",
+      " javascript:x",
+    ])
+      expect(linksIn(`[click](${target})`)).toEqual([]);
+  });
+
+  it("keeps a refused link's formatted label", () => {
+    const [node] = blockOf(
+      "[**bold** text](javascript:x)",
+      "paragraph",
+    ).content;
+    expect(node).toMatchObject({ kind: "strong" });
+  });
+
+  it("allows an in-app path of 2,000 characters and refuses 2,001", () => {
+    expect(safeHref(`/${"a".repeat(1999)}`)).not.toBeNull();
+    expect(safeHref(`/${"a".repeat(2000)}`)).toBeNull();
+  });
+
+  it("allows an https address of 2,000 characters and refuses 2,001", () => {
+    const base = "https://example.org/";
+    expect(safeHref(base + "a".repeat(1980))).not.toBeNull();
+    expect(safeHref(base + "a".repeat(1981))).toBeNull();
+  });
+
+  it("counts the length after spaces around the target are trimmed", () => {
+    expect(safeHref(`  /${"a".repeat(1999)}  `)).not.toBeNull();
+  });
+});
+
+describe("links in a paragraph", () => {
+  it("reads an in-app link and an https link, with the host of the second", () => {
+    const text =
+      "Open [Inspections](/inspections?item=abc) or [FAA](https://www.faa.gov/x).";
+    expect(linksIn(text)).toEqual([
+      {
+        kind: "link",
+        href: "/inspections?item=abc",
+        external: false,
+        children: [{ kind: "text", text: "Inspections" }],
+      },
+      {
+        kind: "link",
+        href: "https://www.faa.gov/x",
+        external: true,
+        host: "www.faa.gov",
+        children: [{ kind: "text", text: "FAA" }],
+      },
+    ]);
+  });
+
+  it("takes the first word of the parentheses as the target, so a title is ignored", () => {
+    expect(linksIn('[a](/x "the title")')).toMatchObject([{ href: "/x" }]);
+  });
+
+  it("keeps marks in a link label", () => {
+    expect(linksIn("[**bold** and `code`](/x)")).toMatchObject([
+      { children: [{ kind: "strong" }, { text: " and " }, { kind: "code" }] },
+    ]);
+  });
+
+  it("keeps a link inside emphasis", () => {
+    const [strong] = blockOf("**see [a](/x)**", "paragraph").content;
+    expect(strong).toMatchObject({
+      kind: "strong",
+      children: [{ text: "see " }, { kind: "link" }],
+    });
+  });
+
+  it("shows an image's alternative text and drops its target", () => {
+    const source = "![N101AB](javascript:x)";
+    expect(linksIn(source)).toEqual([]);
+    expect(blockChars(parseBlocks(source))).toBe("N101AB");
+  });
+
+  it("keeps a link whose label and target fill 2,100 characters, and not one more", () => {
+    const target = `/${"a".repeat(1999)}`;
+    const atLimit = `[${"l".repeat(96)}](${target})`;
+    expect(atLimit).toHaveLength(2100);
+    expect(linksIn(atLimit)).toHaveLength(1);
+    const over = `[${"l".repeat(97)}](${target})`;
+    expect(over).toHaveLength(2101);
+    expect(linksIn(over)).toEqual([]);
+    expect(blockChars(parseBlocks(over))).toBe(over);
+  });
+
+  it.each([
+    ["a newline in the target", "[a](/x\n)"],
+    ["a newline in the label", "[a\nb](/x)"],
+    ["no closing parenthesis", "[a](/x"],
+    ["no target part", "[a]"],
+  ])("makes no link with %s", (_what, source) => {
+    expect(linksIn(source)).toEqual([]);
+    expect(blockChars(parseBlocks(source))).toBe(source);
+  });
+
+  it("reads raw HTML in a label as literal text", () => {
+    expect(blockChars(parseBlocks("[<u>go</u>](/inspections)"))).toBe(
+      "<u>go</u>",
+    );
   });
 });
