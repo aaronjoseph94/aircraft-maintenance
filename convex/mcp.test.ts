@@ -14,7 +14,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
-import { MAX_MCP_BODY_BYTES, readBoundedBody } from "./mcp";
+import {
+  BodyReadTimeout,
+  MAX_MCP_BODY_BYTES,
+  MCP_BODY_READ_TIMEOUT_MS,
+  readBoundedBody,
+} from "./mcp";
 import {
   MCP_RATE_LIMITED,
   MCP_REQUESTS_PER_DAY,
@@ -324,6 +329,245 @@ describe("reading the body", () => {
       duplex: "half",
     } as RequestInit);
     expect(response.status).toBe(200);
+  });
+
+  describe("when the sender is slow", () => {
+    const MARKER = "request-marker-9";
+    const STALLED_MS = 6 * SECOND;
+    const SLOW_MS = 4 * SECOND;
+    const marker = new TextEncoder().encode(MARKER);
+    const FIVE = new Uint8Array(5).fill(97);
+    // Faked only inside a test, after its token exists, so the fixtures' own
+    // work runs on real timers.
+    const fakeTimers = () =>
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    afterEach(() => vi.useRealTimers());
+
+    // A body that sends `sent` (when it is not empty) and then never another
+    // byte. `started` settles once a read is waiting on it, which is after
+    // the deadline's timer was set.
+    function stalledStream(
+      sent = new Uint8Array(0),
+      cancel: () => void | Promise<void> = () => undefined,
+    ) {
+      const seen = { cancelled: false };
+      let begin = () => {};
+      const started = new Promise<void>((resolve) => (begin = resolve));
+      let pending = sent.byteLength > 0;
+      const stream = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            if (pending) {
+              pending = false;
+              return controller.enqueue(sent);
+            }
+            begin();
+            return new Promise<void>(() => {});
+          },
+          cancel() {
+            seen.cancelled = true;
+            return cancel();
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      return { stream, seen, started };
+    }
+
+    // A body that sends `pieces[i]` after waiting `gaps[i]` and then ends.
+    // `started` settles once the first wait has begun, so a test knows when
+    // to move the clock.
+    function spacedStream(gaps: number[], pieces = gaps.map(() => FIVE)) {
+      let sent = 0;
+      let begin = () => {};
+      const started = new Promise<void>((resolve) => (begin = resolve));
+      const stream = new ReadableStream<Uint8Array>(
+        {
+          async pull(controller) {
+            if (sent >= gaps.length) return controller.close();
+            const wait = new Promise((resolve) =>
+              setTimeout(resolve, gaps[sent]),
+            );
+            begin();
+            await wait;
+            controller.enqueue(pieces[sent++]);
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      return { stream, started };
+    }
+
+    // The read, and whether it has settled yet.
+    function watch(stream: ReadableStream<Uint8Array>) {
+      let settled = false;
+      const read = readBoundedBody(post(stream), MAX_MCP_BODY_BYTES).finally(
+        () => {
+          settled = true;
+        },
+      );
+      return { read, settled: () => settled };
+    }
+
+    it.each([
+      ["no byte", new Uint8Array(0)],
+      ["ten bytes", marker.slice(0, 10)],
+    ])(
+      "gives up on a sender that sends %s and then stalls, at the deadline",
+      async (_label, sent) => {
+        expect(MCP_BODY_READ_TIMEOUT_MS).toBe(10_000);
+        fakeTimers();
+        const { stream, seen, started } = stalledStream(sent);
+        const { read, settled } = watch(stream);
+        const timeout = expect(read).rejects.toBeInstanceOf(BodyReadTimeout);
+        await started;
+        expect(vi.getTimerCount()).toBe(1);
+        await vi.advanceTimersByTimeAsync(MCP_BODY_READ_TIMEOUT_MS - 1);
+        expect(settled()).toBe(false);
+        expect(seen.cancelled).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(settled()).toBe(true);
+        await timeout;
+        expect(seen.cancelled).toBe(true);
+        expect(vi.getTimerCount()).toBe(0);
+      },
+    );
+
+    it("times the whole read, not each chunk: two chunks 6 s apart are too slow", async () => {
+      fakeTimers();
+      const { read, settled } = watch(
+        spacedStream([STALLED_MS, STALLED_MS]).stream,
+      );
+      const timeout = expect(read).rejects.toBeInstanceOf(BodyReadTimeout);
+      await vi.advanceTimersByTimeAsync(MCP_BODY_READ_TIMEOUT_MS - 1);
+      expect(settled()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled()).toBe(true);
+      await timeout;
+    });
+
+    it("takes a body that is slow but finishes in time: two chunks 4 s apart", async () => {
+      fakeTimers();
+      const { read } = watch(spacedStream([SLOW_MS, SLOW_MS]).stream);
+      await vi.advanceTimersByTimeAsync(2 * SLOW_MS);
+      expect((await read)?.byteLength).toBe(10);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each([
+      ["is read whole", () => streamOf(2, 10).stream],
+      ["is past the limit", () => streamOf(Infinity, CHUNK).stream],
+      [
+        "fails",
+        () =>
+          new ReadableStream<Uint8Array>({
+            pull() {
+              throw new Error("stream failed");
+            },
+          }),
+      ],
+    ])("leaves no timer running once a body %s", async (_label, makeStream) => {
+      fakeTimers();
+      await readBoundedBody(post(makeStream()), MAX_MCP_BODY_BYTES).catch(
+        () => null,
+      );
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("still gives up when cancelling the sender fails", async () => {
+      fakeTimers();
+      const { stream, started } = stalledStream(marker, () => {
+        throw new Error("cancel failed");
+      });
+      const { read } = watch(stream);
+      const timeout = expect(read).rejects.toBeInstanceOf(BodyReadTimeout);
+      await started;
+      await vi.advanceTimersByTimeAsync(MCP_BODY_READ_TIMEOUT_MS);
+      await timeout;
+    });
+
+    it("does not wait for a sender that never acknowledges the cancel", async () => {
+      fakeTimers();
+      const { stream, started } = stalledStream(
+        marker,
+        () => new Promise(() => {}),
+      );
+      const { read, settled } = watch(stream);
+      const timeout = expect(read).rejects.toBeInstanceOf(BodyReadTimeout);
+      await started;
+      await vi.advanceTimersByTimeAsync(MCP_BODY_READ_TIMEOUT_MS);
+      expect(settled()).toBe(true);
+      await timeout;
+    });
+
+    // The token's shape is checked first, so a body that stalls is waited for
+    // only when the token is well shaped; a real one, or one never issued.
+    it.each([
+      ["a token that was issued", () => tokenFor()],
+      ["a well-shaped token that never was", async () => syntheticToken()],
+    ])(
+      "answers 408 to a body that stalls, sent with %s, and reads nothing",
+      async (_label, makeToken) => {
+        const token = await makeToken();
+        const tables = () =>
+          world.t.run(async (ctx) => ({
+            limits: await ctx.db.query("rateLimits").collect(),
+            tokens: await ctx.db.query("mcpTokens").collect(),
+          }));
+        const before = await tables();
+        fakeTimers();
+        const { stream, started } = stalledStream(marker);
+        const pending = world.t.fetch("/mcp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...bearer(token) },
+          body: stream,
+          duplex: "half",
+        } as RequestInit);
+        await started;
+        await vi.advanceTimersByTimeAsync(MCP_BODY_READ_TIMEOUT_MS);
+        const response = await pending;
+        const text = await response.text();
+        vi.useRealTimers();
+        expect(response.status).toBe(408);
+        expect(JSON.parse(text)).toEqual({
+          jsonrpc: "2.0",
+          error: { code: INVALID_REQUEST, message: "Request body timed out." },
+        });
+        expect(response.headers.get("Cache-Control")).toBe("no-store");
+        expect(response.headers.get("Content-Type")).toBe("application/json");
+        expect(response.headers.get("WWW-Authenticate")).toBeNull();
+        expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+        for (const secret of [token, MARKER, "boom"])
+          expect(text).not.toContain(secret);
+        expect(await tables()).toEqual(before);
+      },
+    );
+
+    it("answers 200 to a body that is slow but in time, over HTTP", async () => {
+      const token = await tokenFor();
+      fakeTimers();
+      const text = new TextEncoder().encode(JSON.stringify(PING));
+      const half = Math.floor(text.byteLength / 2);
+      const { stream, started } = spacedStream(
+        [SLOW_MS, SLOW_MS],
+        [text.slice(0, half), text.slice(half)],
+      );
+      const pending = world.t.fetch("/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...bearer(token) },
+        body: stream,
+        duplex: "half",
+      } as RequestInit);
+      await started;
+      await vi.advanceTimersByTimeAsync(2 * SLOW_MS);
+      const response = await pending;
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {},
+      });
+    });
   });
 });
 

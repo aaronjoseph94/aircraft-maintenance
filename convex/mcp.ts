@@ -33,12 +33,25 @@ import { MCP_OFF_MESSAGE } from "../src/domain/mcpTokens";
 /** The largest request body accepted, in bytes; a tool call is far smaller. */
 export const MAX_MCP_BODY_BYTES = 65_536;
 
+/**
+ * The most time a request body may take to arrive, in milliseconds. A body is
+ * at most 65,536 bytes, so a client that cannot deliver one in 10 seconds is
+ * not a tool; and the body is read before admission, so a well-shaped token
+ * that was never issued would otherwise hold this action open.
+ */
+export const MCP_BODY_READ_TIMEOUT_MS = 10_000;
+
 // What a client waits before retrying a rate-limited request: the minute
 // window's length (mcpTokens.MCP_REQUESTS_PER_MINUTE).
 const RETRY_AFTER_SECONDS = "60";
 const BEARER = /^Bearer\s+(\S+)$/i;
 const JSON_TYPE = "application/json";
 const TOO_LARGE = "Request body too large.";
+const BODY_TIMED_OUT = "Request body timed out.";
+// What the deadline's promise settles with. A symbol, so no chunk can be
+// mistaken for it, and a resolution, so a timer nobody awaits never raises an
+// unhandled rejection.
+const TIMED_OUT = Symbol("body read timed out");
 const INTERNAL_ERROR = "Internal error.";
 const INVALID_TOKEN = "Invalid or expired token.";
 // One fixed text for a tool that failed: the failed query is already logged
@@ -58,8 +71,9 @@ const BAD_TOKEN = {
  * @returns 403 for any Origin; 415 without a JSON Content-Type; 406 for an
  *   Accept without JSON; 401 for a missing or malformed token (before any
  *   database call) and for an unknown, revoked or expired one or a disabled
- *   account; 413 past MAX_MCP_BODY_BYTES, counted over the bytes read; 403
- *   while MCP is off; 429 with Retry-After past the token's limit; else as
+ *   account; 413 past MAX_MCP_BODY_BYTES, counted over the bytes read; 408
+ *   when the body takes longer than MCP_BODY_READ_TIMEOUT_MS; 403 while MCP
+ *   is off; 429 with Retry-After past the token's limit; else as
  *   answerMcp. Each refusal is a JSON-RPC error without an id, and a failure
  *   nobody expected is one fixed 500 (-32603).
  */
@@ -120,34 +134,42 @@ export const callTool = internalQuery({
 });
 
 /**
- * Reads a request's body, but never more than `limit` bytes of it: it stops
- * at the first byte past the limit and cancels the sender, so a chunked body
- * or a lying Content-Length cannot make this action hold more than the limit
- * plus the chunk that crossed it (a body is read before the token is looked
- * up, so any caller with a well-shaped token could otherwise make it buffer).
+ * Thrown by {@link readBoundedBody} when the body has not arrived in
+ * MCP_BODY_READ_TIMEOUT_MS.
+ */
+export class BodyReadTimeout extends Error {
+  constructor() {
+    super(BODY_TIMED_OUT);
+    this.name = "BodyReadTimeout";
+  }
+}
+
+/**
+ * Reads a request's body, but never more than `limit` bytes of it and never
+ * for longer than MCP_BODY_READ_TIMEOUT_MS in all: it stops at the first byte
+ * past the limit and cancels the sender, so a chunked body or a lying
+ * Content-Length cannot make this action hold more than the limit plus the
+ * chunk that crossed it, and a sender that stalls cannot hold it open (a body
+ * is read before the token is looked up, so any caller with a well-shaped
+ * token could otherwise make it buffer or wait).
  *
  * @param request - The request.
  * @param limit - The most bytes allowed.
  * @returns The body's bytes (none for a request without a body), or null when
  *   it is longer than `limit`.
+ * @throws {BodyReadTimeout} When the whole body has not arrived in time; the
+ *   sender is cancelled without waiting for it to acknowledge.
  */
 export async function readBoundedBody(
   request: Request,
   limit: number,
 ): Promise<Uint8Array | null> {
   if (!request.body) return new Uint8Array(0);
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return joinChunks(chunks, total);
-    total += value.byteLength;
-    if (total > limit) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
+  const deadline = startDeadline(MCP_BODY_READ_TIMEOUT_MS);
+  try {
+    return await readChunks(request.body.getReader(), limit, deadline.expired);
+  } finally {
+    deadline.clear();
   }
 }
 
@@ -182,8 +204,8 @@ async function serveRequest(
   if (!token) return refuse(401, "Bearer token required.", NO_TOKEN);
   const hash = await hashMcpToken(token);
   if (!hash) return refuse(401, INVALID_TOKEN, BAD_TOKEN);
-  const body = await readBoundedBody(request, MAX_MCP_BODY_BYTES);
-  if (!body) return refuse(413, TOO_LARGE);
+  const body = await readBody(request);
+  if (body instanceof Response) return body;
   const admission = await ctx.runMutation(internal.mcpTokens.admit, { hash });
   if (!admission.ok) return refuseAdmission(admission.refusal);
   const reply = await answerMcp(
@@ -205,6 +227,55 @@ function joinChunks(chunks: Uint8Array[], total: number): Uint8Array {
     offset += chunk.byteLength;
   }
   return joined;
+}
+
+function startDeadline(ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<typeof TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(TIMED_OUT), ms);
+  });
+  return { expired, clear: () => clearTimeout(timer) };
+}
+
+async function readChunks(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  limit: number,
+  expired: Promise<typeof TIMED_OUT>,
+): Promise<Uint8Array | null> {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const next = await Promise.race([reader.read(), expired]);
+    if (next === TIMED_OUT) {
+      abandon(reader);
+      throw new BodyReadTimeout();
+    }
+    if (next.done) return joinChunks(chunks, total);
+    total += next.value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(next.value);
+  }
+}
+
+function abandon(reader: ReadableStreamDefaultReader<Uint8Array>): void {
+  // Not awaited, and a failure is dropped: the client is told 408 either way,
+  // and a sender that has stalled may never acknowledge a cancel, which would
+  // defeat the deadline this runs because of.
+  reader.cancel().catch(() => undefined);
+}
+
+// The body's bytes, or the refusal to send in their place.
+async function readBody(request: Request): Promise<Uint8Array | Response> {
+  try {
+    const body = await readBoundedBody(request, MAX_MCP_BODY_BYTES);
+    return body ?? refuse(413, TOO_LARGE);
+  } catch (error) {
+    if (error instanceof BodyReadTimeout) return refuse(408, BODY_TIMED_OUT);
+    throw error;
+  }
 }
 
 // A tool that cannot answer is a tool error, not a failed request: the
