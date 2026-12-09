@@ -20,6 +20,7 @@ import {
   aircraftByUuid,
   auditRow,
   authorized,
+  isActiveAccount,
   member,
 } from "./access";
 
@@ -83,6 +84,31 @@ it("counts only an active account with its own unexpired session as signed in", 
   expect(await as(ids.inactive, ids.inactiveSession).run(signedIn)).toBeNull();
   expect(await as(ids.mechanic, ids.inactiveSession).run(signedIn)).toBeNull();
   expect(await t.run(signedIn)).toBeNull();
+});
+
+it("counts only a stored active flag as an active account, the test activeIdentity applies", async () => {
+  const { t, ids, as } = await fixture();
+  const stored = (id: Id<"users">) => t.run((ctx) => ctx.db.get(id));
+  expect(isActiveAccount(await stored(ids.mechanic))).toBe(true);
+  expect(isActiveAccount(await stored(ids.inactive))).toBe(false);
+  expect(isActiveAccount(null)).toBe(false);
+  expect(isActiveAccount(undefined)).toBe(false);
+  const unset = await t.run(async (ctx) => {
+    const id = await ctx.db.insert("users", {
+      name: "No flag",
+      isAdmin: false,
+    });
+    return {
+      id,
+      session: await ctx.db.insert("authSessions", {
+        userId: id,
+        expirationTime: Date.now() + DAY,
+      }),
+    };
+  });
+  expect(isActiveAccount(await stored(unset.id))).toBe(false);
+  const signedIn = (ctx: MutationCtx) => activeIdentity(ctx);
+  expect(await as(unset.id, unset.session).run(signedIn)).toBeNull();
 });
 
 it("refuses a lapsed session with a plain Error and access with a ConvexError", async () => {

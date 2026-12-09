@@ -429,6 +429,41 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     text: "Scan label (under Maintain) opens a part or component from its printed QR label with the device's camera. Without a camera, type the label link, serial number or part number and choose Open item.",
   },
   {
+    page: "Connecting an AI tool (MCP)",
+    file: "Connecting-an-AI-Tool.md",
+    heading: "Connecting an AI tool (MCP)",
+    anchor: "connecting-an-ai-tool-mcp",
+    text: "What this is for: to let an AI tool on your computer read your records and answer questions about your aircraft, without you copying anything out of the app.\nExample: Jordan Lee connects a desktop AI tool and asks \"Which aircraft have something due this month?\" The tool reads the records the way Jordan's own screens show them and answers from them.\nAn AI tool that speaks the Model Context Protocol (MCP) can read your records through this app. It uses the same seven read-only tools as Ask AI, and sees exactly what your own screens show: the Flight Program you have selected, the aircraft your access allows, and nothing you couldn't open yourself. It can't create, change or delete anything.\nA system administrator must first turn on Allow MCP connections in Settings → System. It is off until then. The demo has no accounts, so it can't make connections.",
+  },
+  {
+    page: "Connecting an AI tool (MCP)",
+    file: "Connecting-an-AI-Tool.md",
+    heading: "Create a token",
+    anchor: "create-a-token",
+    text: "1. Open Settings → My account → AI tool connections (MCP).\n2. Under Connection name, enter the tool's name or what you use it for, and choose Create token.\n3. Choose Copy token. The token is shown this once; if you lose it, revoke it and create another. Choose Done when you have copied it.\n4. Choose Copy endpoint address, at the top of the same block. It is the address the tool connects to.\nA token starts with amr_pat_, works for 90 days, and you can hold up to 5 at a time that are neither revoked nor expired. You can create 10 in an hour. Anyone who has a token can read what you can, so keep it like a password: don't paste it into a chat, a document or a ticket.\nIf the block says the endpoint address is not available, the deployment cannot name it; ask a system administrator.",
+  },
+  {
+    page: "Connecting an AI tool (MCP)",
+    file: "Connecting-an-AI-Tool.md",
+    heading: "Set up the tool",
+    anchor: "set-up-the-tool",
+    text: "Any MCP client that can send a header to a remote (Streamable HTTP) server needs two things:\nSetting · Value\nURL · The address shown in Settings\nAuthorization · Bearer followed by your token\nWhere a tool can't send a header itself, a bridge program that does can sit between them. Restart the tool after you save its settings. It then lists the app's tools: search_help, list_aircraft, get_aircraft_status, list_due_items, search_records, get_work_order and list_stock.",
+  },
+  {
+    page: "Connecting an AI tool (MCP)",
+    file: "Connecting-an-AI-Tool.md",
+    heading: "What it can and can't do",
+    anchor: "what-it-can-and-cant-do",
+    text: "- Reads only. No tool writes, and the server refuses anything else.\n- Your access, your program. A connected tool sees what you see in the Flight Program you have selected. It follows you: to read another program you belong to, switch to it in the app.\n- It returns what was typed. Problem reports, work order scopes and notes come back as the people who wrote them typed them, clipped to 280 characters. A name, email address or phone number typed into one of those fields comes back too, and goes on to the model your tool uses. That model is under your tool's terms, not this app's.\n- A help, never the record. An AI tool can be wrong. Whether an aircraft may fly rests with the certificated mechanic or inspector, and with the records they sign.\n- Limits. Up to 60 requests a minute and 2,000 a day for each token; past that the tool is told to wait a minute.\n- Browser tools can't connect. The server refuses requests from web pages, so use a desktop tool or a command-line client.",
+  },
+  {
+    page: "Connecting an AI tool (MCP)",
+    file: "Connecting-an-AI-Tool.md",
+    heading: "Revoke a token",
+    anchor: "revoke-a-token",
+    text: "In Settings → My account → AI tool connections (MCP), choose Revoke… beside the token, then Revoke followed by its name to confirm. The tool stops at its next request. Each token shows its state (Active or Expired), when it was created, when it was last used and when it expires.\nA token also stops when it expires, when you change your password, when a system administrator disables your account or resets your password, and after the break-glass reset of an administrator's password. A token stopped this way doesn't come back when the account is re-enabled; create a new one. While Allow MCP connections is off, every request is refused, but no token is revoked: they work again when it is turned back on. After the deployment's records are restored from a backup, every token is revoked and people create new ones.\nCreating and revoking a token is recorded in the change log, with its name but never the token itself. If you think a token has leaked, revoke it at once; your Flight Program administrator or a system administrator can disable the account if you can't.",
+  },
+  {
     page: "Discrepancies",
     file: "Discrepancies.md",
     heading: "Discrepancies",
@@ -1728,7 +1763,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Settings.md",
     heading: "My account",
     anchor: "my-account",
-    text: "Item · What you can do\nName, email, role · Read only. A system administrator sets your name and email; your Flight Program administrator sets your access.\nPassword · Change password: other devices sign out, alerts turn off. A system administrator resets a forgotten one.\nCertifications · Edit my certifications: Pilot, and Certified mechanic with Airframe, Powerplant and Inspection Authorization\nHelp · About these records: how this install keeps its maintenance records",
+    text: "Item · What you can do\nName, email, role · Read only. A system administrator sets your name and email; your Flight Program administrator sets your access.\nPassword · Change password: other devices sign out, alerts turn off. A system administrator resets a forgotten one.\nCertifications · Edit my certifications: Pilot, and Certified mechanic with Airframe, Powerplant and Inspection Authorization\nAI tool connections (MCP) · Create token so an AI tool can read your records, read only; Revoke… a token (AI tool connections)\nHelp · About these records: how this install keeps its maintenance records",
   },
   {
     page: "Settings",
@@ -1770,7 +1805,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Settings.md",
     heading: "System",
     anchor: "system",
-    text: "Item · Does\nDeployment status · What the deployment has turned on (alert email, device alerts, browser error reporting)\nOff-site backups · The copy of all records and files that each backup run uploads to Cloudflare R2 (not encrypted unless a backup key is set): when the newest was made, its size, the last monthly copy, and a warning when it is more than 26 hours old\nFAA API key and renewal · Update… stores the FAA key and its expiry date. Status: Active, Renew soon, Expired, No expiry date or Not set up. Request / renew key at FAA opens the FAA site.\nAddress verification · The address lookup key (Update…)\nEmail sending · The install's own Resend key and sender address for alert email (Update…). A test email goes to you before anything is saved. Send test email and Turn off email while it is on. Alert email comes only from here once it is saved\nFlight tracking · On or off, the provider, its key and the monthly budget in US dollars (Flight tracking)\nDeployment expiring dates · Dates the deployment must renew (Alerts)\nCSV extract (partial) · Some tables, all programs\nBackups do not run on a schedule yet: whoever runs the deployment starts each run by hand, so the warning shows once the newest copy is more than 26 hours old. Until the first copy is recorded, Off-site backups reads \"No off-site backup has been recorded yet.\"\nKeys are stored on the server and never shown again or kept offline. The demo accepts no keys, except flight tracking's, which it checks and drops. How backups and restores work is in the backup runbook.",
+    text: "Item · Does\nDeployment status · What the deployment has turned on (alert email, device alerts, browser error reporting)\nOff-site backups · The copy of all records and files that each backup run uploads to Cloudflare R2 (not encrypted unless a backup key is set): when the newest was made, its size, the last monthly copy, and a warning when it is more than 26 hours old\nFAA API key and renewal · Update… stores the FAA key and its expiry date. Status: Active, Renew soon, Expired, No expiry date or Not set up. Request / renew key at FAA opens the FAA site.\nAddress verification · The address lookup key (Update…)\nEmail sending · The install's own Resend key and sender address for alert email (Update…). A test email goes to you before anything is saved. Send test email and Turn off email while it is on. Alert email comes only from here once it is saved\nFlight tracking · On or off, the provider, its key and the monthly budget in US dollars (Flight tracking)\nMCP connections · One switch, Allow MCP connections, off until you turn it on (AI tool connections)\nDeployment expiring dates · Dates the deployment must renew (Alerts)\nCSV extract (partial) · Some tables, all programs\nBackups do not run on a schedule yet: whoever runs the deployment starts each run by hand, so the warning shows once the newest copy is more than 26 hours old. Until the first copy is recorded, Off-site backups reads \"No off-site backup has been recorded yet.\"\nKeys are stored on the server and never shown again or kept offline. The demo accepts no keys, except flight tracking's, which it checks and drops. How backups and restores work is in the backup runbook.",
   },
   {
     page: "Settings",
@@ -1778,6 +1813,13 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     heading: "Flight tracking",
     anchor: "flight-tracking",
     text: "Only system administrators see this panel. Tracking stays off, and costs nothing, until you save a key and switch it on.\nThe panel opens with its status (Off, Needs a key or On) and \"This month: $12.50 of $50.00\", what tracking has spent against your budget.\n1. Choose the Provider your organization has an account with and enter its key under API key. The key is never shown again; once one is saved the field reads \"Saved. Leave blank to keep it.\"\n2. Set the Monthly budget (US dollars): more than $0 and at most $200 a month, in whole cents (as in 12.34), $50 until you set it. It is the most tracking may spend in a month, whichever provider you choose; the app works out the provider's own unit from it (whole credits for AirNav Radar and Flightradar24), and changing the provider keeps the figure. Plan fees aren't counted, so pick a plan that fits it. This panel does not edit the providers' prices; it sends the saved ones back unchanged. A bad figure is refused when you choose Save tracking settings, under the field.\n3. Tick Tracking on and choose Save tracking settings. A key you typed is saved first, then the settings. If the settings are refused, the key stays saved and the form says \"The key was saved, but the settings were not.\" with the reason after it.\nProgram managers see it at once. Give any other group that should see it See flight tracking under Administration → Permission groups. Each change (the monthly budget included), and each key replaced, is in the change log with who and when, never the key. Flightradar24 answers positions only, so routes can't be looked up while it is the provider. How it works and what it costs: Flight tracking.\nIn the demo, tracking starts off and takes any well-formed key, which it checks and drops; its provider is fake.\nIn the demo only, System ends with Download this demo's data: Download demo data saves everything the browser's demo holds as one JSON file. It cannot be imported into a live deployment.",
+  },
+  {
+    page: "Settings",
+    file: "Settings.md",
+    heading: "AI tool connections (MCP)",
+    anchor: "ai-tool-connections-mcp",
+    text: "Lets an AI tool on your computer read your records, read only. The steps are in Connecting an AI tool (MCP); this section says what the two blocks in Settings do.\nSettings → My account → AI tool connections (MCP), for everyone with an account:\n- Endpoint address and Copy endpoint address: where the tool connects.\n- Connection name and Create token: makes a token that starts with amr_pat_, good for 90 days, up to 5 at a time. It is shown once, with Copy token, until you choose Done.\n- Your tokens, each with its state (Active or Expired), when it was created, last used and expires, and Revoke….\nA connected tool sees what you see in the Flight Program you have selected. The block says so, and says when connections are off. The demo has no accounts, so its block only explains that connections need a real one.\nSettings → System → MCP connections, for system administrators only: the Allow MCP connections switch. It lets people connect their own AI tools to read their records; each tool gets a token that works like its owner. It is off until a system administrator turns it on. Turning it off refuses every request at once and revokes nothing: tokens work again when it is turned back on. Each change is in the change log, with who and when.",
   },
   {
     page: "Stock, labels and scanning",

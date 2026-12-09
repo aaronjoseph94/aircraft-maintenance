@@ -330,11 +330,19 @@ _Avoid_: install settings (the deploy-time object)
 **Install settings**:
 The one validated description of an install (`src/domain/installConfig.ts`): its Convex address, any extra Convex deployments kept reachable during a change, the demo mode, environment, name, Worker name, address and security contacts. It is generated into Worker variables and deploy files, and never holds a secret.
 
+**MCP**:
+Model Context Protocol, the standard an AI tool uses to read from another system. This install's server answers `POST /mcp` on the deployment's HTTP actions address with the same seven read-only tools as Ask AI, shows the token's owner only what they see, and works only while a system administrator's switch, off by default, is on (ADR-0025).
+_Avoid_: AI integration
+
 **Monthly archive**:
 The first off-site copy of each month, kept forever for life-of-aircraft retention and tamper evidence.
 
 **Off-site copy**:
 A backup stored outside Convex, in the program's R2 bucket, locked against deletion for its retention period; encrypted only while a backup key is set (ADR-0014).
+
+**Personal access token**:
+The credential an AI tool presents to the **MCP** server: `amr_pat_` and 43 characters, made by a signed-in person, shown once, good for 90 days, at most 5 active for each person. Only its SHA-256 hash is stored. It has no Flight Program of its own and reads what its owner sees in the Flight Program they have selected; a password change or reset, or a disabled account, revokes it (ADR-0025).
+_Avoid_: API key
 
 **Preview deployment**:
 A short-lived Convex deployment for testing a change or a restore rehearsal, deleted afterwards. Previews for each change are not set up yet.

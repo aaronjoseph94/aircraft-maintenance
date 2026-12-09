@@ -56,6 +56,9 @@ const ACTION_FAMILIES: Readonly<Record<string, ActionFamily>> = {
   ...Object.fromEntries(SETTING_KEYS.map((key) => [key, "settings" as const])),
   setupCode: "settings",
   emailSettings: "settings",
+  // The AI tool connections switch and the restore-time revocation of every
+  // token: install-wide rows like the other settings (ADR-0025).
+  mcp: "settings",
 };
 
 /** The families in table order, with their column labels. */
@@ -147,6 +150,8 @@ const ACCOUNT_ACTIONS: readonly string[] = [
   "user.password_reset",
   "user.password_changed",
   "user.sessions_ended",
+  "user.mcp_token_created",
+  "user.mcp_token_revoked",
 ];
 const PERMISSION_ACTIONS: readonly string[] = [
   "user.permissions_changed",
