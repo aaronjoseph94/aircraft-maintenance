@@ -1,6 +1,7 @@
 /**
- * Responsibility: The usage an inspection is measured against, and the
- *   recorded values that corrected aircraft totals would fall below.
+ * Responsibility: The usage an inspection is measured against, the recorded
+ *   values that corrected aircraft totals would fall below, and whether an
+ *   aircraft save leaves every inspection readable.
  * Layer: Domain. Pure functions; no I/O, no React (a `today` left to its
  *   default reads the clock).
  * Dependencies: ../adCompliance, ../adOwnership, ../airworthiness (types),
@@ -182,6 +183,90 @@ export function validateMaintenanceTotals(
     inspectionConflict(a, i, records),
   ).next();
   if (!first.done) throw new Rejection(conflictMessage(first.value));
+}
+
+// How many inspections the refusal names before "and N more".
+const MAX_NAMED_IN_REFUSAL = 5;
+
+/** An aircraft's readings with the program records measured against them. */
+export interface AircraftRecords {
+  aircraft: Aircraft;
+  records: ManagedRecord[];
+}
+
+/**
+ * An aircraft save would leave inspections with no reading to be measured
+ * on. The Inspections screen cannot show a Flight Program that holds one,
+ * so the save is refused, unlike a total below a recorded value, which the
+ * screen shows (ADR-0028 "Aircraft totals").
+ *
+ * @param names - The inspections the save would leave unreadable.
+ */
+export class InspectionsLeftUnmeasurable extends Rejection {
+  constructor(names: string[]) {
+    const shown = names.slice(0, MAX_NAMED_IN_REFUSAL).join(", ");
+    const more = names.length - MAX_NAMED_IN_REFUSAL;
+    super(
+      `Saving would leave no collective hourmeter reading for the inspections measured on it: ${more > 0 ? `${shown} and ${more} more` : shown}. Change or remove those inspections under Inspections first, or keep Helicopter selected with a Collective hourmeter reading.`,
+    );
+  }
+}
+
+/**
+ * Refuses an aircraft save that takes away the reading an inspection is
+ * measured on: unticking Helicopter, or clearing the collective hourmeter,
+ * under an inspection with an hours limit on that meter. An inspection that
+ * could not be read before the save is left alone, so damage a save cannot
+ * cause or mend never blocks an unrelated edit.
+ *
+ * @param inspections - Every inspection; others' aircraft are skipped.
+ * @param before - The aircraft as stored, with the records as stored.
+ * @param after - The aircraft as it would be saved, with its records moved
+ *   to match.
+ * @param today - The local date to measure components on; the clock's by
+ *   default.
+ * @throws {InspectionsLeftUnmeasurable} Naming up to five inspections that
+ *   could be read before and could not after.
+ */
+export function assertInspectionsStayMeasurable(
+  inspections: Inspection[],
+  before: AircraftRecords,
+  after: AircraftRecords,
+  today = localDate(),
+) {
+  const unreadable = new Set(unmeasurable(inspections, before, today));
+  const stopped = unmeasurable(inspections, after, today).filter(
+    (i) => !unreadable.has(i),
+  );
+  if (stopped.length)
+    throw new InspectionsLeftUnmeasurable(stopped.map(inspectionName));
+}
+
+function unmeasurable(
+  inspections: Inspection[],
+  { aircraft, records }: AircraftRecords,
+  today: string,
+) {
+  return inspections.filter(
+    (i) =>
+      i.aircraftUuid === aircraft.uuid &&
+      !canMeasure(i, aircraft, records, today),
+  );
+}
+
+function canMeasure(
+  i: Inspection,
+  a: Aircraft,
+  records: ManagedRecord[],
+  today: string,
+) {
+  try {
+    inspectionCounters(i, a, records, today);
+    return true;
+  } catch (error) {
+    if (error instanceof Rejection) return false;
+    throw error;
+  }
 }
 
 // Lazy, so a refusal stops at the first conflict as the checks always did: a

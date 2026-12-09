@@ -5,13 +5,20 @@
  * Layer: Domain. Zod schemas, rules and an applier on a working snapshot; no
  *   I/O, no React.
  * Dependencies: zod, src/domain/addresses.ts, programs.ts, model.ts,
- *   components.ts, changeLog.ts, rejection.ts.
+ *   components.ts, management/counters.ts, changeLog.ts, rejection.ts.
  */
 import { addressSchema, formatAddress } from "./addresses";
 import { activeProgram, ownsActive, programPermission } from "./programs";
 import { z } from "zod";
-import { can, totalSeconds, type Aircraft, type Snapshot } from "./model";
+import {
+  can,
+  localDate,
+  totalSeconds,
+  type Aircraft,
+  type Snapshot,
+} from "./model";
 import { componentAircraftSeconds, type Component } from "./components";
+import { assertInspectionsStayMeasurable } from "./management/counters";
 import { auditEntry, type AuditChange } from "./changeLog";
 import { Rejection, StaleRecordRejection } from "./rejection";
 
@@ -247,7 +254,9 @@ export function parseAdjustment(value: string) {
  * and for each installed component whose baseline moves. An aircraft's totals
  * may be corrected below recorded compliance and installation readings: the
  * save changes no inspection, AD, requirement, work order or flight, and each
- * installed component keeps its own usage (ADR-0028).
+ * installed component keeps its own usage (ADR-0028). It still refuses to
+ * take away the reading an inspection is measured on, because the
+ * Inspections screen cannot show one without it.
  *
  * @param s - The working snapshot; its programs, aircraft, `management` and
  *   audit are updated.
@@ -269,7 +278,9 @@ export function parseAdjustment(value: string) {
  *   hourmeter reading to use it as the time source."; "Select Flight time log
  *   and enter its reading to use it as the time source."; "Registration
  *   already exists." (any case);
- *   "Aircraft total time must be nonnegative."
+ *   "Aircraft total time must be nonnegative."; then, for an edit, an
+ *   InspectionsLeftUnmeasurable naming the inspections the save would leave
+ *   without a collective hourmeter reading, with nothing written.
  */
 export function applyFleet(
   s: Snapshot,
@@ -344,6 +355,13 @@ function saveAircraft(s: Snapshot, c: AircraftSave, now: number): FleetChange {
   const records = beforeRecords.map(
     (r) => components.find((c) => c.uuid === r.uuid) ?? r,
   );
+  if (before)
+    assertInspectionsStayMeasurable(
+      s.inspections,
+      { aircraft: before, records: beforeRecords },
+      { aircraft: next, records },
+      localDate(now),
+    );
   s.aircraft = [...s.aircraft.filter((a) => a.uuid !== next.uuid), next];
   s.management = records;
   auditAircraftSave(s, c, before, next, components, beforeRecords, now);

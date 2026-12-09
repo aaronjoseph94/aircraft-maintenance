@@ -957,3 +957,89 @@ describe("aircraft totals corrected below recorded compliance", () => {
     expect(() => correct(s, {})).not.toThrow();
   });
 });
+
+describe("aircraft saves that would leave an inspection unreadable", () => {
+  const UNREADABLE =
+    "Saving would leave no collective hourmeter reading for the inspections measured on it: Phase 2. Change or remove those inspections under Inspections first, or keep Helicopter selected with a Collective hourmeter reading.";
+
+  // A helicopter with a collective hourmeter and a phase inspection due on it.
+  function collectiveInspection(
+    s: Snapshot,
+    extra: Partial<Snapshot["inspections"][number]> = {},
+  ) {
+    s.aircraft[0] = {
+      ...s.aircraft[0],
+      helicopter: true,
+      currentCyclicHobbs: 100 * HOUR,
+    };
+    s.inspections = [
+      {
+        uuid: "phase",
+        aircraftUuid: s.aircraft[0].uuid,
+        reference: "Phase 2",
+        description: "Phase inspection",
+        dueSeconds: 200 * HOUR,
+        usageMeter: "collective",
+        ...extra,
+      },
+    ];
+  }
+
+  const save = (s: Snapshot, patch: Partial<AircraftInput>) =>
+    refusal(s, {
+      ...common(),
+      action: "aircraft.save",
+      aircraft: { ...aircraftInputSchema.parse(s.aircraft[0]), ...patch },
+    });
+
+  it("refuses unticking Helicopter, names the inspection, and writes nothing", () => {
+    const s = demoSnapshot();
+    collectiveInspection(s);
+    const before = structuredClone(s);
+    expect(save(s, { helicopter: false })).toEqual([true, UNREADABLE]);
+    expect(s).toEqual(before);
+  });
+
+  it("refuses clearing the collective hourmeter reading the same way", () => {
+    const s = demoSnapshot();
+    collectiveInspection(s);
+    expect(save(s, { currentCyclicHobbs: undefined })).toEqual([
+      true,
+      UNREADABLE,
+    ]);
+  });
+
+  it("names up to five inspections, then counts the rest", () => {
+    const s = demoSnapshot();
+    collectiveInspection(s);
+    s.inspections = Array.from({ length: 7 }, (_, n) => ({
+      ...s.inspections[0],
+      uuid: `phase-${n}`,
+      reference: `Phase ${n + 1}`,
+    }));
+    const [, message] = save(s, { helicopter: false });
+    expect(message).toContain(
+      "Phase 1, Phase 2, Phase 3, Phase 4, Phase 5 and 2 more.",
+    );
+  });
+
+  it("still saves unticking Helicopter when no inspection is measured on the collective hourmeter", () => {
+    const s = demoSnapshot();
+    collectiveInspection(s, { usageMeter: "aircraft" });
+    expect(save(s, { helicopter: false })).toEqual([false, "saved"]);
+  });
+
+  it("still saves unticking Helicopter when the inspection sets no hours limit", () => {
+    const s = demoSnapshot();
+    collectiveInspection(s, { dueSeconds: undefined, dueDate: "2099-01-01" });
+    expect(save(s, { helicopter: false })).toEqual([false, "saved"]);
+  });
+
+  it("does not block a save over an inspection that was unreadable already", () => {
+    const s = demoSnapshot();
+    collectiveInspection(s);
+    s.aircraft[0].helicopter = false;
+    const landings = s.aircraft[0].landings + 1;
+    expect(save(s, { landings })).toEqual([false, "saved"]);
+  });
+});
