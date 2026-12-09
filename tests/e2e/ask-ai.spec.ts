@@ -541,6 +541,49 @@ test("is not modal at 1440px: the page stays live and Tab can leave the sidebar"
   await expect(sidebar(page)).toBeVisible();
 });
 
+// Pressing text that is no control drops focus to the body, outside the
+// sidebar's own key listener, so only the modal's listener can answer Escape.
+const pressSidebarText = async (page: Page) => {
+  await sidebar(page).getByRole("heading", { name: "Ask AI" }).click();
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe(
+    "BODY",
+  );
+};
+
+for (const { name, size } of [
+  { name: "390px", size: PHONE },
+  { name: "768px", size: OVERLAY_TABLET },
+  { name: "1199px", size: WIDEST_OVERLAY },
+])
+  test(`closes with Escape at ${name} when focus has fallen to the page body, and returns focus to the button`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await openDemo(page);
+    await askButton(page).click();
+    await expect(sidebar(page)).toHaveAttribute("aria-modal", "true");
+    await pressSidebarText(page);
+    await page.keyboard.press("Escape");
+    await expect(sidebar(page)).toHaveCount(0);
+    await expect(askButton(page)).toBeFocused();
+    expect(await inertCount(page)).toBe(0);
+  });
+
+test("leaves Escape to the page at 1440px when focus is on the page body, beside the open sidebar", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await openDemo(page);
+  await askButton(page).click();
+  await expect(sidebar(page)).toHaveAttribute("aria-modal", "false");
+  await pressSidebarText(page);
+  await page.keyboard.press("Escape");
+  await expect(sidebar(page)).toBeVisible();
+  await field(page).focus();
+  await page.keyboard.press("Escape");
+  await expect(sidebar(page)).toHaveCount(0);
+});
+
 test("becomes modal when the window narrows with it open, and frees the page when it widens", async ({
   page,
 }) => {
