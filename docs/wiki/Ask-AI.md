@@ -15,11 +15,14 @@ the page, the page is dimmed and waits: Tab and Shift+Tab move only between the
 sidebar's own controls, and a screen reader reads only the sidebar until you
 close it. The top bar stays bright and working above the dimmed page (a phone's
 sheet covers it), so choosing **Ask AI** there again closes the sidebar, and
-choosing a screen there closes it too. You can also click the dimmed page,
-choose the close button or press Escape; focus returns to the Ask AI button.
-Turning a phone sideways, or resizing a window past the phone layout, keeps the
-sidebar open with what you typed. Closing it clears the question, the answer
-and the results; nothing is kept on the device.
+choosing a screen there closes it too. You can also click the dimmed page or
+choose the close button. Escape closes it wherever focus is, except on the top
+bar or in a menu or dialog it opened, where Escape belongs to that part: from
+the bar, choose **Ask AI**. Beside the page (1200 pixels or wider), Escape
+closes the sidebar only while focus is inside it. However it closes, focus
+returns to the Ask AI button. Turning a phone sideways, or resizing a window
+past the phone layout, keeps the sidebar open with what you typed. Closing it
+clears the question, the answer and the results; nothing is kept on the device.
 
 ## Search your records
 
