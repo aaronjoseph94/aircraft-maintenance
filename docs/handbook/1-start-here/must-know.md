@@ -65,7 +65,7 @@ The few rules that matter most, by who you are. Each links to the page with the 
 - **Your view is read-only** and shows recorded status only. It is not a maintenance release ([board view](../../board-view.md)).
 - **Owners** see their aircraft's status records, current Form 337 copies and recent completed work.
 - **Board members** see fleet status, what falls due, open problem reports, spend against budget and the last backup, with a PDF for meetings.
-- **Questions about a record** go to the Flight Program administrator; only they can correct it.
+- **Questions about a record** go to the Flight Program administrator; owners and board members cannot correct it.
 
 ## The install's administrator
 
