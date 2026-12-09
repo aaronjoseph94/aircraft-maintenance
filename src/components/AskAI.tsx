@@ -166,19 +166,30 @@ export function AskAIPanel({
         aria-modal={modal}
         aria-labelledby={titleId}
       >
-        <header className="ask-ai-header">
-          <div>
-            <h2 id={titleId}>Ask AI</h2>
-            <p>
-              Search your records, or ask a question about the app or your
-              records.
-            </p>
-          </div>
-          <RoundButton label="Close Ask AI" onClick={onClose} />
-        </header>
+        <PanelHeader titleId={titleId} onClose={onClose} />
         <AskAIBody onFollow={modal ? onClose : undefined} />
       </section>
     </div>
+  );
+}
+
+function PanelHeader({
+  titleId,
+  onClose,
+}: {
+  titleId: string;
+  onClose: () => void;
+}) {
+  return (
+    <header className="ask-ai-header">
+      <div>
+        <h2 id={titleId}>Ask AI</h2>
+        <p>
+          Search your records, or ask a question about the app or your records.
+        </p>
+      </div>
+      <RoundButton label="Close Ask AI" onClick={onClose} />
+    </header>
   );
 }
 
