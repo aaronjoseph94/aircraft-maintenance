@@ -132,10 +132,16 @@ describe("unitCostFromTotal", () => {
 
 const QUANTITY_NEEDED = "Enter the quantity to work out the unit cost.";
 
+// [field, text, refused]: the third is true when the number-entry guard has
+// marked the field, as it does for every digit typed after a refused comma.
+type Typed = [UnitCostEdit["field"], string, boolean?];
+const REFUSED = true;
+
 // The fields after the edits, from a new stock item with nothing typed.
-function typed(...edits: [UnitCostEdit["field"], string][]) {
+function typed(...edits: Typed[]) {
   return edits.reduce(
-    (entry, [field, text]) => editUnitCost(entry, { field, text }),
+    (entry, [field, text, refused]) =>
+      editUnitCost(entry, { field, text, refused }),
     startUnitCostEntry(),
   );
 }
@@ -146,6 +152,8 @@ describe("a stock item's unit cost field", () => {
       cost: "12.5",
       total: "",
       quantity: "",
+      refused: [],
+      rewritten: [],
     });
     expect(startUnitCostEntry(0).cost).toBe("0");
     expect(startUnitCostEntry().cost).toBe("");
@@ -197,7 +205,7 @@ describe("a stock item's unit cost field", () => {
   it("keeps the person's own unit cost and clears the total", () => {
     const worked = typed(["total", "100"], ["quantity", "3"]);
     const entry = editUnitCost(worked, { field: "cost", text: "40" });
-    expect(entry).toEqual({ cost: "40", total: "", quantity: "3" });
+    expect(entry).toMatchObject({ cost: "40", total: "", quantity: "3" });
     expect(unitCostLine(entry)).toBe("");
     // A later quantity change does not bring the old total back.
     expect(editUnitCost(entry, { field: "quantity", text: "5" }).cost).toBe(
@@ -264,4 +272,110 @@ describe("a stock item's unit cost field", () => {
       expect(unitCostLine(entry)).toBe("");
     },
   );
+});
+
+describe("text the number-entry guard refused", () => {
+  // The browser reads a typed "99,50" as 9950 and the guard marks the field.
+  it("fills nothing from a total that was refused", () => {
+    const entry = typed(
+      ["quantity", "3"],
+      ["total", "9"],
+      ["total", "99"],
+      ["total", "995", REFUSED],
+      ["total", "9950", REFUSED],
+    );
+    // Characterizes current behaviour: the cost typed from "99" stays.
+    expect(entry.cost).toBe("33.00");
+    expect(unitCostLine(entry)).toBe("");
+  });
+
+  it("works the cost out again once the total is no longer refused", () => {
+    const refused = typed(["quantity", "3"], ["total", "9950", REFUSED]);
+    expect(refused.cost).toBe("");
+    const fixed = editUnitCost(refused, { field: "total", text: "99.50" });
+    expect(fixed.cost).toBe("33.17");
+    expect(unitCostLine(fixed)).toBe(
+      "Unit cost 33.17 × 3 = 99.51 (1 cent rounding)",
+    );
+  });
+
+  it("keeps a total refused while the quantity changes", () => {
+    const entry = typed(
+      ["cost", "9"],
+      ["total", "9950", REFUSED],
+      ["quantity", "3"],
+      ["quantity", "4"],
+    );
+    expect(entry.cost).toBe("9");
+    expect(unitCostLine(entry)).toBe("");
+  });
+
+  it("fills nothing from a quantity that was refused", () => {
+    const entry = typed(
+      ["cost", "9"],
+      ["total", "100"],
+      ["quantity", "15", REFUSED],
+    );
+    expect(entry.cost).toBe("9");
+    expect(unitCostLine(entry)).toBe(QUANTITY_NEEDED);
+    const fixed = editUnitCost(entry, { field: "quantity", text: "1.5" });
+    expect(fixed.cost).toBe("66.67");
+  });
+
+  it("holds each refusal on its own field", () => {
+    const both = typed(
+      ["cost", "9"],
+      ["total", "9950", REFUSED],
+      ["quantity", "15", REFUSED],
+    );
+    const totalFixed = editUnitCost(both, { field: "total", text: "99.5" });
+    expect(totalFixed.cost).toBe("9");
+    expect(totalFixed.refused).toEqual(["quantity"]);
+    const quantityFixed = editUnitCost(totalFixed, {
+      field: "quantity",
+      text: "3",
+    });
+    expect(quantityFixed.cost).toBe("33.17");
+    expect(quantityFixed.refused).toEqual([]);
+  });
+
+  // Typing a unit cost empties the total from code, with no input event, so
+  // the form must lift the mark the guard left on it.
+  it("hands back the total it cleared, no longer refused", () => {
+    const entry = typed(
+      ["quantity", "3"],
+      ["total", "1000", REFUSED],
+      ["cost", "40"],
+    );
+    expect(entry).toMatchObject({
+      cost: "40",
+      total: "",
+      refused: [],
+      rewritten: ["total"],
+    });
+    expect(editUnitCost(entry, { field: "total", text: "100" }).cost).toBe(
+      "33.33",
+    );
+  });
+
+  // A worked-out cost replaces what was typed there, a refused entry too.
+  it("hands back the unit cost it wrote", () => {
+    const entry = typed(
+      ["cost", "15", REFUSED],
+      ["quantity", "4"],
+      ["total", "100"],
+    );
+    expect(entry.cost).toBe("25.00");
+    expect(entry.rewritten).toEqual(["cost"]);
+    expect(entry.refused).toEqual([]);
+  });
+
+  it("hands back nothing when an edit writes no field", () => {
+    const worked = typed(["quantity", "4"], ["total", "100"]);
+    expect(worked.rewritten).toEqual(["cost"]);
+    expect(
+      editUnitCost(worked, { field: "total", text: "abc" }).rewritten,
+    ).toEqual([]);
+    expect(typed(["total", "100"]).rewritten).toEqual([]);
+  });
 });
