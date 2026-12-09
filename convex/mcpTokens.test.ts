@@ -389,15 +389,58 @@ describe("where a token's randomness comes from", () => {
     (name) => /^mcp\w*\.ts$/.test(name) && !name.endsWith(".test.ts"),
   );
 
-  it("draws newToken's bytes from the platform's secure generator", () => {
+  // Every statement of newToken, in order, so that code built between the
+  // secure call and the token, such as bytes derived from a counter, fails
+  // here. Comments and whitespace are not part of it.
+  const NEW_TOKEN_SOURCE = [
+    "function newToken(): string {",
+    "const bytes = crypto.getRandomValues(new Uint8Array(TOKEN_BYTES));",
+    "const base64 = btoa(String.fromCharCode(...bytes));",
+    String.raw`return ( MCP_TOKEN_PREFIX + base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") );`,
+    "}",
+  ].join(" ");
+
+  it("builds newToken from the platform's secure generator, and from nothing else", () => {
     const source = readFileSync("convex/mcpTokens.ts", "utf8");
     const start = source.indexOf("function newToken(");
     const end = source.indexOf("\n}\n", start);
     expect(start).toBeGreaterThan(-1);
-    // Anchored to a statement, so a comment that names the call cannot pass.
-    expect(source.slice(start, end)).toMatch(
-      /^\s*const \w+ = crypto\.getRandomValues\(new Uint8Array\(/m,
-    );
+    const code = source
+      .slice(start, end + "\n}".length)
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    expect(code).toBe(NEW_TOKEN_SOURCE);
+  });
+
+  describe("with the generator's bytes fixed", () => {
+    const TOKEN_BYTES = 32;
+    // 0xfb 0xff 0xbf is the base64 of "+/+/": the two characters base64url
+    // replaces, so the token also shows both replacements.
+    const PATTERN = [0xfb, 0xff, 0xbf];
+    afterEach(() => vi.restoreAllMocks());
+
+    it("makes the token from exactly those bytes: base64url, no padding", async () => {
+      const secure = crypto.getRandomValues.bind(crypto);
+      const generator = vi
+        .spyOn(crypto, "getRandomValues")
+        .mockImplementation((array) => {
+          if (!(array instanceof Uint8Array) || array.length !== TOKEN_BYTES)
+            return secure(array);
+          array.forEach((_, i) => (array[i] = PATTERN[i % PATTERN.length]));
+          return array;
+        });
+      await allowMcp(world);
+      const { token } = await createToken(world, "pilot");
+      // Ten triples are "-_-_" each; the last two bytes, fb ff, are "-_8=".
+      expect(token).toBe(`${MCP_TOKEN_PREFIX}${"-_-_".repeat(10)}-_8`);
+      const drawn = generator.mock.calls.filter(
+        ([array]) =>
+          array instanceof Uint8Array && array.length === TOKEN_BYTES,
+      );
+      expect(drawn).toHaveLength(1);
+    });
   });
 
   it("uses Math.random in no MCP server file", () => {
