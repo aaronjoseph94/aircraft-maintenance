@@ -342,7 +342,7 @@ it("refuses an AD uuid another Flight Program holds, and writes nothing", async 
 
 // Characterizes current behaviour (ADR-0027, rule C2): who may correct
 // compliance changes, the tenant handling does not.
-it("refuses a compliance correction on another Flight Program's AD or without maintenance, writing nothing", async () => {
+it("refuses a compliance correction on another Flight Program's AD, without maintenance, or with maintenance on another aircraft only, writing nothing", async () => {
   const t = convexTest(schema, modules),
     s = demoSnapshot();
   const aircraftUuid = s.aircraft[0].uuid;
@@ -360,6 +360,12 @@ it("refuses a compliance correction on another Flight Program's AD or without ma
     return {
       mechanic: await memberOf(ctx, ["read", "maintenance"]),
       reader: await memberOf(ctx, ["read"]),
+      // Maintenance on another aircraft of the same program only.
+      elsewhere: await memberOf(
+        ctx,
+        ["read", "maintenance"],
+        [s.aircraft[1].uuid],
+      ),
     };
   });
   const send = (subject: string, command: object) =>
@@ -395,8 +401,103 @@ it("refuses a compliance correction on another Flight Program's AD or without ma
     data: "Aircraft maintenance permission required.",
   });
   await expect(
+    send(subjects.elsewhere, correction(ad.uuid)),
+  ).rejects.toMatchObject({
+    data: "Aircraft maintenance permission required.",
+  });
+  await expect(
     send(subjects.mechanic, correction(foreign.uuid)),
   ).rejects.toMatchObject({ data: "AD not found." });
+  expect(await stored()).toEqual(before);
+});
+
+// A component AD follows its component: the correction needs maintenance on
+// the aircraft the component is installed on now (ADR-0027, rule C2).
+it("corrects a component AD's compliance for a member with maintenance on the aircraft its component is installed on, and refuses one on another aircraft once it moves, writing nothing", async () => {
+  const t = convexTest(schema, modules),
+    s = demoSnapshot();
+  const [first, second] = s.aircraft;
+  const engine = {
+    uuid: "engine-1",
+    version: 1,
+    kind: "component" as const,
+    aircraftUuid: first.uuid,
+    componentType: "Engine",
+    partNumber: "PN1",
+    serial: "SN1",
+    manufacturer: "Example",
+    notes: "",
+    trackTime: true,
+    trackCycles: true,
+    trackCalendar: false,
+    installed: true,
+    installedSeconds: first.currentHobbs,
+    installedCycles: first.cycles,
+    timeSinceNew: 360_000,
+    timeSinceOverhaul: null,
+    timeSinceRepair: null,
+    cyclesSinceNew: 10,
+    serviceDaysBase: 0,
+  };
+  const ad = trackedAD(first.uuid);
+  ad.componentUuid = engine.uuid;
+  ad.source.section = "Engine";
+  const entry = complianceAt(ad.tasks[0].uuid, 90);
+  ad.history = [{ ...entry, recordedAt: 1, recordedBy: "someone" }];
+  ad.version = 1;
+  const mechanic = await t.run(async (ctx) => {
+    for (const a of s.aircraft) await ctx.db.insert("aircraft", a);
+    await ctx.db.insert("programs", s.programs![0]);
+    await ctx.db.insert("management", {
+      uuid: engine.uuid,
+      programUuid: "demo-program",
+      kind: "component",
+      aircraftUuid: first.uuid,
+      payload: JSON.stringify(engine),
+    });
+    await ctx.db.insert("airworthiness", {
+      uuid: ad.uuid,
+      aircraftUuid: first.uuid,
+      programUuid: "demo-program",
+      payload: JSON.stringify(ad),
+    });
+    return memberOf(ctx, ["read", "maintenance"], [first.uuid]);
+  });
+  const correct = (version: number, hours: number) =>
+    t.withIdentity({ subject: mechanic }).mutation(api.airworthiness.save, {
+      programUuid: "demo-program",
+      payload: JSON.stringify({
+        kind: "correct",
+        uuid: ad.uuid,
+        version,
+        corrects: entry.uuid,
+        reason: "Hours copied from the wrong logbook page",
+        entry: { ...entry, uuid: crypto.randomUUID(), hours },
+      }),
+    });
+  const stored = () =>
+    t.run(async (ctx) => ({
+      ads: await ctx.db.query("airworthiness").collect(),
+      audit: await ctx.db.query("audit").collect(),
+    }));
+
+  await correct(1, 80);
+  const done = await stored();
+  expect(done.audit.map((a) => a.action)).toEqual(["ad.correct"]);
+  expect(JSON.parse(done.ads[0].payload).tasks[0].dueHours).toBe(180);
+
+  // The engine is installed on the other aircraft now.
+  await t.run(async (ctx) => {
+    const row = (await ctx.db.query("management").first())!;
+    await ctx.db.patch(row._id, {
+      aircraftUuid: second.uuid,
+      payload: JSON.stringify({ ...engine, aircraftUuid: second.uuid }),
+    });
+  });
+  const before = await stored();
+  await expect(correct(2, 70)).rejects.toMatchObject({
+    data: "Aircraft maintenance permission required.",
+  });
   expect(await stored()).toEqual(before);
 });
 
@@ -792,16 +893,18 @@ function complianceAt(taskUuid: string, hours: number) {
   };
 }
 
-// A member of the demo program with the given permissions on every aircraft,
-// signed in; returns the identity subject.
+// A member of the demo program with the given permissions on the aircraft
+// listed (every aircraft when none is), signed in; returns the identity
+// subject.
 async function memberOf(
   ctx: MutationCtx,
   permissions: ("read" | "maintenance")[],
+  aircraftIds: string[] = [],
 ) {
   const group = await ctx.db.insert("groups", {
     programUuid: "demo-program",
     name: "AD members",
-    aircraftIds: [],
+    aircraftIds,
     permissions,
   });
   const id = await ctx.db.insert("users", {

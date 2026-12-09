@@ -4,8 +4,9 @@
  *   the case table of which entry then sets the next due, new compliance
  *   judged against that entry, and stale one-time limits left by #42.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/airworthiness.ts, ./adCompliance, ./model,
- *   ./readings, ./rejection, ./workOrders (type), src/data/demo.ts (seed).
+ * Dependencies: src/domain/airworthiness.ts, ./adCompliance, ./components,
+ *   ./model, ./readings, ./rejection, ./workOrders (type), src/data/demo.ts
+ *   (seed).
  */
 import { describe, it, expect } from "vitest";
 import { demoSnapshot, demoWorkspace } from "../data/demo";
@@ -28,6 +29,7 @@ import {
   type ADTask,
 } from "./airworthiness";
 import { MAX_ENTERED_COUNT } from "./readings";
+import { componentSchema } from "./components";
 import { Rejection } from "./rejection";
 import { localDate, type Snapshot } from "./model";
 import type { WorkOrder } from "./workOrders";
@@ -369,6 +371,59 @@ describe("AD compliance correction refusals that stay", () => {
     expect(() => correct(s, crypto.randomUUID(), { hours: 2330 })).toThrow(
       "Compliance entry not found.",
     );
+  });
+});
+
+// A component AD follows its component: who may correct it is decided by the
+// aircraft the component is installed on, as for any compliance (ADR-0027,
+// rule C2).
+describe("a component AD's compliance corrections follow the component's aircraft", () => {
+  const MAINTENANCE = "Aircraft maintenance permission required.";
+  function engineAD() {
+    const { s } = setup();
+    const engine = componentSchema.parse({
+      uuid: "engine-1",
+      kind: "component",
+      version: 1,
+      aircraftUuid: s.aircraft[0].uuid,
+      componentType: "Engine",
+      partNumber: "PN1",
+      serial: "SN1",
+      manufacturer: "Example",
+      notes: "",
+      trackTime: true,
+      trackCycles: true,
+      trackCalendar: false,
+      installed: true,
+      installedSeconds: s.aircraft[0].currentHobbs,
+      installedCycles: s.aircraft[0].cycles,
+      timeSinceNew: 360_000,
+      timeSinceOverhaul: null,
+      timeSinceRepair: null,
+      cyclesSinceNew: 10,
+      serviceDaysBase: 0,
+    });
+    s.management = [engine];
+    const stored = structuredClone(current(s));
+    stored.componentUuid = engine.uuid;
+    stored.source.section = "Engine";
+    const done = entry(stored.tasks[0].uuid, { hours: 90, cycles: null });
+    stored.history = [{ ...done, recordedAt: 1, recordedBy: s.user.id }];
+    stored.tasks[0].dueHours = 190;
+    s.airworthiness = [stored];
+    return { s, engine, done };
+  }
+
+  it("lets a member with maintenance on the engine's aircraft correct it, and refuses that member once the engine is installed on another", () => {
+    const { s, engine, done } = engineAD();
+    asMemberOf(s, [s.aircraft[0].uuid], true);
+    correct(s, done.uuid, { hours: 80 });
+    expect(current(s).history).toHaveLength(2);
+    expect(current(s).tasks[0].dueHours).toBe(180);
+    engine.aircraftUuid = s.aircraft[1].uuid;
+    const before = structuredClone(current(s));
+    expect(() => correct(s, done.uuid, { hours: 70 })).toThrow(MAINTENANCE);
+    expect(current(s)).toEqual(before);
   });
 });
 
