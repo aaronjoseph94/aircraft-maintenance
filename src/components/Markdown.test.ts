@@ -78,6 +78,21 @@ describe("blocks", () => {
     expect(html("3. Three\n4. Four")).toContain('<ol start="3">');
   });
 
+  it.each([
+    [
+      "3. foo\n7. bar\n2. baz",
+      '<ol start="3"><li>foo</li><li value="7">bar</li><li value="2">baz</li></ol>',
+    ],
+    ["1. a\n3. b\n4. c", '<ol><li>a</li><li value="3">b</li><li>c</li></ol>'],
+    ["1. a\n1. b", '<ol><li>a</li><li value="1">b</li></ol>'],
+    ["4. a\n5. b\n6. c", '<ol start="4"><li>a</li><li>b</li><li>c</li></ol>'],
+  ])(
+    "shows each numbered item with the number it was written with: %j",
+    (source, list) => {
+      expect(html(source)).toBe(`<div class="md">${list}</div>`);
+    },
+  );
+
   it("nests an indented list under its item, and keeps a loose list whole", () => {
     expect(html("- Fleet\n  - N1\n  - N2\n\n- Shop")).toBe(
       '<div class="md"><ul><li>Fleet<ul><li>N1</li><li>N2</li></ul></li>' +
@@ -323,6 +338,7 @@ describe("raw HTML is never markup", () => {
         HOSTILE.join("\n"),
         "| A | B |\n|:--|--:|\n| 1 | 2 |",
         "- [a](/x) [b](https://example.org/y) `code`",
+        "3. foo\n7. bar\n2. baz",
       ].join("\n\n"),
       { canOpen: () => true },
     );
@@ -338,8 +354,10 @@ describe("raw HTML is never markup", () => {
       "rel",
       "role",
       "scope",
+      "start",
       "tabindex",
       "target",
+      "value",
     ]);
   });
 

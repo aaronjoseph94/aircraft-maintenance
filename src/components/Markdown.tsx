@@ -143,7 +143,7 @@ function ListView(props: {
   items: ListItem[];
 }) {
   const items = props.items.map((item, i) => (
-    <li key={i}>
+    <li key={i} value={item.value}>
       {renderInline(item.content)}
       {renderBlocks(item.children)}
     </li>

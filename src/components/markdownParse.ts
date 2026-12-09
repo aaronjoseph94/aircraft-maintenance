@@ -30,10 +30,15 @@ export type Inline =
 /** A table column's alignment; numeric columns default to "right". */
 export type Align = "left" | "center" | "right";
 
-/** One list item: its first lines, then any nested blocks. */
+/**
+ * One list item: its first lines, then any nested blocks. `value` is the
+ * number the model wrote, set only where an ordered item breaks the count
+ * from the item before it (the first item's number is the list's `start`).
+ */
 export interface ListItem {
   content: Inline[];
   children: Block[];
+  value?: number;
 }
 
 /** A block of an answer, in reading order. */
@@ -582,6 +587,7 @@ function autoAlign(rows: string[][], column: number): Align {
 /* ───────────────────────────── Lists ──────────────────────────────── */
 
 interface RawItem {
+  marker: string;
   lines: string[];
   nested: string[];
 }
@@ -629,13 +635,37 @@ function parseList(
   const inner = { ...ctx, listDepth: ctx.listDepth + 1 };
   const { items, next } = collectItems(lines, i, first, ordered);
   const start = ordered ? Number.parseInt(first.marker, 10) : 1;
+  const numbers = ordered ? ownNumbers(items, start) : [];
   const block: Block = {
     kind: "list",
     ordered,
     start,
-    items: items.map((item) => toListItem(item, inner)),
+    items: items.map((item, index) =>
+      withNumber(toListItem(item, inner), numbers[index]),
+    ),
   };
   return { block, next };
+}
+
+// The browser numbers an item one past the item before it. An item the model
+// numbered otherwise keeps its own number (rule 11: the reader sees what was
+// written), so "3. a / 7. b / 2. c" reads 3, 7, 2.
+function ownNumbers(items: RawItem[], start: number): (number | undefined)[] {
+  let counted = start;
+  return items.map((item) => {
+    const written = Number.parseInt(item.marker, 10);
+    const own = written === counted ? undefined : written;
+    counted = written + 1;
+    return own;
+  });
+}
+
+function withNumber(item: ListItem, value: number | undefined): ListItem {
+  return value === undefined ? item : { ...item, value };
+}
+
+function rawItem(line: ListLine): RawItem {
+  return { marker: line.marker, lines: [line.text], nested: [] };
 }
 
 function collectItems(
@@ -644,7 +674,7 @@ function collectItems(
   first: ListLine,
   ordered: boolean,
 ): { items: RawItem[]; next: number } {
-  let current: RawItem = { lines: [first.text], nested: [] };
+  let current = rawItem(first);
   const items = [current];
   let next = i + 1;
   while (next < lines.length) {
@@ -655,7 +685,7 @@ function collectItems(
       continue;
     }
     if (step.kind === "item") {
-      current = { lines: [step.item.text], nested: [] };
+      current = rawItem(step.item);
       items.push(current);
     } else if (step.kind === "nested") current.nested.push(lines[next]);
     else current.lines.push(lines[next].trim());

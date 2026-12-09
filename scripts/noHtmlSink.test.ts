@@ -1,6 +1,7 @@
 /**
  * Responsibility: Fails when any file under src/components names an HTML
- *   string sink, so a later branch cannot add one without this test noticing.
+ *   string sink, or when Markdown.tsx writes an element or attribute off its
+ *   allow-list, so a later branch cannot add one without this test noticing.
  * Layer: Test. Reads src/components from disk; never writes a file.
  * Dependencies: vitest, node:fs, node:path.
  *
@@ -13,7 +14,7 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const REPO_ROOT = path.resolve(__dirname, "..");
 const COMPONENTS_DIR = path.join(REPO_ROOT, "src", "components");
@@ -39,6 +40,56 @@ const KNOWN_USES: Readonly<Record<string, readonly string[]>> = {
 // A scan that finds almost nothing would pass for the wrong reason.
 const MIN_FILES_SCANNED = 100;
 const MARKDOWN_FILES = ["Markdown.tsx", "markdownParse.ts"];
+// The elements and attributes Markdown.tsx may write, as the browser names
+// them. A name outside these lists is a way for an answer's text to reach the
+// page (an id, a style, a title, a source address, an image).
+const MARKDOWN_ELEMENTS = [
+  "a",
+  "br",
+  "code",
+  "div",
+  "em",
+  "h3",
+  "h4",
+  "hr",
+  "li",
+  "ol",
+  "p",
+  "pre",
+  "span",
+  "strong",
+  "table",
+  "tbody",
+  "td",
+  "th",
+  "thead",
+  "tr",
+  "ul",
+];
+const MARKDOWN_ATTRIBUTES = [
+  "aria-label",
+  "class",
+  "href",
+  "rel",
+  "role",
+  "scope",
+  "start",
+  "tabindex",
+  "target",
+  "value",
+];
+// What React calls them in JSX; "key" and "onClick" are React's own and reach
+// no attribute.
+const JSX_ATTRIBUTE_NAMES: Readonly<Record<string, string | null>> = {
+  className: "class",
+  tabIndex: "tabindex",
+  key: null,
+  onClick: null,
+};
+// One attribute of a JSX tag: a name alone, or with a quoted string or a braced
+// expression of one nesting level. The name is the first group.
+const ATTRIBUTE_PATTERN = String.raw`\s+([\w-]+)(?:=(?:"[^"]*"|\{(?:[^{}]|\{[^{}]*\})*\}))?`;
+const ANY_OPENING_TAG = /<[a-z][a-z0-9]*(?=[\s/>])/g;
 
 function listComponentFiles(): string[] {
   return readdirSync(COMPONENTS_DIR, { recursive: true, withFileTypes: true })
@@ -100,4 +151,41 @@ it("still finds each known use, so no exception outlives its code", () => {
     const text = readFileSync(path.join(REPO_ROOT, file), "utf8");
     expect(sinksIn(text)).toEqual(expect.arrayContaining([...words]));
   }
+});
+
+describe("Markdown.tsx writes only allowed elements and attributes", () => {
+  const source = readFileSync(
+    path.join(COMPONENTS_DIR, "Markdown.tsx"),
+    "utf8",
+  );
+  // A lowercase (browser) element's opening tag with all its attributes.
+  const openingTag = new RegExp(
+    `<([a-z][a-z0-9]*)((?:${ATTRIBUTE_PATTERN})*)\\s*/?>`,
+    "g",
+  );
+  const tags = [...source.matchAll(openingTag)];
+
+  it("is read whole: every opening tag of a browser element parses", () => {
+    expect(tags.length).toBeGreaterThan(MARKDOWN_ELEMENTS.length);
+    expect(tags).toHaveLength(source.match(ANY_OPENING_TAG)?.length ?? 0);
+  });
+
+  it("writes only the elements on its allow-list", () => {
+    expect([...new Set(tags.map((tag) => tag[1]))].sort()).toEqual(
+      MARKDOWN_ELEMENTS,
+    );
+  });
+
+  it("sets only the attributes on its allow-list", () => {
+    const attribute = new RegExp(ATTRIBUTE_PATTERN, "g");
+    const names = tags.flatMap((tag) =>
+      [...tag[2].matchAll(attribute)].map((match) => match[1]),
+    );
+    const attributes = names
+      .map((name) =>
+        name in JSX_ATTRIBUTE_NAMES ? JSX_ATTRIBUTE_NAMES[name] : name,
+      )
+      .filter((name) => name !== null);
+    expect([...new Set(attributes)].sort()).toEqual(MARKDOWN_ATTRIBUTES);
+  });
 });

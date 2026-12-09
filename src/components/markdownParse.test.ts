@@ -281,6 +281,66 @@ describe("lists", () => {
     expect(blockOf("2) a", "list")).toMatchObject({ ordered: true, start: 2 });
   });
 
+  // Rule 11: the number the model wrote is the number the reader sees. The
+  // browser counts on from the item before, so an item carries its own number
+  // only where it breaks that count.
+  it.each([
+    [
+      "one after another",
+      "1. a\n2. b\n3. c",
+      [undefined, undefined, undefined],
+    ],
+    [
+      "from a later number",
+      "3. a\n4. b\n5. c",
+      [undefined, undefined, undefined],
+    ],
+    ["from zero", "0. a\n1. b", [undefined, undefined]],
+    ["out of order", "3. foo\n7. bar\n2. baz", [undefined, 7, 2]],
+    [
+      "with a gap, then counting on",
+      "5. a\n6. b\n9. c\n10. d",
+      [undefined, undefined, 9, undefined],
+    ],
+    ["all the same number", "1. a\n1. b\n1. c", [undefined, 1, 1]],
+    ["with a bracket marker", "2) a\n5) b", [undefined, 5]],
+    [
+      "of nine digits",
+      "123456789. a\n123456790. b\n7. c",
+      [undefined, undefined, 7],
+    ],
+  ])("keeps an ordered item's own number: %s", (_name, source, values) => {
+    const list = blockOf(source, "list");
+    expect(list.items.map((item) => item.value)).toEqual(values);
+  });
+
+  it("gives an item a number only where it differs, so a counted item has no value key", () => {
+    const [first, second] = blockOf("1. a\n5. b", "list").items;
+    expect("value" in first).toBe(false);
+    expect(second.value).toBe(5);
+  });
+
+  it("keeps the numbers of a nested ordered list, and gives a bullet list none", () => {
+    const outer = blockOf("1. a\n   4. x\n   2. y\n2. b", "list");
+    const inner = outer.items[0].children[0];
+    expect(inner).toMatchObject({ kind: "list", start: 4 });
+    expect(inner.kind === "list" && inner.items.map((i) => i.value)).toEqual([
+      undefined,
+      2,
+    ]);
+    const bullets = blockOf("- a\n- b", "list");
+    expect(bullets.items.map((item) => "value" in item)).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it("does not read ten digits as a list number", () => {
+    expect(blockOf("1234567890. a", "paragraph").content).toEqual([
+      { kind: "text", text: "1234567890. a" },
+    ]);
+  });
+
   it("nests an indented list under its item and keeps a loose list whole", () => {
     const list = blockOf("- Fleet\n  - N1\n  - N2\n\n- Shop", "list");
     expect(list.items.map((item) => inlineChars(item.content))).toEqual([
@@ -925,6 +985,7 @@ describe("what the tree may hold", () => {
     "level",
     "ordered",
     "start",
+    "value",
     "items",
     "content",
     "align",
@@ -951,6 +1012,7 @@ describe("what the tree may hold", () => {
     "[click](javascript:alert(1)) [ok](/inspections?item=a) [site](https://example.org/p)",
     "| <b>x</b> | __proto__ |\n|:--|--:|\n| `<i>` | constructor |",
     '- <img src=x onerror=alert(1)>\n  - "><svg onload=alert(1)>',
+    "9. one\n2. two\n3. three",
     "```\n</pre><script>x</script>\n```",
     '**{"kind":"link","href":"x"}** *class="a"* ![x](y)',
     "| A |\n|:--<script>|\n| 1 |",
@@ -964,6 +1026,11 @@ describe("what the tree may hold", () => {
     walk(tree, (node) => {
       if ("kind" in node) expect(KINDS).toContain(node.kind);
       if ("level" in node) expect([3, 4]).toContain(node.level);
+      for (const key of ["start", "value"])
+        if (key in node) {
+          expect(Number.isInteger(node[key])).toBe(true);
+          expect(String(node[key])).toMatch(/^\d{1,9}$/);
+        }
       if ("align" in node)
         (node.align as string[]).forEach((a) =>
           expect(["left", "center", "right"]).toContain(a),
