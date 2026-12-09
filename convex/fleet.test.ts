@@ -72,6 +72,7 @@ async function fixture() {
     return `${id}|${session}`;
   });
   const admin = t.withIdentity({ subject });
+  const adminId = subject.split("|")[0];
   const command = (aircraft: unknown, requestUuid = crypto.randomUUID()) =>
     JSON.stringify({
       requestUuid,
@@ -84,11 +85,11 @@ async function fixture() {
       programUuid: PROGRAM,
       payload: command(aircraft),
     });
-  return { t, aircraft: s.aircraft[0], engine, save, command, admin };
+  return { t, aircraft: s.aircraft[0], engine, save, command, admin, adminId };
 }
 
 // A member of the demo program holding the given permissions over the first
-// aircraft only; returns a caller who has signed in as them.
+// aircraft only; returns a caller who has signed in as them, and their id.
 async function memberCaller(
   t: Convex,
   aircraftUuid: string,
@@ -114,7 +115,7 @@ async function memberCaller(
     });
     return `${id}|${session}`;
   });
-  return t.withIdentity({ subject });
+  return { caller: t.withIdentity({ subject }), userId: subject.split("|")[0] };
 }
 
 const stored = (t: Convex, uuid: string) =>
@@ -237,7 +238,7 @@ it("shows an aircraft field the schema refuses as its issue text, as a ConvexErr
 });
 
 it("writes an aircraft row and a row for each moved component, by the caller, with the reason and both values", async () => {
-  const { t, aircraft, engine, save } = await fixture();
+  const { t, aircraft, engine, save, adminId } = await fixture();
   const input = aircraftInputSchema.parse(aircraft);
   await save({
     ...input,
@@ -251,15 +252,15 @@ it("writes an aircraft row and a row for each moved component, by the caller, wi
     "component.aircraft_baseline_adjusted",
   ]);
   const [aircraftRow, componentRow] = rows;
-  const actorId = aircraftRow.actorId;
   expect(componentRow).toMatchObject({
-    actorId,
+    actorId: adminId,
     reason: REASON,
     programUuid: PROGRAM,
     aircraftUuid: aircraft.uuid,
     entityUuid: engine.uuid,
   });
   expect(aircraftRow).toMatchObject({
+    actorId: adminId,
     reason: REASON,
     programUuid: PROGRAM,
     aircraftUuid: aircraft.uuid,
@@ -280,7 +281,7 @@ it("writes an aircraft row and a row for each moved component, by the caller, wi
 });
 
 it("writes the aircraft row and the engine's, each with the reason and both values, when the remainder is carried", async () => {
-  const { t, aircraft, engine, save } = await fixture();
+  const { t, aircraft, engine, save, adminId } = await fixture();
   await save(lowered(aircraft));
   const rows = (await auditRows(t)).sort((x, y) =>
     x.action.localeCompare(y.action),
@@ -290,8 +291,9 @@ it("writes the aircraft row and the engine's, each with the reason and both valu
     "component.aircraft_baseline_adjusted",
   ]);
   const [aircraftRow, componentRow] = rows;
+  expect(aircraftRow.actorId).toBe(adminId);
   expect(componentRow).toMatchObject({
-    actorId: aircraftRow.actorId,
+    actorId: adminId,
     reason: REASON,
     programUuid: PROGRAM,
     aircraftUuid: aircraft.uuid,
@@ -315,7 +317,7 @@ it("lets a member with maintenance on the aircraft edit it, and refuses one with
   const { t, aircraft, command } = await fixture();
   const edit = lowered(aircraft);
   await recordInspection(t, aircraft);
-  const reader = await memberCaller(t, aircraft.uuid, ["read"]);
+  const { caller: reader } = await memberCaller(t, aircraft.uuid, ["read"]);
   await expect(
     reader.mutation(api.fleet.save, {
       programUuid: PROGRAM,
@@ -329,7 +331,7 @@ it("lets a member with maintenance on the aircraft edit it, and refuses one with
   expect((await stored(t, "engine")).installedSeconds).toBe(
     workOrderComponent().installedSeconds,
   );
-  const mechanic = await memberCaller(t, aircraft.uuid, [
+  const { caller: mechanic, userId } = await memberCaller(t, aircraft.uuid, [
     "read",
     "maintenance",
   ]);
@@ -337,10 +339,12 @@ it("lets a member with maintenance on the aircraft edit it, and refuses one with
     programUuid: PROGRAM,
     payload: command(edit),
   });
-  expect((await auditRows(t)).map((r) => r.action).sort()).toEqual([
+  const rows = await auditRows(t);
+  expect(rows.map((r) => r.action).sort()).toEqual([
     "aircraft.updated",
     "component.aircraft_baseline_adjusted",
   ]);
+  expect(rows.map((r) => r.actorId)).toEqual([userId, userId]);
 });
 
 it("writes nothing twice for a replayed request id, the carried remainder included", async () => {
