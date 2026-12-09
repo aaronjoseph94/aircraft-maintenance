@@ -8,7 +8,7 @@
  * Kept out of airworthiness.ts, which re-exports it, so modules that
  * airworthiness.ts imports can use it without an import cycle.
  */
-import { dueSettingEntry } from "./adDue";
+import { dueSettingEntry, hasInterval } from "./adDue";
 import type { AD, ADCompliance } from "./airworthiness";
 
 /**
@@ -49,3 +49,22 @@ export const lastCompliance = (r: AD, taskUuid: string) =>
   dueSettingEntry(
     effectiveCompliance(r).filter((h) => h.taskUuid === taskUuid),
   );
+
+/**
+ * The compliance entries that give an action its next due, for marking them
+ * on the screen: per action that repeats, the entry {@link lastCompliance}
+ * names, unless it ends the action (`terminatedBy`), when the limits stay as
+ * they are.
+ *
+ * @param r - The AD.
+ * @returns The uuids of those entries as corrected (a correction's own uuid,
+ *   not its original's).
+ */
+export function dueSettingUuids(r: AD): Set<string> {
+  const uuids = new Set<string>();
+  for (const t of r.tasks.filter(hasInterval)) {
+    const entry = lastCompliance(r, t.uuid);
+    if (entry && !entry.terminatedBy) uuids.add(entry.uuid);
+  }
+  return uuids;
+}

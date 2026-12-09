@@ -1,12 +1,21 @@
 /**
- * Responsibility: Pins an AD's compliance history as corrected, and which
- *   entry on it sets an action's next due.
+ * Responsibility: Pins an AD's compliance history as corrected, which entry
+ *   on it sets an action's next due, and which entries the screen marks.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/adCompliance.ts, airworthiness.ts.
  */
 import { expect, it } from "vitest";
-import { effectiveCompliance, lastCompliance } from "./adCompliance";
-import { blankAD, type ADCompliance } from "./airworthiness";
+import {
+  dueSettingUuids,
+  effectiveCompliance,
+  lastCompliance,
+} from "./adCompliance";
+import {
+  blankAD,
+  blankADTask,
+  type AD,
+  type ADCompliance,
+} from "./airworthiness";
 
 const entry = (
   uuid: string,
@@ -75,4 +84,32 @@ it("finds the entry that sets the due: the latest date, not the last in history,
     "second",
   ]);
   expect(lastCompliance(tied, "inspect")?.uuid).toBe("second");
+});
+
+// Two actions: one repeats every 100 hours, one has no interval.
+function adWithActions(history: ADCompliance[]): AD {
+  const repeats = { ...blankADTask(), uuid: "inspect", intervalHours: 100 };
+  const once = { ...blankADTask(), uuid: "replace" };
+  return { ...blankAD("demo-206"), tasks: [repeats, once], history };
+}
+
+it("marks the corrected entry that sets the due of each action that repeats", () => {
+  const r = adWithActions([
+    entry("later", "inspect", undefined, "2026-12-01"),
+    entry("earlier", "inspect", undefined, "2026-11-01"),
+    entry("earlier-fix", "inspect", "earlier", "2026-11-02"),
+    entry("part", "replace"),
+  ]);
+  expect([...dueSettingUuids(r)]).toEqual(["later"]);
+  const moved = adWithActions([
+    ...r.history,
+    entry("later-fix", "inspect", "later", "2026-10-01"),
+  ]);
+  expect([...dueSettingUuids(moved)]).toEqual(["earlier-fix"]);
+});
+
+it("marks no entry that ends its action", () => {
+  const ended = entry("ended", "inspect");
+  ended.terminatedBy = "AD 2026-01-01 terminating action";
+  expect(dueSettingUuids(adWithActions([ended])).size).toBe(0);
 });
