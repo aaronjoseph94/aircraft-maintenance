@@ -27,7 +27,7 @@ import { demoSnapshot } from "../data/demo";
 import type { AssistantAvailability } from "../domain/assistantSettings";
 import type { Snapshot } from "../domain/model";
 import { roleSnapshot } from "../../tests/fixtures/menuRoles";
-import { AskAIButton, AskAIPanel } from "./AskAI";
+import { AskAIButton, AskAIHost, AskAIPanel } from "./AskAI";
 import type { Reply } from "./askAiFlow";
 import { disclosureText } from "./askAiOffer";
 
@@ -134,9 +134,15 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+// The button works through the host that holds the sidebar's state.
+const hosted = () =>
+  renderToStaticMarkup(
+    createElement(AskAIHost, null, createElement(AskAIButton)),
+  );
+
 describe("AskAIButton", () => {
   it("is a named button that says whether the sidebar is open", () => {
-    const html = renderToStaticMarkup(createElement(AskAIButton));
+    const html = hosted();
     expect(html).toMatch(/<button[^>]*type="button"/);
     expect(html).toContain('aria-label="Ask AI"');
     expect(html).toContain('aria-expanded="false"');
@@ -146,12 +152,31 @@ describe("AskAIButton", () => {
 
   it("controls the sidebar it has open, a dialog beside the page", () => {
     scene.open = true;
-    const html = renderToStaticMarkup(createElement(AskAIButton));
+    const html = hosted();
     const controls = html.match(/aria-controls="([^"]+)"/)?.[1];
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain(`<section id="${controls}"`);
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-modal="false"');
+  });
+
+  it("is rendered once by the host, however many buttons the bars hold", () => {
+    scene.open = true;
+    const html = renderToStaticMarkup(
+      createElement(
+        AskAIHost,
+        null,
+        createElement(AskAIButton),
+        createElement(AskAIButton),
+      ),
+    );
+    expect(html.match(/role="dialog"/g)).toHaveLength(1);
+  });
+
+  it("refuses to stand outside a host", () => {
+    expect(() => renderToStaticMarkup(createElement(AskAIButton))).toThrow(
+      "The Ask AI button must be inside an Ask AI host.",
+    );
   });
 });
 

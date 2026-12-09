@@ -7,8 +7,8 @@
  * Dependencies: react, react-dom, @tanstack/react-router,
  *   @phosphor-icons/react, src/data/store.ts (useWorkspace), src/domain
  *   (assistantCap, assistantSettings, programs, workspaceSearch),
- *   ./askAiFlow, ./askAiModal, ./askAiOffer, ./design, ./shellData,
- *   src/styles/askAi.css.
+ *   ./askAiFlow, ./askAiModal, ./askAiOffer, ./askAiOpen, ./design,
+ *   ./shellData, src/styles/askAi.css.
  *
  * Search runs on the device over the snapshot the server already scoped, so
  * it works offline and in the demo, and never calls the backend. Typing and
@@ -19,7 +19,14 @@
  * is not modal and people work beside it; where it covers the page it is
  * modal (./askAiModal).
  */
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { ChatCircleDots } from "@phosphor-icons/react";
@@ -45,6 +52,7 @@ import {
   type Reply,
 } from "./askAiFlow";
 import { useSidebarModal } from "./askAiModal";
+import { AskAIContext, useAskAIControl, useAskAIState } from "./askAiOpen";
 import {
   askOffer,
   disclosureText,
@@ -62,45 +70,58 @@ const PERCENT = 100;
 const NEAR_CAP_NOTE = `This month's Ask AI budget is over ${Math.round(ASSISTANT_NEAR_CAP_FRACTION * PERCENT)}% used; a system administrator can raise it in Settings → System.`;
 
 /**
- * The Ask AI button for the top bar, beside the alerts bell, and the
- * sidebar it opens and closes. Closing returns focus to the button.
+ * Holds whether the Ask AI sidebar is open, and renders it, above the shell's
+ * top bars. The shell swaps its desktop bar for its phone bar when the window
+ * crosses 760px; the sidebar, and what has been typed in it, outlasts the
+ * swap.
  *
- * @returns The button, for every signed-in person; while open, the sidebar,
- *   rendered on the page body.
+ * @param props.children - The shell, whose top bars hold an `AskAIButton`.
+ * @returns The children and, while open, the sidebar rendered on the page
+ *   body. Closing returns focus to the button that is on screen.
  */
-export function AskAIButton() {
-  const [open, setOpen] = useState(false);
-  const [button, setButton] = useState<HTMLButtonElement | null>(null);
-  const wasOpen = useRef(false);
-  const sidebarId = useId();
-  // After the sidebar has let go of the page: on a phone the button is inert
-  // while the sheet covers it and cannot take focus before then.
-  useEffect(() => {
-    if (wasOpen.current && !open) button?.focus({ preventScroll: true });
-    wasOpen.current = open;
-  }, [open, button]);
-  const close = () => setOpen(false);
+export function AskAIHost({ children }: { children: ReactNode }) {
+  const control = useAskAIState();
   return (
-    <>
-      <button
-        ref={setButton}
-        type="button"
-        className="icon-button ask-ai-button"
-        aria-label="Ask AI"
-        aria-expanded={open}
-        aria-controls={open ? sidebarId : undefined}
-        onClick={() => (open ? close() : setOpen(true))}
-      >
-        <AskAIIcon />
-      </button>
+    <AskAIContext.Provider value={control}>
+      {children}
       {/* On the body: the top bar contains its layout, so a fixed child
           would be placed inside the bar rather than the window. */}
-      {open &&
+      {control.open &&
         createPortal(
-          <AskAIPanel id={sidebarId} onClose={close} opener={button} />,
+          <AskAIPanel
+            id={control.sidebarId}
+            onClose={control.close}
+            opener={control.opener}
+          />,
           document.body,
         )}
-    </>
+    </AskAIContext.Provider>
+  );
+}
+
+/**
+ * The Ask AI button for the top bar, beside the alerts bell. It opens the
+ * sidebar and, while it is open, closes it at every width at which the bar is
+ * in view.
+ *
+ * @returns The button, for every signed-in person.
+ * @throws {Error} "The Ask AI button must be inside an Ask AI host." outside
+ *   an `AskAIHost`.
+ */
+export function AskAIButton() {
+  const { open, sidebarId, toggle, setOpener } = useAskAIControl();
+  return (
+    <button
+      ref={setOpener}
+      type="button"
+      className="icon-button ask-ai-button"
+      aria-label="Ask AI"
+      aria-expanded={open}
+      aria-controls={open ? sidebarId : undefined}
+      onClick={toggle}
+    >
+      <AskAIIcon />
+    </button>
   );
 }
 

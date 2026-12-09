@@ -557,6 +557,53 @@ test("becomes modal when the window narrows with it open, and frees the page whe
   expect(await inertCount(page)).toBe(0);
 });
 
+// A window crossing 760px swaps the shell's desktop top bar for its phone
+// one (a phone turning to landscape does): the sidebar and what was typed in
+// it must outlast the swap, in either direction.
+const CROSSINGS = [
+  {
+    name: "a narrowing window",
+    wide: { width: 1000, height: 800 },
+    narrow: { width: 700, height: 800 },
+  },
+  {
+    name: "a phone turning to landscape",
+    wide: { width: 844, height: 390 },
+    narrow: PHONE,
+  },
+] as const;
+
+for (const { name, wide, narrow } of CROSSINGS)
+  test(`keeps the sidebar and what was typed through ${name}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(wide);
+    await openDemo(page);
+    await askButton(page).click();
+    await field(page).fill(SEARCH);
+    await expect(results(page)).toBeVisible();
+    await page.setViewportSize(narrow);
+    await expect(page.locator(".topbar-title")).toBeVisible();
+    await expect(sidebar(page)).toBeVisible();
+    await expect(askButton(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(field(page)).toHaveValue(SEARCH);
+    await expect(results(page)).toBeVisible();
+    expect(await focusInside(page)).toBe(true);
+    expect(await shutOutState(page)).toEqual({ strayLive: 0, barInert: true });
+    await page.setViewportSize(wide);
+    await expect(
+      page.locator(".topbar-brand, .menu-capsule").first(),
+    ).toBeVisible();
+    await expect(sidebar(page)).toBeVisible();
+    await expect(field(page)).toHaveValue(SEARCH);
+    expect(await shutOutState(page)).toEqual({ strayLive: 0, barInert: false });
+    // The button now on screen is the one that closes it and takes focus.
+    await askButton(page).click();
+    await expect(sidebar(page)).toHaveCount(0);
+    await expect(askButton(page)).toBeFocused();
+    expect(await inertCount(page)).toBe(0);
+  });
+
 // What the modal sidebar has shut out: how many focusable controls are still
 // live outside it and outside the top bar (none, while modal), and whether the
 // bar itself was shut out (only where the sidebar covers it).

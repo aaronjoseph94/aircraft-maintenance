@@ -2,7 +2,8 @@
  * Responsibility: Pins who reaches which screen through the app shell, the
  *   desktop menu's buttons, panels and counts, the account panel, the
  *   screen title, the footer, the Log flight button and its logbook-photo
- *   notice, and the Ask AI button every role has on the top bar.
+ *   notice, and the Ask AI button every role has on the top bar, whose
+ *   sidebar state is held around both bars.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/AppShell.tsx, MainMenu.tsx, AccountMenu.tsx,
  *   shellData.ts, src/data/demo.ts (demoSnapshot),
@@ -55,6 +56,19 @@ vi.mock("./design", async (original) => ({
   ...(await original<typeof import("./design")>()),
   useBreakpoint: () => view.breakpoint,
 }));
+// Marks where the shell puts the host that holds the Ask AI sidebar's state.
+vi.mock("./AskAI", async (original) => {
+  const real = await original<typeof import("./AskAI")>();
+  return {
+    ...real,
+    AskAIHost: (props: ComponentProps<typeof real.AskAIHost>) =>
+      createElement(
+        "div",
+        { "data-ask-ai-host": "" },
+        createElement(real.AskAIHost, props),
+      ),
+  };
+});
 vi.mock("./Alerts", () => ({
   AlertBell: () => null,
   useUnreadAlertCount: () => view.unread,
@@ -404,6 +418,21 @@ describe("AppShell", () => {
           ['aria-label="Ask AI"'],
         ]);
       }
+    }
+  });
+
+  it("holds the Ask AI sidebar's state around both top bars, so crossing 760px keeps it", () => {
+    // A state held in either bar would be lost when the shell swaps them.
+    for (const breakpoint of ["desktop", "tablet", "phone"]) {
+      view.breakpoint = breakpoint;
+      const html = render();
+      expect([breakpoint, html.match(/data-ask-ai-host/g)]).toEqual([
+        breakpoint,
+        ["data-ask-ai-host"],
+      ]);
+      expect(html).toMatch(
+        /^<div data-ask-ai-host=""><div class="app-layout [a-z]+">.*<header class="topbar">.*<\/header>.*<\/div><\/div>$/s,
+      );
     }
   });
 

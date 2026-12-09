@@ -34,7 +34,7 @@ import {
   ReducedViewNote,
 } from "./AccountMenu";
 import { AlertBell } from "./Alerts";
-import { AskAIButton } from "./AskAI";
+import { AskAIButton, AskAIHost } from "./AskAI";
 import { FlightForm } from "./FlightForm";
 import { LogbookPhotoPrompt, type LogbookPhotoTarget } from "./LogbookPhotos";
 import { MainMenu, MenuColumns, MenuLink } from "./MainMenu";
@@ -111,15 +111,22 @@ function ThemeToggle({ className = "icon-button" }: { className?: string }) {
  *   sheet say where the theme and their account are changed instead. Every
  *   width offers Log flight to anyone who may log one, and a flight saved
  *   from it offers the logbook-photo notice above the screen. While
- *   mounted, the page takes the profile's name and accent.
+ *   mounted, the page takes the profile's name and accent. The Ask AI
+ *   sidebar's open state is held here, above both top bars.
  */
-export function AppShell({
-  exit,
-  children,
-}: {
-  exit: () => void;
-  children: ReactNode;
-}) {
+export function AppShell(props: ShellProps) {
+  return (
+    <AskAIHost>
+      <ShellLayout {...props} />
+    </AskAIHost>
+  );
+}
+
+// The Ask AI sidebar's state is held around the layout, not in either top
+// bar, so it survives the swap of one bar for the other.
+type ShellProps = { exit: () => void; children: ReactNode };
+
+function ShellLayout({ exit, children }: ShellProps) {
   useProfileBranding();
   const s = useWorkspace((x) => x.snapshot)!;
   const items = useNavigation();
