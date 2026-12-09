@@ -45,7 +45,10 @@ import {
 import { Link } from "@tanstack/react-router";
 import { useWorkspace, type Workspace } from "../data/store";
 import { loadWorkOrders } from "../data/historyLoads";
-import { dueSettingUuids } from "../domain/adCompliance";
+import {
+  dueSettingUuids,
+  summarizeComplianceHistory,
+} from "../domain/adCompliance";
 import { can } from "../domain/model";
 import {
   AD_RECURRING_CHOICES,
@@ -1175,7 +1178,10 @@ const AD_STALE_SAVE: StaleSaveOptions<AD> = {
       item: (t, index) => `Required action ${index + 1} (${t.description})`,
       fields: AD_TASK_LABELS,
     },
-    history: { label: "Compliance history", format: formatADHistory },
+    history: {
+      label: "Compliance history",
+      format: (history) => summarizeComplianceHistory(history as AD["history"]),
+    },
     sourceHistory: {
       label: "Earlier FAA source versions",
       format: (kept) => `${(kept as AD["sourceHistory"]).length} kept`,
@@ -1183,14 +1189,6 @@ const AD_STALE_SAVE: StaleSaveOptions<AD> = {
     reviewRequired: "Review required",
   },
 };
-
-function formatADHistory(value: unknown) {
-  const history = value as AD["history"];
-  const latest = history.at(-1);
-  if (!latest) return "No entries";
-  const at = latest.hours === null ? "" : ` at ${latest.hours} h`;
-  return `${history.length} ${history.length === 1 ? "entry" : "entries"}; latest ${latest.date}${at} by ${latest.mechanic}`;
-}
 
 function ADDraftForm({ ad, draft }: DraftProps) {
   const needsReason = adSaveIsCorrection(
