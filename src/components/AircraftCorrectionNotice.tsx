@@ -7,7 +7,7 @@
  * Layer: UI. React component; the review is worked out in
  *   src/domain/aircraftCorrectionReview.ts.
  * Dependencies: @phosphor-icons/react, src/domain/aircraftCorrectionReview.ts
- *   (types), ./design.
+ *   (types), ./design, src/styles/screens/fleet.css (spacing of its lines).
  *
  * The notice is advice only: saving never changes the records it names, so
  * the person is told to correct them afterwards (ADR-0028 "Aircraft totals").
@@ -37,7 +37,7 @@ export function AircraftCorrectionNotice({
   return (
     <div role="status">
       {lines.length > 0 && (
-        <NoticeBar tone="warn" icon={Warning}>
+        <NoticeBar tone="warn" icon={Warning} className="fleet-correction">
           {lines.map((line) => (
             <p key={line}>{line}</p>
           ))}

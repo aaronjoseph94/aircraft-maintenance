@@ -1,8 +1,8 @@
 /*
  * Responsibility: The Aircraft page (route "/aircraft"): its status summary,
  *   the picture, setup chips and touch-sized actions in each row, and the
- *   total-time note and option checkboxes in the aircraft form; and the
- *   Flight Programs page's folded record transfer.
+ *   total-time note, caution and option checkboxes in the aircraft form;
+ *   and the Flight Programs page's folded record transfer.
  * Layer: UI. Screen styles; every selector is scoped by a `fleet-`,
  *   `program-row`, `setup-chip` or `ops-transfer` class.
  * Dependencies: src/styles/tokens.css, src/styles/design.css; the rows
@@ -102,6 +102,12 @@
 .callout.fleet-total {
   border-radius: var(--radius-tile);
   background: var(--surface2);
+}
+
+/* ---------- Aircraft form: the caution under the readings ---------- */
+/* Paragraphs have no margin (styles.css), so its lines would run together. */
+.fleet-correction .ds-notice-body > p + p {
+  margin-top: var(--space-2);
 }
 
 /* ---------- Aircraft form: option checkboxes ---------- */

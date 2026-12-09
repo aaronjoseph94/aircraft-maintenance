@@ -273,6 +273,13 @@ describe("the caution on the edit form", () => {
     expect(edit()).toContain(`${CAUTION}Phase 2, Annual.${KEPT}`);
   });
 
+  // fleet.css spaces the caution's lines by this class; styles.css gives
+  // paragraphs no margin, so without it they run together.
+  it("carries the class that spaces its lines apart", () => {
+    workspace.snapshot.inspections = [inspection("Phase 2", 200)];
+    expect(edit()).toContain("ds-tone-warn fleet-correction");
+  });
+
   it("names the components whose installation reading stops at zero", () => {
     workspace.snapshot.management = [pump("S1", 5), pump("S2", 1)];
     expect(edit()).toContain(
