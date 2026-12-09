@@ -1,7 +1,8 @@
 /**
  * Responsibility: The caution on the edit-aircraft form that names the
- *   recorded values the new totals fall below and the installed components
- *   whose installation reading stops at zero.
+ *   recorded values the new totals fall below, the inspections that could not
+ *   be checked, and the installed components whose installation reading stops
+ *   at zero.
  * Layer: UI. React component; the review is worked out in
  *   src/domain/aircraftCorrectionReview.ts.
  * Dependencies: @phosphor-icons/react, src/domain/aircraftCorrectionReview.ts
@@ -22,8 +23,9 @@ const MAX_NAMED_IN_NOTICE = 5;
  * the review finds something. The region is always present, so the text
  * arriving in it is announced.
  *
- * @param props.review - What the typed totals fall below; none while a
- *   reading is still being typed, or when nothing is typed yet.
+ * @param props.review - What the typed totals fall below and what could not
+ *   be checked; none while a reading is still being typed, or when nothing is
+ *   typed yet.
  */
 export function AircraftCorrectionNotice({
   review,
@@ -44,11 +46,19 @@ export function AircraftCorrectionNotice({
   );
 }
 
-function noticeLines({ conflicts, carried }: AircraftCorrectionReview) {
+function noticeLines({
+  conflicts,
+  unchecked,
+  carried,
+}: AircraftCorrectionReview) {
   const lines: string[] = [];
   if (conflicts.length)
     lines.push(
       `These totals are below recorded values on: ${named(conflicts.map((c) => c.name))}. Saving does not change those records. Correct them afterwards.`,
+    );
+  if (unchecked.length)
+    lines.push(
+      `Could not be checked against these totals: ${named(unchecked)}. Correct them under Inspections.`,
     );
   if (carried.length)
     lines.push(

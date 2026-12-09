@@ -258,6 +258,29 @@ describe("the caution on the edit form", () => {
     expect(edit()).toContain(`${CAUTION}A, B, C, D, E.${KEPT}`);
   });
 
+  // The save does not measure inspections, so this line is the only warning
+  // for a record the form could not compare with the totals.
+  it("says which inspections could not be checked, beside what it could", () => {
+    workspace.snapshot.inspections = [
+      inspection("Phase 2", 200),
+      { ...inspection("Borescope", 200), componentUuid: "gone" },
+    ];
+    const html = edit();
+    expect(html).toContain(`${CAUTION}Phase 2.${KEPT}`);
+    expect(html).toContain(
+      "Could not be checked against these totals: Borescope. Correct them under Inspections.",
+    );
+  });
+
+  it("names five unchecked inspections, then how many more", () => {
+    workspace.snapshot.inspections = ["A", "B", "C", "D", "E", "F"].map(
+      (n) => ({ ...inspection(n, 200), componentUuid: "gone" }),
+    );
+    expect(edit()).toContain(
+      "Could not be checked against these totals: A, B, C, D, E and 1 more. Correct them under Inspections.",
+    );
+  });
+
   it("keeps its live region on the form before any text arrives", () => {
     workspace.snapshot.inspections = [inspection("Phase 2", 200)];
     expect(form("hobbs", stored)).toContain('<div role="status"></div>');
