@@ -89,6 +89,27 @@ describe("blocks", () => {
     );
   });
 
+  it.each([
+    [
+      "backticks around a word, then words",
+      "```N123AB``` is grounded\nnext",
+      '<div class="md"><p>``<code>N123AB</code>`` is grounded<br/>next</p></div>',
+    ],
+    [
+      "closing backticks with words after them",
+      "```\nx\n``` do not fly",
+      '<div class="md"><pre><code>x\n``` do not fly</code></pre></div>',
+    ],
+    [
+      "an opening line with a sentence",
+      "``` this aircraft is grounded\ncode\n```",
+      '<div class="md"><p>``` this aircraft is grounded<br/>code</p>' +
+        "<pre><code></code></pre></div>",
+    ],
+  ])("never drops words beside backticks: %s", (_name, source, markup) => {
+    expect(html(source)).toBe(markup);
+  });
+
   it("reads a quote as its text", () => {
     expect(html("> Check the logbook")).toBe(
       '<div class="md"><p>Check the logbook</p></div>',

@@ -92,7 +92,12 @@ const LIST_MARKER = /^( *)([-*+]|\d{1,9}[.)])\s+/;
 // "####### Title" do not.
 const HEADING_MARKER = /^(#{1,6})[ ]+/;
 const RULE = /^ {0,3}([-*_])( *\1){2,} *$/;
-const FENCE = /^ {0,3}```/;
+// Backticks after at most three spaces: "```ts" and "   ```" match.
+const FENCE_MARK = /^ {0,3}`{3,}/;
+// What may follow the backticks of an opening fence: one language name such as
+// "ts", "c++" or "objective-c". A longer or odder word is the answer's own
+// text, which a fence line must never swallow.
+const FENCE_LANGUAGE = /^[\w+#.-]{1,20}$/;
 const SEPARATOR_CELL = /^:?-+:?$/;
 // A count, hours, money or a percentage, with an optional unit: "12",
 // "1,204.5", "$80", "45%", "12.5 h", "30 days". Registrations and dates such
@@ -369,7 +374,7 @@ function parseBlockAt(lines: string[], i: number, ctx: ParseContext): Parsed {
 function startsBlock(lines: string[], i: number): boolean {
   const line = lines[i];
   return (
-    FENCE.test(line) ||
+    opensFence(line) ||
     HEADING_MARKER.test(line) ||
     RULE.test(line) ||
     isTopItem(line) ||
@@ -378,11 +383,30 @@ function startsBlock(lines: string[], i: number): boolean {
 }
 
 function parseFence(lines: string[], i: number): Parsed | null {
-  if (!FENCE.test(lines[i])) return null;
+  if (!opensFence(lines[i])) return null;
   let end = i + 1;
-  while (end < lines.length && !FENCE.test(lines[end])) end++;
+  while (end < lines.length && !closesFence(lines[end])) end++;
   const text = lines.slice(i + 1, end).join("\n");
   return { block: { kind: "code", text }, next: end + 1 };
+}
+
+// A fence line is dropped from the code, so only a line made of nothing but
+// backticks and one language name may be one: any other line that starts with
+// backticks is text of the answer, or a line of the code inside a fence. The
+// rest of the line is cut by hand, not matched, so a long run of spaces cannot
+// make a pattern backtrack.
+function afterFenceMark(line: string): string | null {
+  const mark = FENCE_MARK.exec(line);
+  return mark ? line.slice(mark[0].length).trim() : null;
+}
+
+function opensFence(line: string): boolean {
+  const rest = afterFenceMark(line);
+  return rest !== null && (rest === "" || FENCE_LANGUAGE.test(rest));
+}
+
+function closesFence(line: string): boolean {
+  return afterFenceMark(line) === "";
 }
 
 function parseHeading(

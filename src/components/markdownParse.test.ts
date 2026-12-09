@@ -170,6 +170,96 @@ describe("paragraphs, rules and code", () => {
       "line one\nline two",
     );
   });
+
+  it.each([
+    ["bare backticks", "```\ncode\n```"],
+    ["four backticks", "````\ncode\n````"],
+    ["a language word", "```ts\ncode\n```"],
+    ["a language word after a space", "``` ts\ncode\n```"],
+    ["a language word with symbols", "```c++\ncode\n```"],
+    ["trailing spaces after the language word", "```ts  \ncode\n```"],
+    ["three spaces of indent", "   ```\ncode\n```"],
+  ])("opens a fence on %s", (_name, source) => {
+    expect(blockOf(source, "code").text).toBe("code");
+  });
+
+  it.each([
+    ["backticks", "```\ncode\n```"],
+    ["backticks and trailing spaces", "```\ncode\n```   "],
+    ["backticks after three spaces of indent", "```\ncode\n   ```"],
+    ["more backticks than the opening", "```\ncode\n`````"],
+  ])("closes a fence on %s", (_name, source) => {
+    expect(parseBlocks(`${source}\nafter`).map((b) => b.kind)).toEqual([
+      "code",
+      "paragraph",
+    ]);
+  });
+
+  // Rule 11: a fence line may consume only the backticks and one language
+  // word, so words written beside backticks are never swallowed.
+  it.each([
+    [
+      "words after the backticks",
+      "``` this aircraft is grounded\ncode",
+      "``` this aircraft is grounded\ncode",
+    ],
+    [
+      "a language word and a sentence",
+      "```ts strict mode is on\ncode",
+      "```ts strict mode is on\ncode",
+    ],
+    [
+      "backticks around a word, whose inner pair is a code span",
+      "```N123AB``` is grounded\nnext",
+      "``N123AB`` is grounded\nnext",
+    ],
+    [
+      "a word that is too long to be a language",
+      `\`\`\`${"a".repeat(21)}\ncode`,
+      `\`\`\`${"a".repeat(21)}\ncode`,
+    ],
+    [
+      "a symbol that is not in a language name",
+      "```<script>alert(1)</script>",
+      "```<script>alert(1)</script>",
+    ],
+    ["four spaces of indent", "    ```\ncode", "```\ncode"],
+  ])("keeps a line of %s as text, with its words", (_name, source, shown) => {
+    const blocks = parseBlocks(source);
+    expect(blocks.map((b) => b.kind)).toEqual(["paragraph"]);
+    expect(blockChars(blocks)).toBe(shown);
+  });
+
+  it("keeps words after the closing backticks as a line of the code", () => {
+    const block = blockOf("```\nx\n``` do not fly", "code");
+    expect(block.text).toBe("x\n``` do not fly");
+  });
+
+  it("keeps closing-looking lines with words as code, and ends at the clean one", () => {
+    const blocks = parseBlocks("```\na\n``` b\nc\n```\nafter");
+    expect(blocks).toEqual([
+      { kind: "code", text: "a\n``` b\nc" },
+      { kind: "paragraph", content: [{ kind: "text", text: "after" }] },
+    ]);
+  });
+
+  it("opens a fence on a later bare backtick line, after a line of text", () => {
+    const blocks = parseBlocks("``` this aircraft is grounded\ncode\n```");
+    expect(blocks).toMatchObject([{ kind: "paragraph" }, { text: "" }]);
+    expect(blockChars(blocks.slice(0, 1))).toBe(
+      "``` this aircraft is grounded\ncode",
+    );
+  });
+
+  it("lets a fence line with words stay inside a paragraph, and a fence interrupt one", () => {
+    expect(parseBlocks("Intro\n``` not a fence").map((b) => b.kind)).toEqual([
+      "paragraph",
+    ]);
+    expect(parseBlocks("Intro\n```ts\ncode\n```").map((b) => b.kind)).toEqual([
+      "paragraph",
+      "code",
+    ]);
+  });
 });
 
 describe("lists", () => {
@@ -621,6 +711,10 @@ describe("cost on hostile text is linear", () => {
     [
       "a header with 100,000 columns",
       () => `|${repeated("a|")}\n|${repeated("-|")}`,
+    ],
+    [
+      "a fence line with a long run of spaces and then words",
+      () => `\`\`\`${" ".repeat(SIZE - 12)}x y\nafter`,
     ],
     [
       "200,000 one-cell rows under a table head",
