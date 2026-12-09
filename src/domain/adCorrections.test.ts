@@ -5,7 +5,7 @@
  *   judged against that entry, and stale one-time limits left by #42.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/airworthiness.ts, ./adCompliance, ./model,
- *   ./rejection, ./workOrders (type), src/data/demo.ts (seed).
+ *   ./readings, ./rejection, ./workOrders (type), src/data/demo.ts (seed).
  */
 import { describe, it, expect } from "vitest";
 import { demoSnapshot, demoWorkspace } from "../data/demo";
@@ -27,6 +27,7 @@ import {
   type ADCompliance,
   type ADTask,
 } from "./airworthiness";
+import { MAX_ENTERED_COUNT } from "./readings";
 import { Rejection } from "./rejection";
 import { localDate, type Snapshot } from "./model";
 import type { WorkOrder } from "./workOrders";
@@ -656,6 +657,58 @@ describe("AD compliance corrections need no order (ADR-0027)", () => {
     expect(r.history[1]).toMatchObject({ uuid: e2.uuid, hours: 1100 });
     expect(effectiveCompliance(r).map((h) => h.hours)).toEqual([970, 1100]);
     expect(limits()).toEqual(FROM_E2);
+  });
+});
+
+// A correction may exceed today's totals, but not what a person can have
+// entered: 1e300 hours once became a due of 1e+300 hours.
+describe("the counters of a correction have an upper bound", () => {
+  const TOO_MUCH =
+    "Enter compliance hours, cycles and landings of at most 1,000,000.";
+
+  it.each([
+    ["hours", { hours: MAX_ENTERED_COUNT }, { dueHours: 1_000_100 }],
+    ["cycles", { cycles: MAX_ENTERED_COUNT }, FROM_E2],
+    ["landings", { landings: MAX_ENTERED_COUNT }, FROM_E2],
+  ])("saves a correction with %s at the bound", (_name, patch, due) => {
+    const { s, e2, correct, limits } = tableFixture();
+    correct(e2, patch);
+    expect(current(s).history).toHaveLength(3);
+    expect(limits()).toMatchObject(due);
+  });
+
+  it.each([
+    ["hours one over", "hours", MAX_ENTERED_COUNT + 1],
+    ["hours a tenth over", "hours", MAX_ENTERED_COUNT + 0.1],
+    ["hours of 1e300", "hours", 1e300],
+    ["cycles one over", "cycles", MAX_ENTERED_COUNT + 1],
+    ["cycles of 1e300", "cycles", 1e300],
+    ["landings one over", "landings", MAX_ENTERED_COUNT + 1],
+    [
+      "landings of the largest safe integer",
+      "landings",
+      Number.MAX_SAFE_INTEGER,
+    ],
+  ])("refuses a correction with %s, keeping the history", (_name, key, n) => {
+    for (const which of ["e1", "e2"] as const) {
+      const fixture = tableFixture();
+      const before = structuredClone(current(fixture.s));
+      const act = () => fixture.correct(fixture[which], { [key]: n });
+      expect(act).toThrow(Rejection);
+      expect(act).toThrow(TOO_MUCH);
+      expect(current(fixture.s)).toEqual(before);
+    }
+  });
+
+  it.each([
+    ["not a number", Number.NaN],
+    ["infinite", Number.POSITIVE_INFINITY],
+    ["negative", -1],
+  ])("refuses hours that are %s, keeping the history", (_name, hours) => {
+    const { s, e2, correct } = tableFixture();
+    const before = structuredClone(current(s));
+    expect(() => correct(e2, { hours })).toThrow();
+    expect(current(s)).toEqual(before);
   });
 });
 

@@ -4,7 +4,8 @@
  * Layer: Domain. Pure functions and zod schemas; no I/O, no React (a `now`
  *   or `today` left to its default reads the clock).
  * Dependencies: zod; ./adOwnership, ./adCompliance, ./adDue, ./model,
- *   ./programs, ./components, ./rejection, ./changeLog, ./commandRequest.
+ *   ./programs, ./components, ./readings, ./rejection, ./changeLog,
+ *   ./commandRequest.
  */
 import { z } from "zod";
 import { adAircraftUuid } from "./adOwnership";
@@ -37,6 +38,7 @@ import {
   findComponent,
   type Component,
 } from "./components";
+import { MAX_ENTERED_COUNT } from "./readings";
 import { Rejection, StaleRecordRejection } from "./rejection";
 import { auditEntry } from "./changeLog";
 import { requestUuidField } from "./commandRequest";
@@ -953,9 +955,20 @@ function recordCorrection(
 ) {
   const { t, entries, at, entry } = correctionTarget(s, cmd, r, now);
   assertRecordableEntry(s, r, entry, now);
+  assertEnteredCounters(entry);
   const due = dueAfterCorrection(t, entries, at, entry);
   r.history.push(entry);
   Object.assign(t, due);
+}
+
+// A correction may exceed today's totals (ADR-0027), so unlike new compliance
+// nothing else bounds its counters, and one would flow into the due limits.
+function assertEnteredCounters(entry: ADCompliance) {
+  const counters = [entry.hours, entry.cycles, entry.landings];
+  if (counters.some((n) => n != null && n > MAX_ENTERED_COUNT))
+    throw new Rejection(
+      "Enter compliance hours, cycles and landings of at most 1,000,000.",
+    );
 }
 
 function correctionTarget(
