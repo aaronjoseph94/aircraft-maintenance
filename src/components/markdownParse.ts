@@ -157,9 +157,10 @@ class NodeLimitError extends Error {}
  * Parses an answer into blocks. An answer over 24,000 characters (after
  * control characters are removed), or one that would build more than 3,000
  * nodes, comes back as one block of plain text instead: the reader sees the
- * same characters, unformatted. A table with a body row that has more cells
- * than its header is not formatted either: its lines show as one plain
- * paragraph, so no cell is cut (a table over its size limits shows as code).
+ * same characters, unformatted. A table with no body row, or with a row that
+ * has more cells than its header, is not formatted either: its lines show as
+ * one plain paragraph, so no cell or separator is hidden (a table over its
+ * size limits shows as code).
  *
  * @param source - Markdown as the model wrote it.
  * @returns The blocks in order; blank input gives [].
