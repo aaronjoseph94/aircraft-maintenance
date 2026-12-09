@@ -156,30 +156,37 @@ async function seedUnsafeRoot() {
 }
 
 // A person with no group, or with one group in `programUuid` that gives only
-// `permissions`.
+// `permissions`, and, with `ownerIn`, also an aircraft-owner group there. They
+// work in `activeProgramUuid`, which is `programUuid` unless given.
 async function newPerson(fields: {
   isAdmin?: boolean;
   programUuid?: string;
   permissions?: Permission[];
+  ownerIn?: string;
+  activeProgramUuid?: string;
 }) {
   const ids = await world.t.run(async (ctx) => {
-    const groupIds = fields.permissions
-      ? [
-          await ctx.db.insert("groups", {
-            programUuid: fields.programUuid ?? PROGRAM,
-            name: "newcomer group",
-            aircraftIds: [],
-            permissions: fields.permissions,
-          }),
-        ]
-      : [];
+    const group = (programUuid: string, extra: { owner?: boolean }) =>
+      ctx.db.insert("groups", {
+        programUuid,
+        name: "newcomer group",
+        aircraftIds: [],
+        permissions: extra.owner ? ["read"] : (fields.permissions ?? []),
+        ...extra,
+      });
+    const groupIds = [
+      ...(fields.permissions
+        ? [await group(fields.programUuid ?? PROGRAM, {})]
+        : []),
+      ...(fields.ownerIn ? [await group(fields.ownerIn, { owner: true })] : []),
+    ];
     const userId = await ctx.db.insert("users", {
       active: true,
       isAdmin: fields.isAdmin === true,
       name: "newcomer",
       email: "newcomer@example.test",
       groupIds,
-      activeProgramUuid: fields.programUuid,
+      activeProgramUuid: fields.activeProgramUuid ?? fields.programUuid,
     });
     const session = await ctx.db.insert("authSessions", {
       userId,
@@ -457,6 +464,37 @@ describe("availability beside admission", () => {
         .map(([who]) => who)
         .sort(),
     ).toEqual(["board", "no group", "owner", "read permission missing"]);
+  });
+
+  // The answer turns on the account's role in the program it works in, not on
+  // a program the caller names: an owner in one program and an ordinary
+  // member in another is told off in the first and on in the second, and
+  // admission refuses and admits them the same way.
+  it("follows the program an account works in, for an owner in one and a member in another", async () => {
+    await switchAssistantOn(world);
+    const workingIn = (activeProgramUuid: string) =>
+      newPerson({
+        programUuid: OTHER_PROGRAM,
+        permissions: ["read", "tracking"],
+        ownerIn: PROGRAM,
+        activeProgramUuid,
+      });
+    const owner = await workingIn(PROGRAM);
+    const member = await workingIn(OTHER_PROGRAM);
+    const answer = (caller: typeof owner) =>
+      caller.query(api.assistantSettings.availability, {});
+    const admitIn = (caller: typeof owner, programUuid: string) =>
+      caller.mutation(internal.assistantUsage.admit, {
+        programUuid,
+        question: QUESTION,
+      });
+    expect(await answer(owner)).toStrictEqual({ on: false });
+    await expect(admitIn(owner, PROGRAM)).rejects.toThrow(OWNER_READ_ONLY);
+    expect(await answer(member)).toStrictEqual({
+      on: true,
+      provider: "anthropic",
+    });
+    await expect(admitIn(member, OTHER_PROGRAM)).resolves.toBeDefined();
   });
 });
 
