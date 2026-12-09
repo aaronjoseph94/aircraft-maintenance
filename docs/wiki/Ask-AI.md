@@ -51,9 +51,9 @@ soon?" or "How do I defer a problem report?"
 3. Choose **Ask AI**. The answer appears above the results.
 
 The button and that line appear only once the app has asked the server and
-heard that Ask AI is on, so everyone sees the same thing, whether or not they
-are a system administrator. Until the server answers, or if it cannot be
-reached, you see search only.
+heard that Ask AI is on, so everyone who may ask sees the same thing, whether
+or not they are a system administrator. Until the server answers, or if it
+cannot be reached, you see search only.
 
 Pressing Enter does not send the question. It moves to the first search
 result, so a question leaves the device only when you choose **Ask AI**. The
@@ -109,8 +109,9 @@ People who may read the active Flight Program, and system administrators.
 Aircraft owners and board members can search but not ask: asking sends record
 text out, and their access is read-only. Asking needs a connection, and a
 system administrator must have switched Ask AI on with the provider's key.
-Anyone who is signed in can learn that Ask AI is on and which provider it uses,
-and nothing more about how it is set up.
+Anyone who may ask can learn that Ask AI is on and which provider it uses, and
+nothing more about how it is set up. The server tells an aircraft owner or a
+board member that it is off.
 
 ### Messages
 
