@@ -636,12 +636,24 @@ describe("the tools, over a world changed by the test", () => {
   });
 
   describe("the records date", () => {
-    // 23:30 UTC on 6 Dec is already 7 Dec in Auckland and still 6 Dec in
+    // 23:30 UTC is already the next day in Auckland and still the same day in
     // Honolulu; the QUIET aircraft's inspection falls due on the UTC date, so
-    // it is due soon in one zone and overdue in the other.
-    const INSTANT = "2026-12-06T23:30:00Z";
-    const UTC_DATE = "2026-12-06";
-    const AUCKLAND = { zone: "Pacific/Auckland", date: "2026-12-07" };
+    // it is due soon in one zone and overdue in the other. The instant is
+    // tomorrow's 23:30 UTC, worked out when the file loads: convex-test never
+    // runs a function's clock behind the world's earlier commits, so a fixed
+    // past instant stops working the day after it is written.
+    const ISO_DATE_LENGTH = "2026-12-06".length;
+    const HALF_HOUR_MS = 1_800_000;
+    const TODAY_START_MS = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+    const INSTANT_MS = TODAY_START_MS + 2 * DAY_MS - HALF_HOUR_MS;
+    const INSTANT = new Date(INSTANT_MS).toISOString();
+    const UTC_DATE = INSTANT.slice(0, ISO_DATE_LENGTH);
+    const AUCKLAND = {
+      zone: "Pacific/Auckland",
+      date: new Date(INSTANT_MS + DAY_MS)
+        .toISOString()
+        .slice(0, ISO_DATE_LENGTH),
+    };
     const HONOLULU = { zone: "Pacific/Honolulu", date: UTC_DATE };
     const QUIET = "N208DF";
 
