@@ -5,11 +5,11 @@
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data/store.ts, src/domain (aircraftType, aircraftStatus, addresses,
  *   programs, programContact, programTransfers, model, fleet, readings,
- *   aircraftSetup, trackingAccess), ./Costs, ./AircraftStatus,
- *   ./AircraftPhoto, ./AircraftPicture, ./AddressFields, ./Components,
- *   ./DataTable, ./DrsComboBox, ./EngineTrends, ./ManagementShared,
- *   ./Manuals, ./OpsList, ./TrackFlightLink, ./design, ./ui,
- *   src/styles/screens/fleet.css.
+ *   aircraftSetup, trackingAccess, aircraftCorrectionReview, rejection),
+ *   ./Costs, ./AircraftStatus, ./AircraftCorrectionNotice, ./AircraftPhoto,
+ *   ./AircraftPicture, ./AddressFields, ./Components, ./DataTable,
+ *   ./DrsComboBox, ./EngineTrends, ./ManagementShared, ./Manuals, ./OpsList,
+ *   ./TrackFlightLink, ./design, ./ui, src/styles/screens/fleet.css.
  */
 import { AircraftCostSummary } from "./Costs";
 import {
@@ -23,6 +23,8 @@ import {
   type ShownAircraftStatus,
 } from "../domain/aircraftStatus";
 import { AircraftPhoto } from "./AircraftPhoto";
+import { AircraftCorrectionNotice } from "./AircraftCorrectionNotice";
+import { reviewAircraftCorrection } from "../domain/aircraftCorrectionReview";
 import { AddressFields } from "./AddressFields";
 import { addressFromForm } from "../domain/addresses";
 import { DrsComboBox } from "./DrsComboBox";
@@ -49,6 +51,7 @@ import {
 import { hoursField, parseHours } from "../domain/readings";
 import {
   FLEET_NAME_MAX_LENGTH,
+  counterFields,
   parseAdjustment,
   normalizeWebsite,
   type Program,
@@ -56,6 +59,7 @@ import {
   type FleetCommand,
   operationalStatusLabels,
 } from "../domain/fleet";
+import { Rejection } from "../domain/rejection";
 import { TRANSFER_REASON_MAX_LENGTH } from "../domain/programTransfers";
 import { SETUP_GAPS, setupStatus } from "../domain/aircraftSetup";
 import { AsyncForm, Field, Modal, value, safeHref } from "./ui";
@@ -106,7 +110,8 @@ type TransferKind = "aircraft" | "component" | "location";
 
 /**
  * Adds an aircraft, or edits one, with its meters, counters and options; a
- * meter switch keeps total time by moving the adjustment.
+ * meter switch keeps total time by moving the adjustment. Editing also says,
+ * before saving, which recorded values the typed totals fall below.
  *
  * @param initial - The aircraft to edit; none adds one.
  * @param onDone - Called with the aircraft's uuid after it is saved.
@@ -119,10 +124,12 @@ export function AircraftForm({
   onDone: (aircraftUuid: string) => void;
 }) {
   const form = useAircraftForm(initial);
+  const [typed, setTyped] = useState<FormData>();
   return (
     <AsyncForm
       disabled={!form.writable}
       submitLabel={initial ? "Save aircraft" : "Add aircraft"}
+      onChange={setTyped}
       onSubmit={async (d) => {
         const command = aircraftSaveCommand(d, form, initial);
         await form.save(command);
@@ -138,14 +145,32 @@ export function AircraftForm({
       <AircraftOptions form={form} initial={initial} />
       <MaintenanceTime form={form} />
       <AircraftCounters form={form} initial={initial} />
-      {initial && (
-        <p className="muted">
-          Counter changes are logged apart from flights. Components keep their
-          usage.
-        </p>
-      )}
-      {initial && <History uuid={initial.uuid} />}
+      {initial && <EditNotes form={form} initial={initial} typed={typed} />}
     </AsyncForm>
+  );
+}
+
+// What only the edit form shows below the counters.
+function EditNotes({
+  form,
+  initial,
+  typed,
+}: {
+  form: AircraftFormState;
+  initial: Aircraft;
+  typed?: FormData;
+}) {
+  return (
+    <>
+      <AircraftCorrectionNotice
+        review={correctionReview(form, initial, typed)}
+      />
+      <p className="muted">
+        Counter changes are logged apart from flights. Components keep their
+        usage.
+      </p>
+      <History uuid={initial.uuid} />
+    </>
   );
 }
 
@@ -323,6 +348,37 @@ function keptAdjustment(total: number | undefined, reading: string) {
   } catch {
     return undefined;
   }
+}
+
+// What the typed totals fall below, once a counter differs from the stored
+// aircraft: editing a name or a status reviews no records.
+function correctionReview(
+  form: AircraftFormState,
+  initial: Aircraft,
+  typed?: FormData,
+) {
+  const command = typed && commandBeingTyped(typed, form, initial);
+  if (!command || !countersChanged(command.aircraft, initial)) return undefined;
+  return reviewAircraftCorrection(form.s, command, Date.now());
+}
+
+// A reading or adjustment still being typed makes no command yet, and the
+// form's validation reports why on save.
+function commandBeingTyped(
+  d: FormData,
+  form: AircraftFormState,
+  initial: Aircraft,
+) {
+  try {
+    return aircraftSaveCommand(d, form, initial);
+  } catch (error) {
+    if (error instanceof Rejection) return undefined;
+    throw error;
+  }
+}
+
+function countersChanged(input: AircraftInput, initial: Aircraft) {
+  return counterFields.some((k) => input[k] !== initial[k]);
 }
 
 function aircraftSaveCommand(

@@ -1,18 +1,21 @@
 /**
  * Responsibility: Pins how the aircraft form keeps total time across meters
- *   and which readings it saves, what an aircraft row lists, the status
+ *   and which readings it saves, the caution it shows when the typed totals
+ *   fall below recorded values, what an aircraft row lists, the status
  *   strip's count per status, who may add aircraft and edit programs, and
  *   what a program transfer offers.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Fleet.tsx, src/data/demo.ts,
- *   react-dom/server.
+ *   src/domain (components, readings, model), react-dom/server.
  */
 // @vitest-environment node
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot, demoWorkspace } from "../data/demo";
-import type { Aircraft, Snapshot } from "../domain/model";
+import type { Component } from "../domain/components";
+import { hoursField } from "../domain/readings";
+import type { Aircraft, Inspection, Snapshot } from "../domain/model";
 import { AircraftForm, AircraftPage, ProgramsPage } from "./Fleet";
 
 // The root's states are seeded in the order it declares them, and their
@@ -120,8 +123,14 @@ beforeEach(() => {
 });
 
 // Seeds the form's states: meter, the flight time log option and reading,
-// turbine, helicopter, collective, Hobbs, tach and adjustment.
-function form(meter: string, initial?: Aircraft, options = [false, false]) {
+// turbine, helicopter, collective, Hobbs, tach and adjustment, then what was
+// last typed in the form, if the test says.
+function form(
+  meter: string,
+  initial?: Aircraft,
+  options = [false, false],
+  typed?: { data: FormData; readings: string[] },
+) {
   const [flightTimeLog, helicopter] = options;
   hooks.seeds = [
     meter,
@@ -130,7 +139,8 @@ function form(meter: string, initial?: Aircraft, options = [false, false]) {
     true,
     helicopter,
     "12.0",
-    ...READINGS,
+    ...(typed?.readings ?? READINGS),
+    ...(typed ? [typed.data] : []),
   ];
   return renderToStaticMarkup(
     createElement(AircraftForm, { initial, onDone: () => {} }),
@@ -164,6 +174,120 @@ describe("AircraftForm", () => {
 
   it("labels an R66's cycles as engine starts", () => {
     expect(form("cyclic", R66, [false, true])).toContain("Engine start cycles");
+  });
+});
+
+describe("the caution on the edit form", () => {
+  const stored = base.aircraft[0];
+  const CAUTION = "These totals are below recorded values on: ";
+  const KEPT =
+    " Saving does not change those records. Correct them afterwards.";
+  // Typed hours far below the stored aircraft's, the way the form holds them.
+  const LOWERED = ["100.0", "90.0", "0.0"];
+
+  // What the person has typed: the stored aircraft's own fields.
+  function typed(readings = LOWERED, edit: Record<string, string> = {}) {
+    const data = new FormData();
+    const fields = {
+      registration: stored.registration,
+      make: stored.make,
+      model: stored.model,
+      faaSearchModel: "",
+      serial: stored.serial,
+      status: stored.operationalStatus,
+      cycles: String(stored.cycles),
+      landings: String(stored.landings),
+      ...edit,
+    };
+    for (const [name, text] of Object.entries(fields)) data.set(name, text);
+    return { data, readings };
+  }
+
+  const inspection = (reference: string, lastHours: number): Inspection => ({
+    ...base.inspections[0],
+    uuid: reference,
+    aircraftUuid: stored.uuid,
+    reference,
+    lastSeconds: lastHours * HOUR,
+  });
+
+  const pump = (serial: string, installedHours: number) =>
+    ({
+      uuid: `pump-${serial}`,
+      version: 1,
+      kind: "component",
+      aircraftUuid: stored.uuid,
+      componentType: "Pump",
+      serial,
+      trackTime: true,
+      trackCycles: false,
+      installed: true,
+      installedSeconds: installedHours * HOUR,
+      installedCycles: 0,
+      timeSinceNew: 10 * HOUR,
+      timeSinceOverhaul: null,
+      timeSinceRepair: null,
+      cyclesSinceNew: 0,
+    }) as unknown as Component;
+
+  const edit = (state = typed()) =>
+    form("hobbs", stored, [false, false], state);
+
+  it("names the records the typed totals fall below, and that saving leaves them alone", () => {
+    workspace.snapshot.inspections = [
+      inspection("Phase 2", 200),
+      inspection("Annual", 150),
+    ];
+    expect(edit()).toContain(`${CAUTION}Phase 2, Annual.${KEPT}`);
+  });
+
+  it("names the components whose installation reading stops at zero", () => {
+    workspace.snapshot.management = [pump("S1", 5), pump("S2", 1)];
+    expect(edit()).toContain(
+      "Installation readings stop at zero for: Pump · S1, Pump · S2. Their recorded time and cycles are kept.",
+    );
+  });
+
+  it("names five records, then how many more", () => {
+    const names = ["A", "B", "C", "D", "E", "F", "G"];
+    workspace.snapshot.inspections = names.map((n) => inspection(n, 200));
+    expect(edit()).toContain(`${CAUTION}A, B, C, D, E and 2 more.${KEPT}`);
+    workspace.snapshot.inspections = names
+      .slice(0, 5)
+      .map((n) => inspection(n, 200));
+    expect(edit()).toContain(`${CAUTION}A, B, C, D, E.${KEPT}`);
+  });
+
+  it("keeps its live region on the form before any text arrives", () => {
+    workspace.snapshot.inspections = [inspection("Phase 2", 200)];
+    expect(form("hobbs", stored)).toContain('<div role="status"></div>');
+  });
+
+  it("shows nothing while the counters are as stored, whatever is recorded above them", () => {
+    workspace.snapshot.inspections = [inspection("Phase 2", 100_000)];
+    const readings = [
+      hoursField(stored.currentHobbs),
+      hoursField(stored.currentTach),
+      hoursField(stored.adjustmentSeconds),
+    ];
+    const html = edit(typed(readings, { model: "Edited model" }));
+    expect(html).not.toContain(CAUTION);
+    expect(html).toContain('<div role="status"></div>');
+  });
+
+  it.each([
+    ["a reading still being typed", typed(["1.2.3", "90.0", "0.0"])],
+    ["a registration left blank", typed(LOWERED, { registration: "" })],
+  ])("shows nothing for %s", (_, state) => {
+    workspace.snapshot.inspections = [inspection("Phase 2", 200)];
+    expect(edit(state)).not.toContain(CAUTION);
+  });
+
+  it("never shows on the add form", () => {
+    workspace.snapshot.inspections = [inspection("Phase 2", 200)];
+    const html = form("hobbs", undefined, [false, false], typed());
+    expect(html).not.toContain(CAUTION);
+    expect(html).not.toContain('<div role="status"');
   });
 });
 
