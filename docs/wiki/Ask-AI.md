@@ -10,11 +10,16 @@ about your own records.
 
 On a screen 1200 pixels wide or more, the sidebar stays open beside the page
 while you move between screens, and the page keeps working. On a narrower
-screen it covers part of the page, and on a phone all of it: the rest of the
-page waits, Tab and Shift+Tab move only between the sidebar's own controls, and
-a screen reader reads only the sidebar until you close it. Close it with its
-close button or Escape; focus returns to the Ask AI button. Closing it clears
-the question, the answer and the results; nothing is kept on the device.
+screen it covers part of the page, and on a phone all of it. Where it covers
+the page, the page is dimmed and waits: Tab and Shift+Tab move only between the
+sidebar's own controls, and a screen reader reads only the sidebar until you
+close it. The top bar stays bright and working above the dimmed page (a phone's
+sheet covers it), so choosing **Ask AI** there again closes the sidebar, and
+choosing a screen there closes it too. You can also click the dimmed page,
+choose the close button or press Escape; focus returns to the Ask AI button.
+Turning a phone sideways, or resizing a window past the phone layout, keeps the
+sidebar open with what you typed. Closing it clears the question, the answer
+and the results; nothing is kept on the device.
 
 ## Search your records
 
@@ -23,8 +28,8 @@ the question, the answer and the results; nothing is kept on the device.
 1. Choose **Ask AI** in the top bar.
 2. Type at least two letters in **Search or ask a question**.
 3. Choose a result to open it. Its kind (aircraft, work order and so on)
-   shows above its title. On a phone the sidebar closes so you can see the
-   record.
+   shows above its title. Where the sidebar covers the page it closes so you
+   can see the record; beside the page it stays open.
 
 Search finds aircraft, work orders, job cards, problem reports, inspections,
 ADs, components, stock and manuals by any words they contain, in any order,
