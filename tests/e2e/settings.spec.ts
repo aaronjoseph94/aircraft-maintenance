@@ -2,8 +2,8 @@
  * Responsibility: Pins Settings: the sections each role sees, the panels moved
  *   out of Administration, Costs and Vendors working from Settings, deep
  *   links, the sticky section list and its chosen fill, the theme and alert
- *   digest, reaching it on a phone, and the line owners and board members get
- *   in its place.
+ *   digest, the demo's AI tool connection notice, reaching it on a phone, and
+ *   the line owners and board members get in its place.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -165,6 +165,69 @@ test("the Ask AI row fits a phone, in Larger text too", async ({ page }) => {
   await expect(row).toBeVisible();
   const box = (await row.boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(PHONE.width);
+});
+
+test("AI tool connections explain the demo has none, and the MCP switch stays off", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await expectSettings(page);
+  const account = page.locator("#account");
+  await expect(
+    account.getByRole("heading", {
+      level: 3,
+      name: "AI tool connections (MCP)",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    account.getByText(
+      "AI tool connections need a real account on a live deployment; the demo has none.",
+    ),
+  ).toBeVisible();
+  await expect(
+    account.getByRole("button", { name: "Create token" }),
+  ).toHaveCount(0);
+  const allow = page
+    .locator("#system")
+    .getByRole("switch", { name: "Allow MCP connections" });
+  await expect(allow).toBeDisabled();
+  await expect(allow).not.toBeChecked();
+});
+
+test("a pilot has the connections block in My account and never the MCP switch", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await expectSettings(page);
+  await becomeMember(page, PILOT);
+  await expectSettings(page);
+  await expect(
+    page
+      .locator("#account")
+      .getByRole("heading", { name: "AI tool connections (MCP)" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("switch", { name: "Allow MCP connections" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "MCP connections", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("the AI tool connections block fits a phone without sideways scroll", async ({
+  page,
+}) => {
+  await page.setViewportSize(PHONE);
+  await openDemo(page);
+  await expectSettings(page);
+  await page
+    .locator("#account")
+    .getByRole("heading", { name: "AI tool connections (MCP)" })
+    .scrollIntoViewIfNeeded();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(PHONE.width);

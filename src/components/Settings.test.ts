@@ -2,10 +2,12 @@
  * Responsibility: Pins the Settings page: which sections each role sees, the
  *   section links and block anchors, account facts, the password change and
  *   the alerts switch it makes re-read, alert email, pending entries, program
- *   details, labor rate, CSV exports and off-site backup status.
+ *   details, labor rate, CSV exports, off-site backup status and where the
+ *   AI tool connection blocks sit.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components (Settings, ChangePassword), react-dom/server,
- *   src/data/demo.ts (seed), src/domain (model types, settingsAnchors).
+ *   src/data/demo.ts (seed), src/domain (mcpTokens, model types,
+ *   settingsAnchors).
  *
  * Server rendering keeps no state and calls no handlers, so mocks keep each
  * component's useState values by name and key, record effects, and capture
@@ -17,6 +19,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withRecords } from "../../tests/fixtures/recordsSettings";
 import { demoSnapshot } from "../data/demo";
+import { MCP_OFF_MESSAGE, type McpConnections } from "../domain/mcpTokens";
 import type { Snapshot } from "../domain/model";
 import { zoneLabel } from "../domain/recordsTimeZone";
 import { ORGANIZATION_ANCHORS } from "../domain/settingsAnchors";
@@ -231,6 +234,7 @@ let element: Parameters<typeof renderToStaticMarkup>[0];
 let alertEmails: () => Promise<unknown>;
 let latestCopy: () => Promise<unknown>;
 let features: { email: () => Promise<boolean> };
+let mcp: McpConnections;
 
 beforeEach(() => {
   push.supported = false;
@@ -245,6 +249,7 @@ beforeEach(() => {
   s = demoSnapshot();
   alertEmails = async () => undefined;
   latestCopy = async () => ({ completedAt: NOW - 3_600_000, bytes: 3 << 20 });
+  mcp = { enabled: true, endpoint: "https://x.example.test/mcp", tokens: [] };
   features = { email: async () => true };
   ui.workspace = {
     snapshot: s,
@@ -264,6 +269,8 @@ beforeEach(() => {
       },
       costs: async (command: unknown) => void calls.push(["costs", command]),
       latestOffsiteCopy: () => latestCopy(),
+      mcpConnections: async () => mcp,
+      mcpSettings: async () => ({ enabled: mcp.enabled, version: 1 }),
       alertEmailEnabled: () => features.email(),
       // The Look block reads the stored branding to offer its repair.
       brandingRecord: async () => ({
@@ -424,6 +431,7 @@ function blockTitles(html: string) {
 const MEMBER_TITLES = [
   "Password",
   "Certifications",
+  "AI tool connections (MCP)",
   "Help",
   "Alert email",
   "Alerts on this device",
@@ -507,6 +515,7 @@ describe("settings", () => {
       "Email sending",
       "Deployment status",
       "Off-site backups",
+      "MCP connections",
       "Deployment expiring dates",
     ])
       expect(titles).toContain(title);
@@ -621,10 +630,49 @@ describe("settings", () => {
       ["device", 2],
       ["program", 3],
       ["organization", 4],
-      ["system", 4],
+      ["system", 5],
     ]);
     // The cards stand still: no staggered "rise" class or --i index remains.
     expect(html).not.toMatch(/class="[^"]*\brise\b|--i:|set-section-head/);
+  });
+
+  it("places AI tool connections after Certifications, and the MCP switch in a card of its own after the outside services", async () => {
+    render(h(Settings));
+    const html = await runEffects();
+    const titlesIn = (key: string) =>
+      blockTitles(
+        html.split(`<section id="${key}"`)[1].split("<section id=")[0],
+      );
+    expect(titlesIn("account")).toEqual([
+      "Password",
+      "Certifications",
+      "AI tool connections (MCP)",
+      "Help",
+    ]);
+    expect(titlesIn("system")).toEqual([
+      "Deployment status",
+      "Off-site backups",
+      "Email sending",
+      "MCP connections",
+      "Deployment expiring dates",
+    ]);
+    expect(html).toContain("Create token");
+    expect(html).toContain("Allow MCP connections");
+  });
+
+  it("offers a member their own tokens when connections are on, and neither Create nor the switch when they are off", async () => {
+    asMember({ groupIds: ["demo-pilots"] });
+    render(h(Settings));
+    const on = await runEffects();
+    expect(on).toContain("Create token");
+    expect(on).not.toContain("Allow MCP connections");
+    mcp = { ...mcp, enabled: false };
+    ui.states.clear();
+    render();
+    const off = await runEffects();
+    expect(off).toContain(MCP_OFF_MESSAGE);
+    expect(off).not.toContain("Create token");
+    expect(off).not.toContain("Allow MCP connections");
   });
 
   it("shows no line under a section heading and no block that only links", () => {

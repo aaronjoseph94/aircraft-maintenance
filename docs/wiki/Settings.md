@@ -32,12 +32,13 @@ right; on a phone the button drops under the name.
 
 ## My account
 
-| Item              | What you can do                                                                                                  |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Name, email, role | Read only. A system administrator sets your name and email; your Flight Program administrator sets your access.  |
-| Password          | **Change password**: other devices sign out, alerts turn off. A system administrator resets a forgotten one.     |
-| Certifications    | **Edit my certifications**: Pilot, and Certified mechanic with Airframe, Powerplant and Inspection Authorization |
-| Help              | **About these records**: how this install keeps its maintenance records                                          |
+| Item                      | What you can do                                                                                                                        |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Name, email, role         | Read only. A system administrator sets your name and email; your Flight Program administrator sets your access.                        |
+| Password                  | **Change password**: other devices sign out, alerts turn off. A system administrator resets a forgotten one.                           |
+| Certifications            | **Edit my certifications**: Pilot, and Certified mechanic with Airframe, Powerplant and Inspection Authorization                       |
+| AI tool connections (MCP) | **Create token** so an AI tool can read your records, read only; **Revoke…** a token ([AI tool connections](#ai-tool-connections-mcp)) |
+| Help                      | **About these records**: how this install keeps its maintenance records                                                                |
 
 ### Certifications
 
@@ -133,6 +134,7 @@ are in [Privacy notice and terms of use](../privacy-and-terms.md).
 | Email sending             | The install's own Resend key and sender address for alert email (**Update…**). A test email goes to you before anything is saved. **Send test email** and **Turn off email** while it is on. Alert email comes only from here once it is saved |
 | Flight tracking           | On or off, the provider, its key and the monthly budget in US dollars ([Flight tracking](#flight-tracking))                                                                                                                                    |
 | Ask AI                    | On or off, the provider, model, monthly cap, prices and key ([Ask AI](#ask-ai))                                                                                                                                                                |
+| MCP connections           | One switch, **Allow MCP connections**, off until you turn it on ([AI tool connections](#ai-tool-connections-mcp))                                                                                                                              |
 | Deployment expiring dates | Dates the deployment must renew ([Alerts](Alerts.md#expiring-dates))                                                                                                                                                                           |
 | CSV extract (partial)     | Some tables, all programs                                                                                                                                                                                                                      |
 
@@ -231,3 +233,31 @@ deployment." It has no form, and the demo's Ask AI sidebar searches only.
 In the demo only, System ends with **Download this demo's data**: **Download
 demo data** saves everything the browser's demo holds as one JSON file. It
 cannot be imported into a live deployment.
+
+## AI tool connections (MCP)
+
+Lets an AI tool on your computer read your records, read only. The steps are
+in [Connecting an AI tool (MCP)](Connecting-an-AI-Tool.md); this section says
+what the two blocks in Settings do.
+
+**Settings → My account → AI tool connections (MCP)**, for everyone with an
+account:
+
+- **Endpoint address** and **Copy endpoint address**: where the tool
+  connects.
+- **Connection name** and **Create token**: makes a token that starts with
+  `amr_pat_`, good for 90 days, up to 5 at a time. It is shown once, with
+  **Copy token**, until you choose **Done**.
+- Your tokens, each with its state (**Active** or **Expired**), when it was
+  created, last used and expires, and **Revoke…**.
+
+A connected tool sees what you see in the Flight Program you have selected.
+The block says so, and says when connections are off. The demo has no
+accounts, so its block only explains that connections need a real one.
+
+**Settings → System → MCP connections**, for system administrators only: the
+**Allow MCP connections** switch. It lets people connect their own AI tools
+to read their records; each tool gets a token that works like its owner.
+It is off until a system administrator turns it on. Turning it off refuses
+every request at once and revokes nothing: tokens work again when it is
+turned back on. Each change is in the change log, with who and when.

@@ -309,6 +309,7 @@ it("audits one user.password_changed row by the user about themselves, with coun
   expect(JSON.parse(rows[0].after!)).toEqual({
     sessionsEnded: 1,
     signInLockoutCleared: false,
+    mcpTokensRevoked: 0,
   });
   const written = JSON.stringify(await auditRows(f.t));
   for (const secret of [PASSWORD, NEW_PASSWORD, EMAIL, hashBefore])
@@ -384,6 +385,7 @@ it("clears and reports a lockout counter the commit itself finds", async () => {
   expect(JSON.parse((await changes(f.t))[0].after!)).toEqual({
     sessionsEnded: 1,
     signInLockoutCleared: true,
+    mcpTokensRevoked: 0,
   });
 });
 
@@ -670,6 +672,79 @@ it("changes nothing when the change log refuses the audit row", async () => {
     ),
   ).toEqual([device]);
   expect((await signIn(f.t, EMAIL, PASSWORD)).tokens).toBeTruthy();
+});
+
+// AI tool tokens carry no session, so ending the other sessions does not end
+// them: the change revokes them in its own transaction (ADR-0025).
+const REVOKED_EARLIER = 1_234;
+const addToken = (
+  t: Deployment,
+  userId: Id<"users">,
+  name: string,
+  revokedAt?: number,
+) =>
+  t.run((ctx) =>
+    ctx.db.insert("mcpTokens", {
+      userId,
+      name,
+      hash: name.padEnd(64, "0"),
+      expiresAt: Date.now() + DAY_MS,
+      ...(revokedAt === undefined ? {} : { revokedAt }),
+    }),
+  );
+const revokedAtByName = (t: Deployment) =>
+  t.run(async (ctx) =>
+    Object.fromEntries(
+      (await ctx.db.query("mcpTokens").collect()).map((row) => [
+        row.name,
+        row.revokedAt,
+      ]),
+    ),
+  );
+
+it("revokes the user's AI tool tokens and no one else's, and counts them in the audit row", async () => {
+  const f = await fixture();
+  await addToken(f.t, f.pilot, "live-one");
+  await addToken(f.t, f.pilot, "live-two");
+  await addToken(f.t, f.pilot, "earlier", REVOKED_EARLIER);
+  await addToken(f.t, f.neighbour, "theirs");
+
+  await change(f.me, PASSWORD);
+
+  const revoked = await revokedAtByName(f.t);
+  expect(revoked["live-one"]).toEqual(expect.any(Number));
+  expect(revoked["live-two"]).toEqual(expect.any(Number));
+  expect(revoked.earlier).toBe(REVOKED_EARLIER);
+  expect(revoked.theirs).toBeUndefined();
+  expect(JSON.parse((await changes(f.t))[0].after!)).toEqual({
+    sessionsEnded: 1,
+    signInLockoutCleared: false,
+    mcpTokensRevoked: 2,
+  });
+});
+
+it("keeps the tokens live and the old password valid when a failure follows the token revocation", async () => {
+  const f = await fixture();
+  const hashes = await passwordHashes(f.t);
+  await addToken(f.t, f.pilot, "live-one");
+  vi.mocked(audit).mockRejectedValueOnce(new Error("The change log is down."));
+
+  await expect(change(f.me, PASSWORD)).rejects.toThrow();
+
+  expect((await revokedAtByName(f.t))["live-one"]).toBeUndefined();
+  await expectUnchanged(f, hashes);
+  expect((await signIn(f.t, EMAIL, PASSWORD)).tokens).toBeTruthy();
+});
+
+it("revokes nothing when the current password is wrong", async () => {
+  const f = await fixture();
+  await addToken(f.t, f.pilot, "live-one");
+
+  await expectRefusedWith(change(f.me, "not-the-password-1"), WRONG_CURRENT, [
+    "not-the-password-1",
+  ]);
+
+  expect((await revokedAtByName(f.t))["live-one"]).toBeUndefined();
 });
 
 it("leaves the auth store refusing a password change from anyone but a signed-in system administrator", async () => {

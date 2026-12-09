@@ -66,6 +66,21 @@ export function group(doc: Doc<"groups">): Group {
 }
 
 /**
+ * Whether an account may act at all: it exists and is stored as active. The
+ * one test behind {@link activeIdentity} and an MCP token's account check, so
+ * a disabled account stops on both at once.
+ *
+ * @param user - The account as read now, or null when it is gone.
+ * @returns True, and narrows `user`, only for a stored `active: true`; an
+ *   unset flag counts as disabled.
+ */
+export function isActiveAccount(
+  user: Doc<"users"> | null | undefined,
+): user is Doc<"users"> {
+  return user?.active === true;
+}
+
+/**
  * The signed-in account and its session, when both are current.
  *
  * @returns null unless the account is active and the session belongs to it
@@ -80,7 +95,7 @@ export async function activeIdentity(ctx: Ctx) {
     ctx.db.get(sessionId),
   ]);
   if (
-    !user?.active ||
+    !isActiveAccount(user) ||
     !session ||
     session.userId !== id ||
     session.expirationTime <= Date.now()

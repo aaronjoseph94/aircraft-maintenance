@@ -232,6 +232,14 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
     "Install-wide setup progress, system administrators only.",
   "passwordChange:changeMyPassword":
     "Changes the caller's own password; it takes no user id (passwordChange.test.ts).",
+  "mcp:serve":
+    "Serves one MCP message to the holder of a personal access token, over exactly that owner's scoped snapshot; what it reads is pinned in mcp.test.ts.",
+  "mcp:refuseMethod": "Answers GET and DELETE with 405; it reads nothing.",
+  "mcpTokens:list": "Lists the caller's own MCP tokens, never a token or hash.",
+  "mcpTokens:create":
+    "Creates a token for the caller's own account; what it reads is pinned in mcp.test.ts.",
+  "mcpTokens:revoke":
+    "Revokes only the caller's own token; anyone else's reads as not found (mcpTokens.test.ts).",
 };
 const HISTORY_LISTS = [
   api.history.flights,
@@ -963,6 +971,13 @@ const CASES: Case[] = [
     "the install's branding images",
     () => ({}),
   ).refuses(ADMIN),
+  callQuery(api.mcpSettings.status, "the MCP switch", () => ({})).refuses(
+    ADMIN,
+  ),
+  callMutation(api.mcpSettings.save, "the MCP switch", () => ({
+    enabled: true,
+    version: 0,
+  })).refuses(ADMIN),
 ];
 
 const ATTACKERS = [

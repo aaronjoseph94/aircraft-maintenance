@@ -53,6 +53,7 @@
 - [Alerts](Alerts.md)
 - [Reference library](Reference-Library.md)
 - [Settings](Settings.md)
+- [Connecting an AI tool (MCP)](Connecting-an-AI-Tool.md)
 - [Administration](Administration.md)
 - [Aircraft setup and transfers](Administration-Aircraft-and-Transfers.md)
 

@@ -182,6 +182,11 @@ it("automatically flushes preserved entries when login supplies a new snapshot",
       assistantAvailability: vi.fn(),
       saveAssistantSettings: vi.fn(),
       updateAssistantKey: vi.fn(),
+      mcpConnections: vi.fn(),
+      createMcpToken: vi.fn(),
+      revokeMcpToken: vi.fn(),
+      mcpSettings: vi.fn(),
+      saveMcpSettings: vi.fn(),
     },
   });
   await useWorkspace.getState().flush();

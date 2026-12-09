@@ -69,6 +69,8 @@ describe("weekly summary", () => {
       "gettingStarted.hidden",
       "setupCode.claimed",
       "emailSettings.updated",
+      "mcp.settings.updated",
+      "mcp.tokens.revoked_all",
     ])
       expect(actionFamily(action)).toBe("settings");
     expect(FAMILY_LABELS.settings).toBe("Organization and system settings");
@@ -148,6 +150,23 @@ describe("weekly summary", () => {
     ]);
     expect(summary.notable[0].reason).toBe("Wrong date");
     expect(summary.notable[0]).not.toHaveProperty("after");
+  });
+
+  it("lists the creation and revocation of an AI tool token as account changes, not as corrections", () => {
+    const summary = summarizeAudit(
+      [
+        entry("user.mcp_token_created", { day: "2026-11-04" }),
+        entry("user.mcp_token_revoked", { day: "2026-11-05" }),
+        entry("mcp.settings.updated", { day: "2026-11-06" }),
+      ],
+      PERIOD,
+    );
+    expect(summary.notable.map((n) => [n.action, n.kind])).toEqual([
+      ["user.mcp_token_revoked", "account-change"],
+      ["user.mcp_token_created", "account-change"],
+    ]);
+    expect(summary.families.access).toBe(2);
+    expect(summary.families.settings).toBe(1);
   });
 
   it("leaves older refused sign-ins out: not counted, listed or numbered", () => {

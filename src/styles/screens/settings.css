@@ -1032,3 +1032,83 @@
 .set-problem {
   white-space: pre-line;
 }
+
+/* AI tool connections (MCP): the endpoint, the token just made, the token list */
+.set-mcp-created {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding: var(--space-4);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.set-mcp-created > p {
+  margin: 0;
+}
+.set-mcp-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  width: 100%;
+}
+.set-mcp-copy > .field {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.set-mcp-copy input {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.set-mcp-tokens {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.set-mcp-tokens li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.set-mcp-tokens li:first-child {
+  border-top: 0;
+}
+.set-mcp-text {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.set-mcp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.set-mcp-head strong {
+  font-size: 15.5px;
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+.set-mcp-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin: 0;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+.set-mcp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.set-mcp-tokens li > .error {
+  flex-basis: 100%;
+}

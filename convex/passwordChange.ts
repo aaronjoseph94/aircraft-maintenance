@@ -2,7 +2,7 @@
  * Responsibility: Lets a signed-in user change their own password.
  * Layer: Server. One public action over two internal steps; audited.
  * Dependencies: @convex-dev/auth/server, convex/values, ./_generated,
- *   ./access, ./accountGuards, ./auth (setPasswordInStore),
+ *   ./access, ./accountGuards, ./auth (setPasswordInStore), ./mcpTokens,
  *   ./pushSubscriptions, src/domain/accountRules.
  *
  * The current password is checked by the sign-in library's own account check,
@@ -35,6 +35,7 @@ import {
   endOtherSessions,
 } from "./accountGuards";
 import { setPasswordInStore } from "./auth";
+import { revokeMcpTokens } from "./mcpTokens";
 import { forgetDevices } from "./pushSubscriptions";
 import {
   CURRENT_PASSWORD_WRONG,
@@ -112,7 +113,8 @@ export const passwordOwner = internalQuery({
 /**
  * Sets the password and finishes the change in one transaction: ends the
  * user's other sessions, clears the failed-sign-in counter, forgets their
- * alerted devices and audits "user.password_changed" with counts only. The
+ * alerted devices, revokes their AI tool tokens and audits
+ * "user.password_changed" with counts only. The
  * account and email come from the caller's own session, so a caller can
  * change no one else's password.
  *
@@ -138,8 +140,9 @@ export const commitPasswordChange = internalMutation({
     const sessionsEnded = await endOtherSessions(ctx, userId, sessionId);
     const signInLockoutCleared = await clearSignInLockout(ctx, userId);
     await forgetDevices(ctx, userId);
+    const mcpTokensRevoked = await revokeMcpTokens(ctx, userId);
     await audit(ctx, userId, "user.password_changed", userId, {
-      after: { sessionsEnded, signInLockoutCleared },
+      after: { sessionsEnded, signInLockoutCleared, mcpTokensRevoked },
     });
   },
 });
