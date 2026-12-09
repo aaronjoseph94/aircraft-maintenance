@@ -610,6 +610,15 @@ describe("AD compliance corrections need no order (ADR-0027)", () => {
     expect(adTaskStatus(s, r, r.tasks[0], "2026-06-15")).toBe("Complied");
   });
 
+  it("row 12, hours blank: lets E2 end the action and give up its hours in one correction", () => {
+    const { s, e2, correct, limits } = tableFixture();
+    correct(e2, { terminatedBy: "Replaced per paragraph (h)", hours: null });
+    const r = current(s);
+    expect(limits()).toEqual(FROM_E2);
+    expect(r.history).toHaveLength(3);
+    expect(adTaskStatus(s, r, r.tasks[0], "2026-06-15")).toBe("Complied");
+  });
+
   it("row 13: recalculates from E1 when the ended entry is dated back before it", () => {
     const { s, e1, e2, correct, byHand, limits } = tableFixture();
     correct(e2, { terminatedBy: "Replaced per paragraph (h)" });

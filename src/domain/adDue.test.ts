@@ -382,6 +382,21 @@ describe("dueAfterCorrection", () => {
     expect(after(1, { hours: 1090 }, [E1, E2], action())).toBeUndefined();
   });
 
+  it("does not ask for a counter from the setter when the correction ends the action", () => {
+    expect(
+      after(1, { terminatedBy: "Replaced per (h)", hours: null }),
+    ).toBeUndefined();
+  });
+
+  it("does not ask for a counter from an entry that ended the action and takes over the setting", () => {
+    const ended = entry({
+      date: "2026-01-10",
+      hours: null,
+      terminatedBy: "Replaced per (h)",
+    });
+    expect(after(1, { date: "2026-01-05" }, [ended, E2])).toBeUndefined();
+  });
+
   it("refuses a correction that would set the due without a counter the interval needs", () => {
     const refuse = () => after(1, { hours: null });
     expect(refuse).toThrow(Rejection);
