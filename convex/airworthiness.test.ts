@@ -605,7 +605,7 @@ it("corrects entries out of order, once per request id, and refuses a correction
   expect(JSON.parse(final.audit[3].after!).tasks[0].dueHours).toBe(2100);
 });
 
-// ADR-0027: limits are recalculated only when a correction changes a field the
+// ADR-0027: limits are recalculated only when a correction moves a value the
 // due is worked out from, so a correction to the setter's evidence text keeps
 // limits a person shortened by hand.
 it("keeps limits changed by hand through a note-only correction of the entry that sets the due, and recalculates them after an hours or date correction", async () => {
