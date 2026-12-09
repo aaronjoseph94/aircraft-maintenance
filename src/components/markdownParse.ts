@@ -8,7 +8,7 @@
  * comes back as plain text. Every pattern and loop is linear in the source.
  */
 
-/** A safe link target: an in-app path, or a plain https address and its host. */
+/** A safe link target: an in-app path, or a plain https address and host. */
 export type SafeHref =
   | { href: string; external: false }
   | { href: string; external: true; host: string };
