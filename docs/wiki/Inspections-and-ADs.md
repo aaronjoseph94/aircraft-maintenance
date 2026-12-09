@@ -155,11 +155,14 @@ that do not follow them or exceed the aircraft's totals: it records what the
 logbook says. The entry with the latest date sets the next due (on equal
 dates, the one recorded last), and the history marks it **Sets next due**.
 
-The due limits are recalculated only when a correction changes the date,
-hours, cycles, landings or whether the action ends on the entry that sets the
-next due, or makes a different entry set it. A correction to that entry's
-evidence text, mechanic or method, and any correction to another entry, leaves
-all the due limits as they are, including limits you entered by hand.
+The due limits are recalculated only when a correction changes, on the entry
+that sets the next due, the date or a counter that one of the action's repeat
+intervals counts from (the date for an interval in days, the hours for one in
+hours, and likewise cycles and landings), or stops that entry ending the
+action; or when it makes a different entry set the next due. Any other
+correction leaves all the due limits as they are, including limits you entered
+by hand: one to that entry's evidence text, mechanic or method, to a counter or
+date the action does not repeat by, or to another entry.
 
 Two corrections are refused. One would leave the entry that sets the next due
 without a counter the repeat interval needs; the message says which entry to
