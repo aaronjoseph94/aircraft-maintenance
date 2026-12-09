@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins the list of recorded values that corrected aircraft
  *   totals would fall below: what it measures, the order and the one entry
- *   per record, what it leaves alone, the inspections it names as unchecked,
- *   and the sentences a refusal builds from it.
+ *   per record, what it leaves alone, the inspections it names as unchecked
+ *   (and that any other error is not one of them), and the sentences a
+ *   refusal builds from it.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: ./counters, ../adCompliance, ../airworthiness, ../components,
  *   ../model, src/data/demo.ts (fixture).
@@ -15,6 +16,7 @@ import type { Component } from "../components";
 import { totalSeconds, type Inspection } from "../model";
 import { Rejection } from "../rejection";
 import {
+  assertInspectionsStayMeasurable,
   checkTotals,
   MissingInspectionComponent,
   validateMaintenanceTotals,
@@ -89,6 +91,16 @@ function inspection(extra: Partial<Inspection>): Inspection {
     archived: false,
     ...extra,
   };
+}
+
+// An inspection whose field throws a plain error when read: a fault in the
+// code or the stored record, not a record that cannot be measured.
+function damagedInspection(field: "lastSeconds" | "usageMeter") {
+  return Object.defineProperty(inspection({}), field, {
+    get() {
+      throw new TypeError("damaged record");
+    },
+  });
 }
 
 type Entry = Partial<ADCompliance> & Pick<ADCompliance, "uuid">;
@@ -375,6 +387,30 @@ describe("checkTotals unchecked inspections", () => {
     expect(checkTotals(a, [engine(TOTAL)], [inspection({})]).unchecked).toEqual(
       [],
     );
+  });
+
+  it("sets aside an inspection on a collective hourmeter the aircraft lacks, as it does a missing component", () => {
+    const unread = inspection({
+      usageMeter: "collective",
+      dueSeconds: TOTAL + HOUR,
+    });
+    expect(checkTotals(a, [], [unread]).unchecked).toEqual(["Phase 2"]);
+  });
+
+  it("lets any other error through, so a fault is never taken for a record that cannot be measured", () => {
+    const damaged = damagedInspection("lastSeconds");
+    expect(() => checkTotals(a, [], [damaged])).toThrow(TypeError);
+    expect(() => checkTotals(a, [], [damaged])).toThrow("damaged record");
+  });
+});
+
+describe("assertInspectionsStayMeasurable", () => {
+  it("lets any other error through, so a fault is never taken for an unreadable inspection", () => {
+    const damaged = damagedInspection("usageMeter");
+    const stored = { aircraft: a, records: [] };
+    expect(() =>
+      assertInspectionsStayMeasurable([damaged], stored, stored),
+    ).toThrow("damaged record");
   });
 });
 
