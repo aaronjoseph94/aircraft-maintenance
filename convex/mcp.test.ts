@@ -260,19 +260,23 @@ describe("reading the body", () => {
       duplex: "half",
     } as RequestInit);
   // A body that sends `chunks` chunks of `size` bytes, then stops (or never
-  // does, when `chunks` is Infinity), counting what was pulled from it.
-  function streamOf(chunks: number, size: number) {
+  // does, when `chunks` is Infinity), counting what was pulled from it. With
+  // a `highWaterMark` of 0 nothing is pulled until something reads.
+  function streamOf(chunks: number, size: number, highWaterMark = 1) {
     const seen = { pulled: 0, cancelled: false };
-    const stream = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (seen.pulled >= chunks) return controller.close();
-        seen.pulled += 1;
-        controller.enqueue(new Uint8Array(size).fill(97));
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (seen.pulled >= chunks) return controller.close();
+          seen.pulled += 1;
+          controller.enqueue(new Uint8Array(size).fill(97));
+        },
+        cancel() {
+          seen.cancelled = true;
+        },
       },
-      cancel() {
-        seen.cancelled = true;
-      },
-    });
+      { highWaterMark },
+    );
     return { stream, seen };
   }
 
@@ -312,6 +316,35 @@ describe("reading the body", () => {
     expect(seen.cancelled).toBe(true);
     expect(seen.pulled).toBeLessThanOrEqual(6);
   });
+
+  // The token is read before the body, so a sender that has no usable token
+  // is told so without uploading anything: the stream is never opened.
+  it.each([
+    ["no token", {}, REALM],
+    ["a malformed token", bearer(syntheticToken().slice(0, -1)), REALM_INVALID],
+  ])(
+    "answers 401 for %s without opening the body",
+    async (_label, auth, realm) => {
+      const tables = () =>
+        world.t.run(async (ctx) => ({
+          limits: await ctx.db.query("rateLimits").collect(),
+          tokens: await ctx.db.query("mcpTokens").collect(),
+        }));
+      const before = await tables();
+      const { stream, seen } = streamOf(Infinity, CHUNK, 0);
+      const response = await world.t.fetch("/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...auth },
+        body: stream,
+        duplex: "half",
+      } as RequestInit);
+      expect(response.status).toBe(401);
+      expect(response.headers.get("WWW-Authenticate")).toBe(realm);
+      expect(seen).toEqual({ pulled: 0, cancelled: false });
+      expect(stream.locked).toBe(false);
+      expect(await tables()).toEqual(before);
+    },
+  );
 
   it("takes a chunked body with no Content-Length, up to the limit", async () => {
     const token = await tokenFor();
