@@ -138,6 +138,11 @@ Closing a work order does not do this. The button is off until the AD is
 reviewed as applicable. See
 [Inspections and ADs](Inspections-and-ADs.md#record-ad-compliance).
 
+If an entry is wrong, choose **Correct entry** in the compliance history and
+give a reason. You can correct it even when it is out of order with the entries
+around it; the entry with the latest date sets the next due. See
+[Correct a compliance entry](Inspections-and-ADs.md#correct-a-compliance-entry).
+
 ## Close a work order and write the logbook entry
 
 **What this is for:** finishing the job and making the legal record.

@@ -34,7 +34,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "AD-Statuses-and-FAA-Monitoring.md",
     heading: "Statuses you may see",
     anchor: "statuses-you-may-see",
-    text: 'Status · Means\nNeeds review · Imported or changed and not yet reviewed; compliance cannot be recorded until it is\nDue now · An hours, cycles or landings limit at 0 remaining: overdue\nCounter unavailable · A limit the app cannot read, for example hours on a part that does not track time\nDue not set · Recurs without a fixed interval; enter the next limit\n"This one-time limit (…) was not cleared when compliance was recorded on (date). If compliance satisfied it, clear it." · Older data; use Clear initial limit if it was satisfied\nRepeating limits move forward from each compliance. A first-time limit without a repeat interval is cleared. A terminating action ends the recurrence.',
+    text: "Status · Means\nNeeds review · Imported or changed and not yet reviewed; compliance cannot be recorded until it is\nDue now · An hours, cycles or landings limit at 0 remaining: overdue\nCounter unavailable · A limit the app cannot read, for example hours on a part that does not track time\nDue not set · Recurs without a fixed interval; enter the next limit\n\"This one-time limit (…) was not cleared when compliance was recorded on (date). If compliance satisfied it, clear it.\" · Older data; use Clear initial limit if it was satisfied\nRepeating limits move forward from each compliance. A first-time limit without a repeat interval is cleared. A terminating action ends the recurrence.\nThe entry with the latest date sets a repeating limit's next due, and the AD's compliance history marks it Sets next due. On equal dates, the entry recorded last sets it. A correction moves the limits only when it changes which entry that is, or corrects that entry itself; see Correct a compliance entry.",
   },
   {
     page: "AD statuses and FAA monitoring",
@@ -930,7 +930,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Inspections-and-ADs.md",
     heading: "Correct a compliance entry",
     anchor: "correct-a-compliance-entry",
-    text: "Compliance history is never edited: you add a correction with a reason. Flight Program administrators only:\n1. Choose Details on the AD, open Compliance history, and choose Correct entry.\n2. Enter the corrected values and a Reason for correction.\n3. Choose Save correction.\nThe correction is appended; the original stays in the history, the reports and Change history.",
+    text: "Compliance history is never edited: you add a correction with a reason. Anyone with maintenance permission on the aircraft can:\n1. Choose Details on the AD, open Compliance history, and choose Correct entry.\n2. Enter the corrected values and a Reason for correction.\n3. Choose Save correction.\nThe correction is appended; the original stays in the history, the reports and Change history.\nA correction may be dated earlier than the entries around it, or carry counters that do not follow them or exceed the aircraft's totals: it records what the logbook says. The entry with the latest date sets the next due (on equal dates, the one recorded last), and the history marks it Sets next due. Correcting any other entry leaves the due limits as they are, including limits you entered by hand. One correction is refused: the one that would leave the entry that sets the next due without a counter the repeat interval needs. The message says which entry to correct first.",
   },
   {
     page: "Inspections and ADs",
@@ -1217,7 +1217,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Mechanic.md",
     heading: "Record AD compliance",
     anchor: "record-ad-compliance",
-    text: "What this is for: showing the FAA that a directive was done.\nExample: AD 2019-99-02 on N208DF is the demo's cargo pod drain fitting AD. The demo marks it Not applicable and gives it no actions, so Record compliance does not appear. On an applicable AD, the steps are:\n1. Open Airworthiness directives.\n2. Choose Details on the AD.\n3. Choose Record compliance on the action.\n4. Enter the method, date, counters and your certificate.\n5. Choose Save compliance.\nClosing a work order does not do this. The button is off until the AD is reviewed as applicable. See Inspections and ADs.",
+    text: "What this is for: showing the FAA that a directive was done.\nExample: AD 2019-99-02 on N208DF is the demo's cargo pod drain fitting AD. The demo marks it Not applicable and gives it no actions, so Record compliance does not appear. On an applicable AD, the steps are:\n1. Open Airworthiness directives.\n2. Choose Details on the AD.\n3. Choose Record compliance on the action.\n4. Enter the method, date, counters and your certificate.\n5. Choose Save compliance.\nClosing a work order does not do this. The button is off until the AD is reviewed as applicable. See Inspections and ADs.\nIf an entry is wrong, choose Correct entry in the compliance history and give a reason. You can correct it even when it is out of order with the entries around it; the entry with the latest date sets the next due. See Correct a compliance entry.",
   },
   {
     page: "Mechanic and inspector guide",

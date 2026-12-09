@@ -140,7 +140,7 @@ Repeat limits, one-time limits and **Due not set** are explained on
 ### Correct a compliance entry
 
 Compliance history is never edited: you add a correction with a reason.
-Flight Program administrators only:
+Anyone with maintenance permission on the aircraft can:
 
 1. Choose **Details** on the AD, open **Compliance history**, and choose
    **Correct entry**.
@@ -149,6 +149,15 @@ Flight Program administrators only:
 
 The correction is appended; the original stays in the history, the reports and
 Change history.
+
+A correction may be dated earlier than the entries around it, or carry counters
+that do not follow them or exceed the aircraft's totals: it records what the
+logbook says. The entry with the latest date sets the next due (on equal
+dates, the one recorded last), and the history marks it **Sets next due**.
+Correcting any other entry leaves the due limits as they are, including limits
+you entered by hand. One correction is refused: the one that would leave the
+entry that sets the next due without a counter the repeat interval needs. The
+message says which entry to correct first.
 
 ### Reports
 
