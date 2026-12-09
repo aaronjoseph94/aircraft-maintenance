@@ -281,6 +281,50 @@ describe("totalsConflicts", () => {
       ),
     ).toEqual([]);
   });
+
+  // Another aircraft's totals are not this correction's to disturb, and its
+  // flight reviews must not be refused for them.
+  it("leaves out another aircraft's service requirements and installed components", () => {
+    const elsewhere = { aircraftUuid: "elsewhere" };
+    const records = [
+      { ...engine(TOTAL + HOUR), ...elsewhere },
+      { ...service(a.landings + 1), ...elsewhere },
+    ] as ManagedRecord[];
+    expect(totalsConflicts(a, records, [])).toEqual([]);
+    expect(
+      totalsConflicts(a, [engine(TOTAL + HOUR), service(a.landings + 1)], []),
+    ).toHaveLength(2);
+  });
+
+  it("leaves out a service requirement that counts another aircraft's landings", () => {
+    const counted = {
+      ...service(a.landings + 1),
+      landingReferenceAircraftUuid: "elsewhere",
+    } as ManagedRecord;
+    expect(totalsConflicts(a, [counted], [])).toEqual([]);
+  });
+
+  it("names an installation by its time, then its cycles", () => {
+    const both = { ...engine(TOTAL + HOUR), installedCycles: a.cycles + 1 };
+    const measureOf = (c: Component) =>
+      totalsConflicts(a, [c], []).map((conflict) => conflict.measure);
+    expect(measureOf(both)).toEqual(["total time"]);
+    expect(measureOf({ ...both, installedSeconds: TOTAL })).toEqual(["cycles"]);
+  });
+
+  it("names an AD recorded above in cycles and landings by its cycles", () => {
+    const both = ad([
+      { uuid: "done", cycles: a.cycles + 9, landings: a.landings + 1 },
+    ]);
+    expect(totalsConflicts(a, [], [], [both])).toEqual([
+      {
+        kind: "ad",
+        name: "AD 2026-01-01",
+        measure: "cycles",
+        value: a.cycles + 9,
+      },
+    ]);
+  });
 });
 
 describe("validateMaintenanceTotals", () => {
