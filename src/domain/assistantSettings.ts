@@ -89,10 +89,10 @@ export interface AssistantStatus {
 }
 
 /**
- * What any signed-in member may learn about Ask AI: whether a question can be
- * answered now and, only then, which provider receives it. The provider is
- * named by id; no address, model, price, cap, spend or key state is part of
- * it, so the whole answer is "on and where", or "off".
+ * What a member Ask AI would answer may learn about it: whether a question
+ * can be answered now and, only then, which provider receives it. The
+ * provider is named by id; no address, model, price, cap, spend or key state
+ * is part of it, so the whole answer is "on and where", or "off".
  */
 export type AssistantAvailability =
   { on: false } | { on: true; provider: AssistantProvider };

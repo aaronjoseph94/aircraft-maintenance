@@ -396,9 +396,10 @@ export interface Backend {
   assistantStatus(): Promise<AssistantStatus>;
   /**
    * Whether Ask AI can answer a question now and, only then, which provider
-   * receives it. Any signed-in member may ask: the answer is "off", or "on"
-   * with the provider's id, and holds no address, model, price, cap, spend
-   * or key state. The demo is always off.
+   * receives it. Any signed-in member may ask: the answer is "off" (always,
+   * for an owner or board account), or "on" with the provider's id, and holds
+   * no address, model, price, cap, spend or key state. The demo is always
+   * off.
    *
    * @returns The answer. Needs a connection: offline it rejects, and a caller
    *   that has no answer offers no Ask AI.

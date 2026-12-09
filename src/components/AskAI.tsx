@@ -296,8 +296,8 @@ function AskForm(props: {
 }
 
 // What the device knows about asking decides the button. Whether Ask AI is on
-// is the server's answer, which any member may read; until it arrives, or if
-// it fails, no button is offered and search is all there is.
+// is the server's answer; until it arrives, or if it fails, no button is
+// offered and search is all there is.
 function useAskOffer(): AskOffer {
   const snapshot = useWorkspace((x) => x.snapshot);
   const live = useWorkspace(
