@@ -2,8 +2,8 @@
  * Responsibility: Pins the fleet mutation's stored rows: an aircraft save
  *   that moves installed component baselines, including totals lowered below
  *   recorded compliance, who may save, a replayed request, and the refusals
- *   for an aircraft uuid or registration held elsewhere or a field the
- *   schema refuses.
+ *   for an aircraft uuid or registration held elsewhere, a field the schema
+ *   refuses, or a save that would leave an inspection without its reading.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/fleet, convex/collections, src/data/demo,
  *   src/domain/fleet, tests/fixtures/workOrders.
@@ -356,4 +356,53 @@ it("writes nothing twice for a replayed request id, the carried remainder includ
   await admin.mutation(api.fleet.save, { programUuid: PROGRAM, payload });
   expect(await auditRows(t)).toHaveLength(rows);
   expect((await stored(t, engine.uuid)).version).toBe(version);
+});
+
+// The first aircraft as a helicopter with a collective hourmeter, and a phase
+// inspection due on that hourmeter.
+const recordCollectiveInspection = (t: Convex, a: Aircraft) =>
+  t.run(async (ctx) => {
+    const row = await ctx.db
+      .query("aircraft")
+      .withIndex("uuid", (q) => q.eq("uuid", a.uuid))
+      .unique();
+    await ctx.db.patch(row!._id, {
+      helicopter: true,
+      currentCyclicHobbs: 100 * HOUR_SECONDS,
+    });
+    await ctx.db.insert("inspections", {
+      uuid: "phase",
+      programUuid: PROGRAM,
+      aircraftUuid: a.uuid,
+      reference: "Phase 2",
+      description: "Phase inspection",
+      dueSeconds: 200 * HOUR_SECONDS,
+      usageMeter: "collective",
+    });
+  });
+
+const aircraftRow = (t: Convex, uuid: string) =>
+  t.run(async (ctx) => {
+    const { _id, _creationTime, ...row } = (await ctx.db
+      .query("aircraft")
+      .withIndex("uuid", (q) => q.eq("uuid", uuid))
+      .unique())!;
+    return row;
+  });
+
+it("refuses unticking Helicopter under an inspection on the collective hourmeter, and writes nothing", async () => {
+  const { t, aircraft, save } = await fixture();
+  await recordCollectiveInspection(t, aircraft);
+  const row = await aircraftRow(t, aircraft.uuid);
+  const input = aircraftInputSchema.parse(row);
+  await expect(save({ ...input, helicopter: false })).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "Saving would leave no collective hourmeter reading for the inspections measured on it: Phase 2. Change or remove those inspections under Inspections first, or keep Helicopter selected with a Collective hourmeter reading.",
+  });
+  expect(await aircraftRow(t, aircraft.uuid)).toEqual(row);
+  expect(await auditRows(t)).toHaveLength(0);
+  await save({ ...input, landings: input.landings + 1 });
+  expect((await auditRows(t)).map((r) => r.action)).toContain(
+    "aircraft.updated",
+  );
 });

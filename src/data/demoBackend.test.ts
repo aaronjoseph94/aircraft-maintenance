@@ -2,7 +2,8 @@
  * Responsibility: Pins the demo adapter's discrepancy resolution, deferral
  *   and parts, checklist, job-card and flight-plan saves, template deletion,
  *   component templates, flight review, aircraft totals corrected below
- *   recorded compliance, AD changes, attachments, manual
+ *   recorded compliance, an aircraft save that would leave an inspection
+ *   unreadable, AD changes, attachments, manual
  *   edits, saved addresses, FAA monitor commands, program selection,
  *   membership and group saves, recurring parts lists, certificate filing
  *   and approval, purchase-order receipts, and the flight-type list checks
@@ -736,6 +737,43 @@ it("saves aircraft totals lowered below an inspection and an installation, the e
       .map((r) => r.action)
       .sort(),
   ).toEqual(["aircraft.updated", "component.aircraft_baseline_adjusted"]);
+});
+
+it("refuses unticking Helicopter under an inspection on the collective hourmeter and writes nothing, as the server does", async () => {
+  const { backend, stored } = await demo("demo-aircraft-unreadable", (seed) => {
+    seed.aircraft[0] = {
+      ...seed.aircraft[0],
+      helicopter: true,
+      currentCyclicHobbs: 100 * 3600,
+    };
+    seed.inspections = [
+      {
+        uuid: "phase",
+        aircraftUuid: seed.aircraft[0].uuid,
+        reference: "Phase 2",
+        description: "Phase inspection",
+        dueSeconds: 200 * 3600,
+        usageMeter: "collective",
+      },
+    ];
+  });
+  const before = await stored();
+  await expect(
+    backend.fleet({
+      requestUuid: crypto.randomUUID(),
+      reason: REASON,
+      action: "aircraft.save",
+      aircraft: {
+        ...aircraftInputSchema.parse(before.aircraft[0]),
+        helicopter: false,
+      },
+    }),
+  ).rejects.toThrow(
+    "Saving would leave no collective hourmeter reading for the inspections measured on it: Phase 2. Change or remove those inspections under Inspections first, or keep Helicopter selected with a Collective hourmeter reading.",
+  );
+  const s = await stored();
+  expect(s.aircraft).toEqual(before.aircraft);
+  expect(s.audit).toEqual(before.audit);
 });
 
 it("logs a submitted flight and problem report under the aircraft's program, as the server does", async () => {
