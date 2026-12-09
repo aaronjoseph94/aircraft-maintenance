@@ -369,6 +369,22 @@ describe("in-app links", () => {
     );
   });
 
+  it("show only their words when canOpen throws, and nothing else is lost", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const canOpen = vi.fn(() => {
+      throw new Error("route table not ready");
+    });
+    const out = html("[a](/x) and [b](/y) [c](https://example.org/z)", {
+      canOpen,
+    });
+    expect(canOpen).toHaveBeenCalledTimes(2);
+    expect(out).toContain("<p>a and b <a ");
+    expect(out).toContain('href="https://example.org/z"');
+    expect(out).not.toContain('href="/x"');
+    expect(out).not.toContain("route table not ready");
+    expect(log).not.toHaveBeenCalled();
+  });
+
   const click = (init: object) => ({
     button: 0,
     metaKey: false,
@@ -496,6 +512,17 @@ describe("refused links", () => {
     expect(out).not.toContain("<a");
     expect(out).toContain("click");
     expect(parser.safeHref(url)).toBeNull();
+  });
+});
+
+describe("text that is not a string", () => {
+  it.each([
+    ["undefined", undefined],
+    ["null", null],
+    ["a number", 42],
+    ["an object", { toString: () => "**x**" }],
+  ])("shows an empty answer, and does not throw, for %s", (_name, value) => {
+    expect(html(value as unknown as string)).toBe('<div class="md"></div>');
   });
 });
 

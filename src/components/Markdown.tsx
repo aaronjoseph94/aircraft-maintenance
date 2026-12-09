@@ -82,7 +82,11 @@ export const Markdown = memo(function Markdown({
   onNavigate,
   canOpen,
 }: MarkdownProps) {
-  const blocks = useMemo(() => parseOrPlain(text), [text]);
+  // `text` comes from a caller's record, not from this file's types: a value
+  // that is not a string is that caller's bug, and it must not take the
+  // sidebar down, least of all in the fallback that cleans it again.
+  const source = typeof text === "string" ? text : "";
+  const blocks = useMemo(() => parseOrPlain(source), [source]);
   const rules = useMemo(() => ({ onNavigate, canOpen }), [onNavigate, canOpen]);
   return (
     <LinkRulesContext.Provider value={rules}>
@@ -225,7 +229,7 @@ function InlineView({ node }: { node: Inline }) {
 function InAppLinkView(props: InAppLink) {
   const { onNavigate, canOpen } = useContext(LinkRulesContext);
   const children = renderInline(props.children);
-  if (!canOpen?.(props.href)) return <>{children}</>;
+  if (!mayOpen(canOpen, props.href)) return <>{children}</>;
   function follow(event: MouseEvent<HTMLAnchorElement>) {
     if (!onNavigate || isModifiedClick(event)) return;
     event.preventDefault();
@@ -236,6 +240,17 @@ function InAppLinkView(props: InAppLink) {
       {children}
     </a>
   );
+}
+
+// `canOpen` is the caller's check. One that throws must not take the whole
+// answer down, and a person who cannot be shown to be allowed must not get a
+// link, so a throw counts as "no".
+function mayOpen(canOpen: LinkRules["canOpen"], path: string): boolean {
+  try {
+    return Boolean(canOpen?.(path));
+  } catch {
+    return false;
+  }
 }
 
 // The host follows the words, so the reader sees where the link goes before
