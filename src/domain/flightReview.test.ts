@@ -1,10 +1,12 @@
 /**
  * Responsibility: Pins conflict review: who may review, every refusal in the
- *   server's order and class, a kept or changed type of operation against
- *   the install's list, and what an accepted or rejected review stores.
+ *   server's order and class, that a saved aircraft correction below recorded
+ *   compliance holds the aircraft's reviews, a kept or changed type of
+ *   operation against the install's list, and what an accepted or rejected
+ *   review stores.
  * Layer: Test. Vitest suite on the demo fleet; never shipped in the build.
- * Dependencies: ./airworthiness, ./flightReview, ./flights, ./flightPlans,
- *   ./flightTypes, ./model, ./rejection, src/data/demo.ts.
+ * Dependencies: ./airworthiness, ./fleet, ./flightReview, ./flights,
+ *   ./flightPlans, ./flightTypes, ./model, ./rejection, src/data/demo.ts.
  */
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -13,10 +15,12 @@ import { blankAD } from "./airworthiness";
 import { applyFlight } from "./flights";
 import { DEFAULT_FLIGHT_TYPES, type FlightTypeList } from "./flightTypes";
 import { flightPlanSchema, type FlightPlan } from "./flightPlans";
+import { aircraftInputSchema, applyFleet } from "./fleet";
 import {
   FLIGHT_OPERATIONS,
   type Flight,
   type FlightInput,
+  totalSeconds,
   type Member,
   type Snapshot,
 } from "./model";
@@ -266,6 +270,46 @@ describe("reviewFlight refusals", () => {
 
   // Roadmap leftover (LO-3): an administrator saw the data-integrity text
   // "Inspection component not found." and could not tell what to fix.
+  // Characterizes current behaviour (ADR-0028 "Aircraft totals"): saving
+  // totals below recorded compliance is allowed, and until the record is
+  // corrected every held flight of that aircraft is refused at review, also
+  // one that moves the totals nowhere near it.
+  it("refuses a review while a saved correction leaves the totals below recorded compliance, until that record is corrected", () => {
+    const { s, held, input } = fixture();
+    const recorded = s.aircraft[0];
+    const complied = totalSeconds(recorded);
+    s.inspections = [
+      {
+        ...s.inspections[0],
+        aircraftUuid: recorded.uuid,
+        reference: "Phase 2",
+        lastSeconds: complied,
+      },
+    ];
+    applyFleet(s, {
+      action: "aircraft.save",
+      requestUuid: crypto.randomUUID(),
+      reason: "Verified aircraft records",
+      aircraft: {
+        ...aircraftInputSchema.parse(recorded),
+        adjustmentSeconds: recorded.adjustmentSeconds - h(20),
+      },
+    });
+    const review: FlightReview = {
+      uuid: held.uuid,
+      decision: "accept",
+      reason: REASON,
+      input,
+    };
+    expect(refusal(s, review)).toMatchObject({
+      message:
+        "Correction would move total time below the last compliance of Phase 2 (2,343.2 hours).",
+    });
+    const saved = s.aircraft.find((a) => a.uuid === recorded.uuid)!;
+    s.inspections[0].lastSeconds = totalSeconds(saved);
+    expect(() => reviewFlight(s, review)).not.toThrow();
+  });
+
   it("names the inspection whose component is no longer on the aircraft", () => {
     const { s, held, input } = fixture();
     const inspection = s.inspections.find(
