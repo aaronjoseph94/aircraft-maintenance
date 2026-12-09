@@ -61,8 +61,9 @@ const MAX_TABLE_COLUMNS = 8;
 // Body rows, header and separator not counted. Over it the source lines show
 // as code, so a hostile table cannot build thousands of cells.
 const MAX_TABLE_ROWS = 60;
-// Blocks, inline nodes and table cells together. Keeps what one answer can
-// add to the page small; over it the whole answer shows as plain paragraphs.
+// Blocks, list items, inline nodes and table cells together, so an item with
+// no words (an empty "- " line) still costs one. Keeps what one answer can add
+// to the page small; over it the whole answer shows as plain paragraphs.
 const MAX_NODES = 3_000;
 // Longer addresses are refused by common servers and are never an answer's
 // useful link; they are also the most room a hostile address can take.
@@ -712,6 +713,7 @@ function continuesList(lines: string[], at: number, ordered: boolean): boolean {
 // ctx.listDepth is the depth of the list this item belongs to. At the limit
 // an item's deeper lines stay in it as text lines, so nothing is dropped.
 function toListItem(raw: RawItem, ctx: ParseContext): ListItem {
+  spend(ctx);
   if (ctx.listDepth >= MAX_LIST_DEPTH) {
     const folded = [...raw.lines, ...raw.nested.map((line) => line.trim())];
     return { content: inlineNodes(folded.join("\n"), ctx), children: [] };

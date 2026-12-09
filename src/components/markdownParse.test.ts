@@ -596,6 +596,35 @@ describe("limits: each is formatted at the limit and plain just over it", () => 
     expect(formatted(over)).toBe(false);
   });
 
+  it("nodes: an empty list item costs one, so 2,999 items and their list are the limit", () => {
+    const items = (count: number) => Array(count).fill("- ").join("\n");
+    expect(blockOf(items(2999), "list", parseMarkdown).items).toHaveLength(
+      2999,
+    );
+    const over = parseMarkdown(items(3000));
+    expect(over.map((b) => b.kind)).not.toContain("list");
+    expect(blockChars(over)).toBe(items(3000));
+  });
+
+  it("nodes: a list item costs one besides its words, so 1,499 items of one word are the limit", () => {
+    const items = (count: number) => Array(count).fill("- a").join("\n");
+    expect(blockOf(items(1499), "list", parseMarkdown).items).toHaveLength(
+      1499,
+    );
+    expect(parseMarkdown(items(1500)).map((b) => b.kind)).not.toContain("list");
+  });
+
+  it("nodes: nested items count too, 2,996 under one item are the limit", () => {
+    // The outer list, its item and word, the inner list: 4 nodes, then one per
+    // inner item.
+    const nested = (count: number) =>
+      `- a\n${Array(count).fill("  - ").join("\n")}`;
+    expect(parseMarkdown(nested(2996)).map((b) => b.kind)).toEqual(["list"]);
+    expect(parseMarkdown(nested(2997)).map((b) => b.kind)).not.toContain(
+      "list",
+    );
+  });
+
   it("nodes: inline nodes count, 1,500 code spans are the limit and 1,501 are over", () => {
     const spans = (count: number) => Array(count).fill("`a`").join(" ");
     const atLimit = blockOf(spans(1500), "paragraph", parseMarkdown).content;
