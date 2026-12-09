@@ -128,6 +128,10 @@ const EMPTY_CELL = /^([-–—]|n\/a)$/i;
 // A path made only of the characters an app route and its query use, with
 // one leading "/": "/inspections?item=x#y" matches, "//host" does not.
 const APP_PATH = /^\/(?!\/)[\w\-./~?#=&%+]*$/;
+// A letter, mark or digit of any script, or "_": the characters a word is made
+// of. "2*3*4" and "snake_case_name" are one word each, so no mark inside them
+// opens or closes emphasis; "a *word* b" and "(*word*)" are not inside a word.
+const WORD_CHARACTER = /[\p{L}\p{M}\p{N}_]/u;
 const ESCAPABLE = /[\\`*_[\]()#+\-.!|>]/;
 // Stands in for "\|" while a table row splits. cleanMarkdownSource removes
 // every U+0000 first, so it cannot collide with the answer's own text.
@@ -877,7 +881,7 @@ function matchEmphasis(
 ): InlineMatch | null {
   if (ctx.inlineDepth >= MAX_INLINE_DEPTH) return null;
   const char = text[i];
-  if (char === "_" && /\w/.test(text[i - 1] ?? "")) return null;
+  if (isWordCharacter(text[i - 1])) return null;
   const delimiter = text[i + 1] === char ? char + char : char;
   const start = i + delimiter.length;
   let close = text.indexOf(delimiter, start);
@@ -886,10 +890,14 @@ function matchEmphasis(
   const inner = text.slice(start, close);
   if (close <= start || inner.trim() !== inner) return null;
   const end = close + delimiter.length;
-  if (char === "_" && /\w/.test(text[end] ?? "")) return null;
+  if (isWordCharacter(text[end])) return null;
   const deeper = { ...ctx, inlineDepth: ctx.inlineDepth + 1 };
   const kind = delimiter.length === 2 ? "strong" : "em";
   return { nodes: [{ kind, children: inlineNodes(inner, deeper) }], end };
+}
+
+function isWordCharacter(char: string | undefined): boolean {
+  return char !== undefined && WORD_CHARACTER.test(char);
 }
 
 // Adjacent text joins one node, so a run of plain characters costs one.

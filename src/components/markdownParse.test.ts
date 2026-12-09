@@ -469,6 +469,34 @@ describe("inline marks", () => {
     expect(parseInline(source)).toEqual([{ kind: "text", text: source }]);
   });
 
+  it.each([
+    ["a product", "2*3*4"],
+    ["a double mark inside a word", "a**b**c"],
+    ["a mark that closes inside a word", "*a*b"],
+    ["a mark that opens against a word", "x*a* y"],
+    ["accented letters", "\u00e9*x*\u00e9"],
+    ["Cyrillic letters", "\u0430*\u0431*\u0432"],
+    ["digits of another script", "\u0663*\u0664*\u0665"],
+    ["a letter written with a combining mark", "e\u0301*x* y"],
+    ["underscores inside a word", "snake_case_name"],
+  ])("leaves %s as text, with every character", (_name, source) => {
+    expect(parseInline(source)).toEqual([{ kind: "text", text: source }]);
+  });
+
+  it.each([
+    ["between spaces", "a *word* b", "word"],
+    ["after an opening bracket", "(*word*)", "word"],
+    ["before a full stop", "*word*.", "word"],
+    ["at the start of a line", "*word* here", "word"],
+    ["as bold between spaces", "a **bold** b", "bold"],
+    ["as bold before a colon", "**Note**: x", "Note"],
+    ["after a dash", "\u2014**bold**", "bold"],
+  ])("still reads emphasis %s", (_name, source, inner) => {
+    const marked = parseInline(source).filter((n) => n.kind !== "text");
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toMatchObject({ children: [{ text: inner }] });
+  });
+
   it("drops the backslash of an escape and shows the character", () => {
     expect(parseInline("\\*not em\\* \\# 3\\. ok")).toEqual([
       { kind: "text", text: "*not em* # 3. ok" },

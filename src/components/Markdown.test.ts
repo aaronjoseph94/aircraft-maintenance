@@ -231,6 +231,15 @@ describe("inline marks", () => {
     );
   });
 
+  it("shows 2*3*4 as written, and reads emphasis between spaces and punctuation", () => {
+    expect(html("Cost 2*3*4 units")).toBe(
+      '<div class="md"><p>Cost 2*3*4 units</p></div>',
+    );
+    expect(html("A **bold** and *word*, (*here*).")).toBe(
+      '<div class="md"><p>A <strong>bold</strong> and <em>word</em>, (<em>here</em>).</p></div>',
+    );
+  });
+
   it("drops the backslash of an escape", () => {
     expect(html("\\*not em\\* \\# 3\\. ok")).toBe(
       '<div class="md"><p>*not em* # 3. ok</p></div>',
