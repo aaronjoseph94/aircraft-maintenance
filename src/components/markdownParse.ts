@@ -1,16 +1,11 @@
 /**
- * Responsibility: Parses the Markdown subset an Ask AI answer is written in
- *   into blocks and inline marks, inside fixed size limits.
+ * Responsibility: Parses an Ask AI answer's Markdown subset into a typed tree.
  * Layer: UI. Pure functions; no React, no DOM, no I/O.
  * Dependencies: none.
  *
- * The answer is written by an outside model that has read text people typed
- * into records, so none of it is trusted. The tree holds only strings,
- * numbers, booleans and the fixed unions below: raw HTML stays literal text,
- * a link survives only as an in-app path or a plain https address, and an
- * answer that breaks a limit comes back as plain text, never as an
- * error. Every pattern and loop is linear in the source length: where a
- * shorter way would backtrack, the comment says why it is written long.
+ * The answer is untrusted model text: raw HTML stays literal, a link survives
+ * only as an in-app path or plain https address, and an answer over a limit
+ * comes back as plain text. Every pattern and loop is linear in the source.
  */
 
 /** A safe link target: an in-app path, or a plain https address and its host. */
