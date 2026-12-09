@@ -1,15 +1,20 @@
 /**
  * Responsibility: Pins the fleet mutation's stored rows: an aircraft save
- *   that moves installed component baselines, who may save, a replayed
- *   request, and the refusals for an aircraft uuid or registration held
- *   elsewhere or a field the schema refuses.
+ *   that moves installed component baselines, including totals lowered below
+ *   recorded compliance, who may save, a replayed request, and the refusals
+ *   for an aircraft uuid or registration held elsewhere or a field the
+ *   schema refuses.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/fleet, convex/collections, src/data/demo,
  *   src/domain/fleet, tests/fixtures/workOrders.
  */
 import { convexTest, type TestConvex } from "convex-test";
 import { it, expect } from "vitest";
-import type { Permission } from "../src/domain/model";
+import {
+  totalSeconds,
+  type Aircraft,
+  type Permission,
+} from "../src/domain/model";
 import schema from "./schema";
 import { api } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
@@ -26,6 +31,10 @@ const modules = import.meta.glob([
 const PROGRAM = "demo-program";
 type Convex = TestConvex<typeof schema>;
 const ADJUSTMENT_SECONDS = 360000;
+const HOUR_SECONDS = 3600;
+// More than the fixture engine's installation reading, so the correction
+// stops it at zero and the rest goes to its own recorded usage.
+const LOWERED_SECONDS = 2340 * HOUR_SECONDS;
 const REASON = "Verified aircraft records";
 
 // The demo program and an administrator, with an engine installed on the
@@ -120,6 +129,34 @@ const stored = (t: Convex, uuid: string) =>
 const auditRows = (t: Convex) =>
   t.run((ctx) => ctx.db.query("audit").collect());
 
+// An inspection last complied with at the aircraft's totals, so lowering the
+// totals puts them below it.
+const recordInspection = (t: Convex, a: Aircraft) =>
+  t.run((ctx) =>
+    ctx.db.insert("inspections", {
+      uuid: "phase",
+      programUuid: PROGRAM,
+      aircraftUuid: a.uuid,
+      reference: "Phase 2",
+      description: "Phase inspection",
+      lastSeconds: totalSeconds(a),
+      lastCycles: a.cycles,
+    }),
+  );
+
+const inspectionRow = (t: Convex) =>
+  t.run(async (ctx) => {
+    const { _id, _creationTime, ...row } = (await ctx.db
+      .query("inspections")
+      .first())!;
+    return row;
+  });
+
+const lowered = (a: Aircraft) => ({
+  ...aircraftInputSchema.parse(a),
+  adjustmentSeconds: a.adjustmentSeconds - LOWERED_SECONDS,
+});
+
 it("moves an installed component's baseline with the aircraft's readings", async () => {
   const { t, aircraft, engine, save } = await fixture();
   await save({
@@ -145,6 +182,24 @@ it("moves an installed component's baseline with the aircraft's readings", async
       version: engine.version + 1,
     }),
   });
+});
+
+it("saves totals lowered below an inspection and an installation, and the engine keeps what it read", async () => {
+  const { t, aircraft, engine, save } = await fixture();
+  await recordInspection(t, aircraft);
+  const inspection = await inspectionRow(t);
+  await save(lowered(aircraft));
+  const carried = LOWERED_SECONDS - engine.installedSeconds;
+  expect(await stored(t, engine.uuid)).toMatchObject({
+    installedSeconds: 0,
+    installedCycles: engine.installedCycles,
+    timeSinceNew: engine.timeSinceNew + carried,
+    timeSinceOverhaul: engine.timeSinceOverhaul! + carried,
+    timeSinceRepair: null,
+    cyclesSinceNew: engine.cyclesSinceNew,
+    version: engine.version + 1,
+  });
+  expect(await inspectionRow(t)).toEqual(inspection);
 });
 
 it("refuses an aircraft uuid or registration held elsewhere, as a ConvexError", async () => {
@@ -224,10 +279,42 @@ it("writes an aircraft row and a row for each moved component, by the caller, wi
   );
 });
 
+it("writes the aircraft row and the engine's, each with the reason and both values, when the remainder is carried", async () => {
+  const { t, aircraft, engine, save } = await fixture();
+  await save(lowered(aircraft));
+  const rows = (await auditRows(t)).sort((x, y) =>
+    x.action.localeCompare(y.action),
+  );
+  expect(rows.map((r) => r.action)).toEqual([
+    "aircraft.updated",
+    "component.aircraft_baseline_adjusted",
+  ]);
+  const [aircraftRow, componentRow] = rows;
+  expect(componentRow).toMatchObject({
+    actorId: aircraftRow.actorId,
+    reason: REASON,
+    programUuid: PROGRAM,
+    aircraftUuid: aircraft.uuid,
+    entityUuid: engine.uuid,
+  });
+  const before = JSON.parse(componentRow.before!);
+  const after = JSON.parse(componentRow.after!);
+  expect([before.installedSeconds, after.installedSeconds]).toEqual([
+    engine.installedSeconds,
+    0,
+  ]);
+  expect(after.timeSinceNew - before.timeSinceNew).toBe(
+    LOWERED_SECONDS - engine.installedSeconds,
+  );
+  expect(JSON.parse(aircraftRow.after!).adjustmentSeconds).toBe(
+    aircraft.adjustmentSeconds - LOWERED_SECONDS,
+  );
+});
+
 it("lets a member with maintenance on the aircraft edit it, and refuses one without", async () => {
   const { t, aircraft, command } = await fixture();
-  const input = aircraftInputSchema.parse(aircraft);
-  const edit = { ...input, model: "Edited model" };
+  const edit = lowered(aircraft);
+  await recordInspection(t, aircraft);
   const reader = await memberCaller(t, aircraft.uuid, ["read"]);
   await expect(
     reader.mutation(api.fleet.save, {
@@ -239,6 +326,9 @@ it("lets a member with maintenance on the aircraft edit it, and refuses one with
     data: "Aircraft management permission required.",
   });
   expect(await auditRows(t)).toHaveLength(0);
+  expect((await stored(t, "engine")).installedSeconds).toBe(
+    workOrderComponent().installedSeconds,
+  );
   const mechanic = await memberCaller(t, aircraft.uuid, [
     "read",
     "maintenance",
@@ -247,18 +337,15 @@ it("lets a member with maintenance on the aircraft edit it, and refuses one with
     programUuid: PROGRAM,
     payload: command(edit),
   });
-  expect((await auditRows(t)).map((r) => r.action)).toEqual([
+  expect((await auditRows(t)).map((r) => r.action).sort()).toEqual([
     "aircraft.updated",
+    "component.aircraft_baseline_adjusted",
   ]);
 });
 
-it("writes nothing twice for a replayed request id", async () => {
+it("writes nothing twice for a replayed request id, the carried remainder included", async () => {
   const { t, aircraft, engine, command, admin } = await fixture();
-  const input = aircraftInputSchema.parse(aircraft);
-  const payload = command({
-    ...input,
-    adjustmentSeconds: aircraft.adjustmentSeconds + ADJUSTMENT_SECONDS,
-  });
+  const payload = command(lowered(aircraft));
   await admin.mutation(api.fleet.save, { programUuid: PROGRAM, payload });
   const rows = (await auditRows(t)).length;
   const version = (await stored(t, engine.uuid)).version;
