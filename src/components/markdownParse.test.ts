@@ -127,8 +127,23 @@ describe("headings", () => {
     expect(inlineChars(blockOf(source, "heading").content)).toBe(text);
   });
 
-  it("Characterizes current behaviour: a marker alone is an empty heading", () => {
-    expect(blockOf("# ", "heading").content).toEqual([]);
+  // An empty heading would put an empty landmark in the reader's outline and
+  // hide the "#" the model wrote.
+  it.each([
+    ["# ", "#"],
+    ["#   ", "#"],
+    ["### ", "###"],
+    ["###### ", "######"],
+  ])("shows a marker with no title, %j, as the text %j", (source, text) => {
+    expect(blockOf(source, "paragraph").content).toEqual([
+      { kind: "text", text },
+    ]);
+  });
+
+  it("keeps a marker with no title in the paragraph it follows", () => {
+    const blocks = parseBlocks("Status\n# \nnext");
+    expect(blocks.map((block) => block.kind)).toEqual(["paragraph"]);
+    expect(blockChars(blocks)).toBe("Status\n# \nnext");
   });
 
   it("keeps inline marks in a heading", () => {
@@ -437,6 +452,29 @@ describe("tables", () => {
       "table",
     );
     expect(table.align).toEqual(["right"]);
+  });
+
+  it.each([
+    ["a header and separator", "| A | B |\n|---|---|"],
+    ["an aligned separator", "| A |\n|:-:|"],
+    ["a separator and a blank line after", "| A | B |\n|--:|:--|\n"],
+  ])(
+    "is plain text with every character kept when there is no row below the separator: %s",
+    (_case, source) => {
+      const blocks = parseBlocks(source);
+      expect(blocks.map((b) => b.kind)).toEqual(["paragraph"]);
+      expect(blockChars(blocks)).toBe(source.trimEnd());
+    },
+  );
+
+  it("keeps the text before a table with no row, and a following table, apart", () => {
+    const blocks = parseBlocks("Intro\n| A |\n|---|\n\n| B |\n|---|\n| 1 |");
+    expect(blocks.map((b) => b.kind)).toEqual([
+      "paragraph",
+      "paragraph",
+      "table",
+    ]);
+    expect(blockChars(blocks.slice(0, 2))).toBe("Intro\n| A |\n|---|");
   });
 
   it("pads a row that has fewer cells than the header", () => {

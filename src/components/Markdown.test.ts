@@ -50,6 +50,13 @@ describe("the component", () => {
 });
 
 describe("blocks", () => {
+  it("shows a heading marker with no title, and a table with no row, as text", () => {
+    expect(html("# ")).toBe('<div class="md"><p>#</p></div>');
+    expect(html("| A | B |\n|---|---|")).toBe(
+      '<div class="md"><p>| A | B |<br/>|---|---|</p></div>',
+    );
+  });
+
   it("renders paragraphs, and a single newline as a line break", () => {
     expect(html("First line\nsecond line\n\nNext paragraph")).toBe(
       '<div class="md"><p>First line<br/>second line</p><p>Next paragraph</p></div>',

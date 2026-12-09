@@ -111,9 +111,10 @@ const LABEL_REMOVED_CODES: ReadonlySet<number> = new Set([
 // "-", "*", "+" or "1." / "1)" after at most any indent: "12) item" gives
 // indent 0, marker "12)".
 const LIST_MARKER = /^( *)([-*+]|\d{1,9}[.)])\s+/;
-// One to six "#" and at least one space: "## Title" matches, "#Title" and
-// "####### Title" do not.
-const HEADING_MARKER = /^(#{1,6})[ ]+/;
+// One to six "#", at least one space and a title: "## Title" matches, "#Title",
+// "####### Title" and a marker with nothing after it do not. An empty heading
+// would hide the "#" the model wrote.
+const HEADING_MARKER = /^(#{1,6})[ ]+(?=\S)/;
 const RULE = /^ {0,3}([-*_])( *\1){2,} *$/;
 // Backticks after at most three spaces: "```ts" and "   ```" match.
 const FENCE_MARK = /^ {0,3}`{3,}/;
@@ -503,7 +504,7 @@ function parseTable(
   const source = lines.slice(i, next);
   if (columns > MAX_TABLE_COLUMNS || rows.length > MAX_TABLE_ROWS)
     return { block: { kind: "code", text: source.join("\n") }, next };
-  if (rows.some((row) => row.length > columns))
+  if (rows.length === 0 || rows.some((row) => row.length > columns))
     return plainTable(source, next, ctx);
   const padded = rows.map((row) => padRow(row, columns));
   spend(ctx, columns * (padded.length + 1));
@@ -517,7 +518,9 @@ function parseTable(
 }
 
 // GFM cuts a row's extra cells, which would drop characters the reader was
-// meant to see, so the table's own lines show as one plain paragraph.
+// meant to see, and a header with no row below its separator would show a
+// table with nothing in it and hide the separator line. Either way the table's
+// own lines show as one plain paragraph.
 function plainTable(source: string[], next: number, ctx: ParseContext): Parsed {
   const block = plainParagraph(source);
   spend(ctx, block.content.length);
