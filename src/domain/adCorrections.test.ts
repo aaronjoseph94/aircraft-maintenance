@@ -530,6 +530,52 @@ describe("AD compliance corrections need no order (ADR-0027)", () => {
     },
   );
 
+  // Limits a person shortened by hand after E2 was recorded.
+  const SHORTENED = { dueHours: 1150, dueDate: "2026-09-01" };
+
+  it.each([
+    ["the evidence text", { evidence: "Logbook page 43" }],
+    ["who performed it", { mechanic: "Another mechanic" }],
+    [
+      "the method and a reference",
+      { method: "Re-inspected", serviceBulletin: "SB 12-3" },
+    ],
+  ])(
+    "leaves every limit as a person set it when the correction to E2 changes only %s",
+    (_name, patch) => {
+      const { e2, correct, byHand, limits } = tableFixture();
+      byHand(SHORTENED);
+      correct(e2, patch);
+      expect(limits()).toEqual(SHORTENED);
+    },
+  );
+
+  it.each([
+    ["hours", { hours: 1090 }, { dueHours: 1190, dueDate: "2027-03-10" }],
+    ["date", { date: "2026-03-11" }, { dueHours: 1200, dueDate: "2027-03-11" }],
+    [
+      "hours and a note",
+      { hours: 1080, evidence: "Page 43" },
+      { dueHours: 1180, dueDate: "2027-03-10" },
+    ],
+  ])(
+    "recalculates limits a person shortened when the correction to E2 changes the %s",
+    (_name, patch, due) => {
+      const { e2, correct, byHand, limits } = tableFixture();
+      byHand(SHORTENED);
+      correct(e2, patch);
+      expect(limits()).toEqual(due);
+    },
+  );
+
+  it("leaves the limits alone for a note-only correction of E1 after a date correction made E1 the setter", () => {
+    const { e1, e2, correct, byHand, limits } = tableFixture();
+    correct(e2, { date: "2026-01-05" });
+    byHand(SHORTENED);
+    correct(e1, { evidence: "Logbook page 43" });
+    expect(limits()).toEqual(SHORTENED);
+  });
+
   it("row 7: refuses E2 with its hours blank, since it sets the due", () => {
     const { s, e2, correct } = tableFixture();
     const before = structuredClone(current(s));

@@ -99,11 +99,41 @@ export function dueFrom(t: ADTask, entry: ADCompliance): DueLimits | undefined {
 }
 
 /**
- * The due limits an action takes when one of its entries is corrected: they
- * are recalculated only when the corrected entry sets the due after the
- * correction, or the correction moves the setting to another entry. A
- * correction to an entry that does not set the due leaves limits alone, even
- * ones changed by hand since.
+ * The compliance fields an action's next due is worked out from: the date
+ * (which entry sets the due, and the day limit), the counters the intervals
+ * count from, and whether the entry ends the action. Every other field
+ * describes the work done, not the due.
+ */
+export const DUE_INPUT_FIELDS = [
+  "date",
+  "hours",
+  "cycles",
+  "landings",
+  "terminatedBy",
+] as const satisfies readonly (keyof ADCompliance)[];
+
+/**
+ * Whether a correction changes a field the due is worked out from.
+ *
+ * @param before - The entry as it stood.
+ * @param after - The correction that replaces it.
+ * @returns True when {@link DUE_INPUT_FIELDS} differ. Landings never recorded
+ *   read as left blank, and an entry that ends the action differs only by
+ *   whether it does, not by what it says ended it.
+ */
+export function changesDueInputs(before: ADCompliance, after: ADCompliance) {
+  return DUE_INPUT_FIELDS.some(
+    (k) => dueInput(before, k) !== dueInput(after, k),
+  );
+}
+
+/**
+ * The due limits an action takes when one of its entries is corrected. They
+ * are recalculated only when the correction changes what sets the due: the
+ * corrected entry sets it and a field in {@link DUE_INPUT_FIELDS} changed, or
+ * another entry takes over the setting. Any other correction, including one
+ * to the setter's evidence or mechanic, leaves all four limits as they are,
+ * even ones changed by hand since.
  *
  * @param t - The action.
  * @param entries - Its compliance as corrected before this correction, in the
@@ -115,7 +145,8 @@ export function dueFrom(t: ADTask, entry: ADCompliance): DueLimits | undefined {
  *   when the correction itself would set the due and lacks a counter; "This
  *   correction would make the entry of <date> set the next due, and it lacks
  *   the <counters> the interval needs. Correct that entry first." when
- *   another entry would, and lacks one.
+ *   another entry would, and lacks one. Neither is thrown where the limits
+ *   are not recalculated.
  */
 export function dueAfterCorrection(
   t: ADTask,
@@ -126,8 +157,9 @@ export function dueAfterCorrection(
   const before = dueSettingEntry(entries);
   const after = dueSettingEntry(entries.map((h, i) => (i === at ? entry : h)));
   if (!after || !hasInterval(t) || after.terminatedBy) return undefined;
-  if (after !== entry && before && originalOf(after) === originalOf(before))
-    return undefined;
+  const takenOver = !before || originalOf(after) !== originalOf(before);
+  const setterChanged = after === entry && changesDueInputs(entries[at], entry);
+  if (!takenOver && !setterChanged) return undefined;
   const missing = missingDueCounters(t, after);
   if (missing.length && after === entry)
     throw new Rejection(MISSING_COUNTER_MESSAGE);
@@ -141,6 +173,11 @@ export function dueAfterCorrection(
 // Every correction names its original entry, so the latest one wins.
 function originalOf(h: ADCompliance) {
   return h.corrects ?? h.uuid;
+}
+
+// A value of a due input as corrections compare it.
+function dueInput(h: ADCompliance, key: (typeof DUE_INPUT_FIELDS)[number]) {
+  return key === "terminatedBy" ? !!h.terminatedBy : (h[key] ?? null);
 }
 
 // "hours", "hours and cycles", "hours, cycles and landings".

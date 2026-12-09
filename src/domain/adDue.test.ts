@@ -8,6 +8,8 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  changesDueInputs,
+  DUE_INPUT_FIELDS,
   dueAfterCorrection,
   dueFrom,
   dueSettingEntry,
@@ -15,7 +17,12 @@ import {
   MISSING_COUNTER_MESSAGE,
   missingDueCounters,
 } from "./adDue";
-import { blankADTask, type ADCompliance, type ADTask } from "./airworthiness";
+import {
+  adComplianceSchema,
+  blankADTask,
+  type ADCompliance,
+  type ADTask,
+} from "./airworthiness";
 import { Rejection } from "./rejection";
 
 const TASK = "11111111-1111-4111-8111-111111111111";
@@ -173,6 +180,88 @@ describe("dueFrom", () => {
   });
 });
 
+describe("DUE_INPUT_FIELDS", () => {
+  const EVERY_INTERVAL = action({
+    intervalDays: 30,
+    intervalHours: 100,
+    intervalCycles: 50,
+    intervalLandings: 20,
+  });
+  // Every field of the stored entry has a value, so each can be varied.
+  const SAMPLE = entry({
+    corrects: crypto.randomUUID(),
+    correctionReason: "Wrong logbook page",
+  });
+  const TIED = entry({ date: SAMPLE.date });
+
+  function varied(key: keyof ADCompliance): ADCompliance {
+    const value = SAMPLE[key];
+    if (key === "date") return { ...SAMPLE, date: "2026-01-11" };
+    if (typeof value === "number") return { ...SAMPLE, [key]: value + 1 };
+    if (typeof value === "string") return { ...SAMPLE, [key]: value + "x" };
+    throw new Error(`Give the sample entry a value for ${key}.`);
+  }
+  // What the due rules make of an entry: its limits, and whether it beats a
+  // tied entry recorded after it.
+  function outcome(h: ADCompliance) {
+    let limits: unknown;
+    try {
+      limits = dueFrom(EVERY_INTERVAL, h);
+    } catch (error) {
+      limits = String(error);
+    }
+    return JSON.stringify([limits, dueSettingEntry([h, TIED])?.uuid]);
+  }
+
+  it("names exactly the entry fields that change what the due rules give", () => {
+    expect(Object.keys(SAMPLE).sort()).toEqual(
+      Object.keys(adComplianceSchema.shape).sort(),
+    );
+    const feeding = Object.keys(SAMPLE).filter(
+      (key) => outcome(varied(key as keyof ADCompliance)) !== outcome(SAMPLE),
+    );
+    expect(feeding.sort()).toEqual([...DUE_INPUT_FIELDS].sort());
+  });
+});
+
+describe("changesDueInputs", () => {
+  it.each([
+    ["date", { date: "2026-01-11" }],
+    ["hours", { hours: 1001 }],
+    ["hours made blank", { hours: null }],
+    ["cycles", { cycles: 501 }],
+    ["landings", { landings: 301 }],
+    ["landings made blank", { landings: null }],
+    ["the action ended", { terminatedBy: "Replaced per (h)" }],
+  ])("is true when a correction changes the %s", (_name, patch) => {
+    expect(changesDueInputs(entry(), entry(patch))).toBe(true);
+  });
+
+  it.each([
+    ["the method", { method: "Inspected again" }],
+    ["the service bulletin", { serviceBulletin: "SB 12-3" }],
+    ["the work order", { workOrderUuid: "wo-1" }],
+    ["the mechanic", { mechanic: "Another mechanic" }],
+    ["the certificate", { certificate: "99999" }],
+    ["the evidence", { evidence: "Logbook page 43" }],
+  ])("is false when a correction changes only the %s", (_name, patch) => {
+    expect(changesDueInputs(entry(), entry(patch))).toBe(false);
+  });
+
+  it("reads landings never recorded as landings left blank, and an ended action by whether it ends", () => {
+    expect(
+      changesDueInputs(
+        entry({ landings: undefined }),
+        entry({ landings: null }),
+      ),
+    ).toBe(false);
+    const ended = entry({ terminatedBy: "Replaced per (h)" });
+    expect(
+      changesDueInputs(ended, entry({ terminatedBy: "Replaced per (j)" })),
+    ).toBe(false);
+  });
+});
+
 describe("hasInterval", () => {
   it("is true for any one repeat interval and false for none", () => {
     expect(hasInterval(action())).toBe(false);
@@ -202,6 +291,12 @@ const correction = (
 });
 const MISSING_HOURS =
   "This correction would make the entry of 2026-01-10 set the next due, and it lacks the hours the interval needs. Correct that entry first.";
+const LIMITS_FROM_E2 = {
+  dueDate: "2027-03-10",
+  dueHours: 1200,
+  dueCycles: null,
+  dueLandings: null,
+};
 const LIMITS_FROM_E1 = {
   dueDate: "2027-01-10",
   dueHours: 1100,
@@ -243,6 +338,27 @@ describe("dueAfterCorrection", () => {
       dueCycles: null,
       dueLandings: null,
     });
+  });
+
+  it("leaves every limit alone when the correction to the setter changes only what describes the work", () => {
+    expect(after(1, { evidence: "Logbook page 43" })).toBeUndefined();
+    expect(after(1, { method: "Inspected again" })).toBeUndefined();
+    expect(after(1, { mechanic: "Another mechanic" })).toBeUndefined();
+    expect(after(1, { certificate: "99999" })).toBeUndefined();
+    expect(after(1, { serviceBulletin: "SB 12-3" })).toBeUndefined();
+    expect(after(1, { workOrderUuid: "wo-1" })).toBeUndefined();
+  });
+
+  it("recalculates when the correction to the setter changes a counter it feeds the due", () => {
+    expect(after(1, { cycles: 510 })).toEqual(LIMITS_FROM_E2);
+    expect(after(1, { landings: 310 })).toEqual(LIMITS_FROM_E2);
+  });
+
+  it("does not refuse a note-only correction of a setter that lacks a counter, since nothing is recalculated", () => {
+    const bare = entry({ date: "2026-03-10", hours: null });
+    expect(
+      after(1, { evidence: "Logbook page 43" }, [E1, bare]),
+    ).toBeUndefined();
   });
 
   it("leaves the limits alone when another entry sets the due before and after", () => {
