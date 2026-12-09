@@ -13,6 +13,7 @@ import { convexTest } from "convex-test";
 import { it, expect } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
+import type { MutationCtx } from "./_generated/server";
 import { demoSnapshot } from "../src/data/demo";
 import {
   adAuditRecord,
@@ -323,6 +324,66 @@ it("refuses an AD uuid another Flight Program holds, and writes nothing", async 
   expect(await stored()).toEqual(before);
 });
 
+// Characterizes current behaviour (ADR-0027, rule C2): who may correct
+// compliance changes, the tenant handling does not.
+it("refuses a compliance correction on another Flight Program's AD or without maintenance, writing nothing", async () => {
+  const t = convexTest(schema, modules),
+    s = demoSnapshot();
+  const aircraftUuid = s.aircraft[0].uuid;
+  const ad = trackedAD(aircraftUuid);
+  const foreign = { ...trackedAD("other-aircraft"), programUuid: "other" };
+  const subjects = await t.run(async (ctx) => {
+    for (const a of s.aircraft) await ctx.db.insert("aircraft", a);
+    await ctx.db.insert("programs", s.programs![0]);
+    await ctx.db.insert("airworthiness", {
+      uuid: foreign.uuid,
+      aircraftUuid: "other-aircraft",
+      programUuid: "other",
+      payload: JSON.stringify(foreign),
+    });
+    return {
+      mechanic: await memberOf(ctx, ["read", "maintenance"]),
+      reader: await memberOf(ctx, ["read"]),
+    };
+  });
+  const send = (subject: string, command: object) =>
+    t.withIdentity({ subject }).mutation(api.airworthiness.save, {
+      programUuid: "demo-program",
+      payload: JSON.stringify(command),
+    });
+  await send(subjects.mechanic, { kind: "save", record: ad });
+  const entry = complianceAt(ad.tasks[0].uuid, 2300);
+  await send(subjects.mechanic, {
+    kind: "comply",
+    uuid: ad.uuid,
+    version: 1,
+    entry,
+  });
+  const correction = (uuid: string) => ({
+    kind: "correct",
+    uuid,
+    version: 2,
+    corrects: entry.uuid,
+    reason: "Hours copied from the wrong logbook page",
+    entry: { ...entry, uuid: crypto.randomUUID(), hours: 2290 },
+  });
+  const stored = () =>
+    t.run(async (ctx) => ({
+      ads: await ctx.db.query("airworthiness").collect(),
+      audit: await ctx.db.query("audit").collect(),
+    }));
+  const before = await stored();
+  await expect(
+    send(subjects.reader, correction(ad.uuid)),
+  ).rejects.toMatchObject({
+    data: "Aircraft maintenance permission required.",
+  });
+  await expect(
+    send(subjects.mechanic, correction(foreign.uuid)),
+  ).rejects.toMatchObject({ data: "AD not found." });
+  expect(await stored()).toEqual(before);
+});
+
 it("writes one ad.import row per changed AD, in the order of the entries", async () => {
   const t = convexTest(schema, modules),
     s = demoSnapshot();
@@ -520,6 +581,32 @@ function complianceAt(taskUuid: string, hours: number) {
     recordedAt: 0,
     recordedBy: "",
   };
+}
+
+// A member of the demo program with the given permissions on every aircraft,
+// signed in; returns the identity subject.
+async function memberOf(
+  ctx: MutationCtx,
+  permissions: ("read" | "maintenance")[],
+) {
+  const group = await ctx.db.insert("groups", {
+    programUuid: "demo-program",
+    name: "AD members",
+    aircraftIds: [],
+    permissions,
+  });
+  const id = await ctx.db.insert("users", {
+    active: true,
+    isAdmin: false,
+    name: "Member",
+    groupIds: [group],
+    activeProgramUuid: "demo-program",
+  });
+  const session = await ctx.db.insert("authSessions", {
+    userId: id,
+    expirationTime: Date.now() + 86400000,
+  });
+  return `${id}|${session}`;
 }
 
 // Stores the demo aircraft and program, and signs in a system administrator

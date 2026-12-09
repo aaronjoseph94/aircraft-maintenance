@@ -22,6 +22,7 @@ import {
   type ADCompliance,
 } from "./airworthiness";
 import { localDate, type Snapshot } from "./model";
+import type { WorkOrder } from "./workOrders";
 
 const DAY_MS = 86_400_000;
 const today = localDate();
@@ -132,6 +133,26 @@ function asProgramAdmin(s: Snapshot) {
     },
   ];
   s.user = { ...s.user, isAdmin: false, groupIds: ["pa"] };
+}
+// Maintenance on one aircraft only, or none: a group that reads but does not
+// maintain.
+function asMemberOf(s: Snapshot, aircraftIds: string[], maintains: boolean) {
+  s.groups = [
+    ...s.groups,
+    {
+      id: "member",
+      name: "Member",
+      programUuid: "demo-program",
+      aircraftIds,
+      permissions: maintains ? ["read", "maintenance"] : ["read"],
+    },
+  ];
+  s.user = { ...s.user, isAdmin: false, groupIds: ["member"] };
+}
+function withWorkOrder(s: Snapshot, aircraftUuid: string, status: string) {
+  const order = { uuid: "wo-x", aircraftUuid, status, tasks: [] };
+  s.workOrders = [order as unknown as WorkOrder];
+  return order.uuid;
 }
 /** One imported AD, awaiting its first review. */
 function importForReview() {
@@ -270,6 +291,74 @@ describe("AD compliance corrections", () => {
     });
     expect(current(s).history[0]).not.toHaveProperty("corrects");
     expect(current(s).history[0]).not.toHaveProperty("correctionReason");
+  });
+});
+
+// Characterizes current behaviour: these refusals hold before and after a
+// correction stops depending on its neighbours (ADR-0027, rules C2 and C4).
+describe("AD compliance correction refusals that stay", () => {
+  const MAINTENANCE = "Aircraft maintenance permission required.";
+  it.each([
+    ["no maintenance permission", (s: Snapshot) => asMemberOf(s, [], false)],
+    [
+      "maintenance on another aircraft only",
+      (s: Snapshot) => asMemberOf(s, [s.aircraft[1].uuid], true),
+    ],
+  ])("refuses a member with %s, keeping the history", (_name, becomes) => {
+    const { s } = setup();
+    const original = comply(s);
+    const before = structuredClone(current(s));
+    becomes(s);
+    expect(() => correct(s, original.uuid, { hours: 2330 })).toThrow(
+      MAINTENANCE,
+    );
+    expect(current(s)).toEqual(before);
+  });
+  it.each([
+    [
+      "a future date",
+      { date: "2999-01-01" },
+      "Completion date cannot be in the future.",
+    ],
+    [
+      "a date before 17 December 1903",
+      { date: "1903-12-16" },
+      "Completion date cannot be before 17 December 1903. Check the year.",
+    ],
+    [
+      "a work order that does not exist",
+      { workOrderUuid: "missing" },
+      "Select an appropriate work order for this aircraft.",
+    ],
+  ])("refuses a correction with %s, keeping the history", (_n, patch, text) => {
+    const { s } = setup();
+    const original = comply(s);
+    const before = structuredClone(current(s));
+    expect(() => correct(s, original.uuid, patch)).toThrow(text);
+    expect(current(s)).toEqual(before);
+  });
+  it.each([
+    ["another aircraft's work order", 1, "open"],
+    ["a cancelled work order", 0, "cancelled"],
+  ])("refuses %s", (_name, aircraftIndex, status) => {
+    const { s } = setup();
+    const original = comply(s);
+    const order = withWorkOrder(s, s.aircraft[aircraftIndex].uuid, status);
+    const before = structuredClone(current(s));
+    expect(() => correct(s, original.uuid, { workOrderUuid: order })).toThrow(
+      "Select an appropriate work order for this aircraft.",
+    );
+    expect(current(s)).toEqual(before);
+  });
+  it("refuses a correction of an entry on another action and of one that is not there", () => {
+    const { s } = setup();
+    const original = comply(s);
+    expect(() =>
+      correct(s, original.uuid, { taskUuid: crypto.randomUUID() }),
+    ).toThrow("A correction must be for the same required action.");
+    expect(() => correct(s, crypto.randomUUID(), { hours: 2330 })).toThrow(
+      "Compliance entry not found.",
+    );
   });
 });
 
