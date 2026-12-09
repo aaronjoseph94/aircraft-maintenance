@@ -160,11 +160,10 @@ function EditNotes({
   initial: Aircraft;
   typed?: FormData;
 }) {
+  const review = useCorrectionReview(form, initial, typed);
   return (
     <>
-      <AircraftCorrectionNotice
-        review={correctionReview(form, initial, typed)}
-      />
+      <AircraftCorrectionNotice review={review} />
       <p className="muted">
         Counter changes are logged apart from flights. Components keep their
         usage.
@@ -295,6 +294,19 @@ function useFleet() {
 
 type AircraftFormState = ReturnType<typeof useAircraftForm>;
 
+// What the aircraft is read from besides the typed fields: the form's states,
+// without its setters, so a memo can hold on to them.
+type TypedForm = Pick<
+  AircraftFormState,
+  | "s"
+  | "meter"
+  | "adjustment"
+  | "turbine"
+  | "helicopter"
+  | "flightTimeLog"
+  | "readings"
+>;
+
 function useAircraftForm(initial?: Aircraft) {
   const { s, writable, save } = useFleet();
   const [meter, setMeter] = useState<Meter>(initial?.meter ?? "hobbs");
@@ -350,10 +362,41 @@ function keptAdjustment(total: number | undefined, reading: string) {
   }
 }
 
+// What the typed totals fall below. The review clones the workspace and runs
+// the save, which the form would repeat on every render, so it is worked out
+// again only when the typed fields, the form's states or the workspace change.
+function useCorrectionReview(
+  form: AircraftFormState,
+  initial: Aircraft,
+  typed?: FormData,
+) {
+  const { s, meter, adjustment, turbine, helicopter, flightTimeLog } = form;
+  const { cyclic, hobbs, tach } = form.readings;
+  const logReading = form.readings.flightTimeLog;
+  return useMemo(() => {
+    const readings = { flightTimeLog: logReading, cyclic, hobbs, tach };
+    const fields = { s, meter, adjustment, turbine, helicopter, flightTimeLog };
+    return correctionReview({ ...fields, readings }, initial, typed);
+  }, [
+    s,
+    meter,
+    adjustment,
+    turbine,
+    helicopter,
+    flightTimeLog,
+    logReading,
+    cyclic,
+    hobbs,
+    tach,
+    initial,
+    typed,
+  ]);
+}
+
 // What the typed totals fall below, once a counter differs from the stored
 // aircraft: editing a name or a status reviews no records.
 function correctionReview(
-  form: AircraftFormState,
+  form: TypedForm,
   initial: Aircraft,
   typed?: FormData,
 ) {
@@ -364,11 +407,7 @@ function correctionReview(
 
 // A reading or adjustment still being typed makes no command yet, and the
 // form's validation reports why on save.
-function commandBeingTyped(
-  d: FormData,
-  form: AircraftFormState,
-  initial: Aircraft,
-) {
+function commandBeingTyped(d: FormData, form: TypedForm, initial: Aircraft) {
   try {
     return aircraftSaveCommand(d, form, initial);
   } catch (error) {
@@ -383,7 +422,7 @@ function countersChanged(input: AircraftInput, initial: Aircraft) {
 
 function aircraftSaveCommand(
   d: FormData,
-  form: AircraftFormState,
+  form: TypedForm,
   initial?: Aircraft,
 ): Extract<FleetCommand, { action: "aircraft.save" }> {
   return {
@@ -398,7 +437,7 @@ function aircraftSaveCommand(
 // option is on; otherwise the stored reading is kept.
 function aircraftFromForm(
   d: FormData,
-  form: AircraftFormState,
+  form: TypedForm,
   initial?: Aircraft,
 ): AircraftInput {
   const { flightTimeLog, helicopter, readings } = form;
@@ -425,11 +464,7 @@ function aircraftFromForm(
   };
 }
 
-function countersFromForm(
-  d: FormData,
-  form: AircraftFormState,
-  initial?: Aircraft,
-) {
+function countersFromForm(d: FormData, form: TypedForm, initial?: Aircraft) {
   return {
     programUuid: initial?.programUuid ?? form.s.activeProgramUuid,
     meter: form.meter,

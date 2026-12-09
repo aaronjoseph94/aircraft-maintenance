@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins how the aircraft form keeps total time across meters
  *   and which readings it saves, the caution it shows when the typed totals
- *   fall below recorded values, what an aircraft row lists, the status
+ *   fall below recorded values (worked out again only when they or the
+ *   workspace change), what an aircraft row lists, the status
  *   strip's count per status, who may add aircraft and edit programs, and
  *   what a program transfer offers.
  * Layer: Test. Vitest suite; never shipped in the build.
@@ -14,6 +15,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot, demoWorkspace } from "../data/demo";
 import type { Component } from "../domain/components";
+import { reviewAircraftCorrection } from "../domain/aircraftCorrectionReview";
 import { hoursField } from "../domain/readings";
 import type { Aircraft, Inspection, Snapshot } from "../domain/model";
 import { AircraftForm, AircraftPage, ProgramsPage } from "./Fleet";
@@ -25,6 +27,10 @@ const hooks = vi.hoisted(() => ({
   updates: [] as unknown[][],
   changes: new Map<string, (e: unknown) => void>(),
   submit: undefined as ((d: FormData) => Promise<void>) | undefined,
+  // When set, useMemo keeps its values from one render to the next, as React
+  // does for a component that renders again, by order and dependencies.
+  memos: undefined as { deps: unknown[]; value: unknown }[] | undefined,
+  memoSlot: 0,
 }));
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
@@ -35,7 +41,23 @@ vi.mock("react", async (original) => {
     const update = (next: unknown) => hooks.updates[slot].push(next);
     return [hooks.seeds.shift(), update];
   };
-  return { ...react, useState };
+  const useMemo = (make: () => unknown, deps: unknown[]) => {
+    if (!hooks.memos) return react.useMemo(make, deps);
+    const slot = hooks.memoSlot++;
+    const kept = hooks.memos[slot];
+    if (kept?.deps.every((d, i) => Object.is(d, deps[i]))) return kept.value;
+    hooks.memos[slot] = { deps, value: make() };
+    return hooks.memos[slot].value;
+  };
+  return { ...react, useState, useMemo };
+});
+vi.mock("../domain/aircraftCorrectionReview", async (original) => {
+  const real =
+    await original<typeof import("../domain/aircraftCorrectionReview")>();
+  return {
+    ...real,
+    reviewAircraftCorrection: vi.fn(real.reviewAircraftCorrection),
+  };
 });
 // Tests compile JSX for development, so controls are seen in jsxDEV.
 vi.mock("react/jsx-dev-runtime", async (original) => {
@@ -117,7 +139,13 @@ beforeEach(() => {
     programs: [...base.programs!, SECOND],
   } as Snapshot;
   workspace.online = true;
-  Object.assign(hooks, { seeds: [], updates: [], submit: undefined });
+  Object.assign(hooks, {
+    seeds: [],
+    updates: [],
+    submit: undefined,
+    memos: undefined,
+    memoSlot: 0,
+  });
   hooks.changes.clear();
   fleet.mockClear();
 });
@@ -142,6 +170,7 @@ function form(
     ...(typed?.readings ?? READINGS),
     ...(typed ? [typed.data] : []),
   ];
+  hooks.memoSlot = 0;
   return renderToStaticMarkup(
     createElement(AircraftForm, { initial, onDone: () => {} }),
   );
@@ -279,6 +308,28 @@ describe("the caution on the edit form", () => {
     expect(edit()).toContain(
       "Could not be checked against these totals: A, B, C, D, E and 1 more. Correct them under Inspections.",
     );
+  });
+
+  // The review clones the workspace and runs the save: about 12 ms per MB of
+  // snapshot, and the form renders on every key.
+  it("works the review out again only when what was typed, or the workspace, changed", () => {
+    workspace.snapshot.inspections = [inspection("Phase 2", 200)];
+    hooks.memos = [];
+    const review = vi.mocked(reviewAircraftCorrection);
+    review.mockClear();
+    const state = typed();
+    edit(state);
+    edit(state);
+    expect(review).toHaveBeenCalledTimes(1);
+    const other = typed(LOWERED, { model: "Other" });
+    expect(edit(other)).toContain(CAUTION);
+    edit(other);
+    expect(review).toHaveBeenCalledTimes(2);
+    workspace.snapshot = { ...workspace.snapshot };
+    edit(other);
+    expect(review).toHaveBeenCalledTimes(3);
+    edit({ data: other.data, readings: ["99.0", ...other.readings.slice(1)] });
+    expect(review).toHaveBeenCalledTimes(4);
   });
 
   it("keeps its live region on the form before any text arrives", () => {
