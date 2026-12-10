@@ -89,7 +89,7 @@ describe("isTokenCount", () => {
 
 describe("meteredUsage", () => {
   it("meters a call by the counts the provider reported", () => {
-    expect(meteredUsage(120, 30, 9999)).toEqual({
+    expect(meteredUsage(120, 30, "x".repeat(9999))).toEqual({
       usage: { inputTokens: 120, outputTokens: 30 },
       reported: true,
     });
@@ -107,19 +107,27 @@ describe("meteredUsage", () => {
     ["a missing output", 120, undefined],
     ["no usage at all", undefined, undefined],
   ])("meters %s by the estimate", (_name, input, output) => {
-    expect(meteredUsage(input, output, 3000)).toEqual({
+    expect(meteredUsage(input, output, "x".repeat(3000))).toEqual({
       usage: { inputTokens: 1000, outputTokens: 4096 },
       reported: false,
     });
   });
 
-  it("estimates input at one token per three characters, rounded up", () => {
-    const estimate = (chars: number) =>
-      meteredUsage(undefined, undefined, chars).usage.inputTokens;
-    expect(estimate(0)).toBe(0);
-    expect(estimate(3)).toBe(1);
-    expect(estimate(4)).toBe(2);
-    expect(estimate(10)).toBe(4);
+  const estimate = (body: string) =>
+    meteredUsage(undefined, undefined, body).usage.inputTokens;
+
+  // The estimate before it counted bytes: an ASCII body must not change.
+  it("estimates an ASCII body at one token per three characters, rounded up", () => {
+    expect(estimate("")).toBe(0);
+    expect(estimate("x".repeat(3))).toBe(1);
+    expect(estimate("x".repeat(4))).toBe(2);
+    expect(estimate("x".repeat(10))).toBe(4);
+  });
+
+  it("estimates by UTF-8 bytes: three for a CJK character, four for an emoji", () => {
+    expect(estimate("\u5b57".repeat(22_000))).toBe(22_000);
+    expect(estimate("\u{1F600}".repeat(1000))).toBe(1334);
+    expect(estimate("\u00e9".repeat(3))).toBe(2);
   });
 });
 

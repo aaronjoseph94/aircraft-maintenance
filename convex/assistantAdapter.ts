@@ -48,8 +48,10 @@ export const MAX_ECHOED_TURN_CHARS = 2 * MAX_TOOL_RESULT_CHARS;
 export const MAX_REPORTED_TOKENS = 10_000_000;
 // Errs high on purpose: English averages about four characters a token, and
 // JSON, ids and tool results take more tokens per character, so a call whose
-// usage cannot be trusted is rarely undercounted.
-const ESTIMATE_CHARS_PER_TOKEN = 3;
+// usage cannot be trusted is rarely undercounted. It counts UTF-8 bytes, not
+// characters: dense scripts take more tokens a character than English, and
+// they take more bytes (three for a CJK character, four for an emoji).
+const ESTIMATE_BYTES_PER_TOKEN = 3;
 
 // UTF-16 code units 0xD800 to 0xDBFF open a two-unit character.
 const HIGH_SURROGATE_MIN = 0xd800;
@@ -192,13 +194,13 @@ export function isTokenCount(value: unknown): value is number {
  *
  * @param input - The reported input tokens, as the answer held them.
  * @param output - The reported output tokens, as the answer held them.
- * @param requestChars - The length of the request body, for the estimate.
+ * @param requestBody - The request body as sent, for the estimate.
  * @returns The usage, and whether it is the provider's own.
  */
 export function meteredUsage(
   input: unknown,
   output: unknown,
-  requestChars: number,
+  requestBody: string,
 ): { usage: TokenUsage; reported: boolean } {
   if (isTokenCount(input) && isTokenCount(output))
     return {
@@ -206,7 +208,7 @@ export function meteredUsage(
       reported: true,
     };
   return {
-    usage: estimatedUsage(requestChars),
+    usage: estimatedUsage(requestBody),
     reported: false,
   };
 }
@@ -250,9 +252,10 @@ export function unusableTurn(usage: TokenUsage): AssistantTurn {
   return { text: "", toolCalls: [], stop: "unusable", usage };
 }
 
-function estimatedUsage(requestChars: number): TokenUsage {
+function estimatedUsage(requestBody: string): TokenUsage {
+  const bytes = new TextEncoder().encode(requestBody).length;
   return {
-    inputTokens: Math.ceil(requestChars / ESTIMATE_CHARS_PER_TOKEN),
+    inputTokens: Math.ceil(bytes / ESTIMATE_BYTES_PER_TOKEN),
     outputTokens: ASSISTANT_MAX_OUTPUT_TOKENS,
   };
 }

@@ -105,7 +105,7 @@ export function openAiConversation(
         [outputLimitField]: ASSISTANT_MAX_OUTPUT_TOKENS,
       });
       const answer = await postCompletion(start, body);
-      const read = readCompletion(answer, body.length);
+      const read = readCompletion(answer, body);
       if (read.wire) messages.push(read.wire);
       return read.turn;
     },
@@ -143,12 +143,12 @@ interface CompletionRead {
   wire?: ChatMessage;
 }
 
-function readCompletion(answer: unknown, requestChars: number): CompletionRead {
+function readCompletion(answer: unknown, requestBody: string): CompletionRead {
   const counts = usageSchema.safeParse(answer);
   const metered = meteredUsage(
     counts.data?.usage?.prompt_tokens,
     counts.data?.usage?.completion_tokens,
-    requestChars,
+    requestBody,
   );
   const completion = completionSchema.safeParse(answer);
   if (!completion.success || !metered.reported)

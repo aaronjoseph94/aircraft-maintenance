@@ -1474,6 +1474,23 @@ describe("ask: what is metered", () => {
     expect(second.inputTokens).toBeGreaterThan(first.inputTokens);
   });
 
+  it("meters an unusable answer by the bytes of the request, so dense earlier turns are not undercounted", async () => {
+    const cjk = (length: number) => "\u5b57".repeat(length);
+    const dense = Array.from({ length: 3 }, () => ({
+      question: cjk(2000),
+      answer: cjk(4000),
+    }));
+    stubModel([{ text: "ok", usage: undefined }]);
+    await expectRefused(ask("pilot", cjk(2000), PROGRAM, dense), UNREACHABLE);
+    const bytes = new TextEncoder().encode(
+      JSON.stringify(calls[0].body),
+    ).length;
+    const { inputTokens } = await ledgerOf("pilot");
+    expect(inputTokens).toBe(Math.ceil(bytes / 3));
+    // 20,000 characters of three bytes each: at least a token apiece.
+    expect(inputTokens).toBeGreaterThanOrEqual(20_000);
+  });
+
   it("stores no question or answer text anywhere", async () => {
     stubModel([{ text: `Here: ${ANSWER_MARKER}` }]);
     await ask("pilot", `${QUESTION} ${QUESTION_MARKER}`);
