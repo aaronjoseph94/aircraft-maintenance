@@ -34,6 +34,10 @@ import { DEFAULT_ASSISTANT_SETTINGS } from "../src/domain/assistantSettings";
 import { DEFAULT_TRACKING_SETTINGS } from "../src/domain/tracking";
 import { pngOf } from "../tests/fixtures/brandImages";
 import { FILE_LINKS } from "../tests/fixtures/fileLinks";
+import {
+  NO_GROUP_ANSWERS,
+  NO_GROUP_REFUSALS,
+} from "../tests/fixtures/noGroupOutcomes";
 
 const modules = import.meta.glob([
   "./**/*.ts",
@@ -287,6 +291,25 @@ const PUSH_SUBSCRIPTION = {
   endpoint: "https://fcm.googleapis.com/fcm/send/b-device",
   keys: { p256dh: "p".repeat(87), auth: "a".repeat(22) },
 };
+
+const REFUSAL_OF: Record<string, string> = Object.fromEntries(
+  Object.entries(NO_GROUP_REFUSALS).flatMap(([message, fns]) =>
+    fns.map((fn) => [fn, message]),
+  ),
+);
+// The snapshot of a member with no program: every list empty but themselves.
+const EMPTY_VIEW = expect.objectContaining({
+  aircraft: [],
+  flights: [],
+  discrepancies: [],
+  inspections: [],
+  audit: [],
+  groups: [],
+  programs: [],
+  management: [],
+  workOrders: [],
+  costs: [],
+});
 
 const CASES: Case[] = [
   callQuery(api.operations.snapshot, "its own snapshot", () => ({})).returns(
@@ -1080,6 +1103,47 @@ describe("B's board member", () => {
   });
 });
 
+// A member of B who holds no group has no Flight Program, so every call that
+// needs one is refused and their snapshot is empty. Characterizes current
+// behaviour: this is the answer a retired board group's member must also get
+// (ADR-0026), so the table in noGroupOutcomes.ts is recorded before any
+// access rule changes.
+describe("a member of B with no group", () => {
+  let world: Awaited<ReturnType<typeof seedWorld>>;
+  let before: Dump;
+
+  beforeAll(async () => {
+    world = await seedWorld(false, "none");
+    before = await dumpDatabase(world.t);
+  });
+
+  it("records an answer for every case and no other function", () => {
+    const recorded = [
+      ...Object.values(NO_GROUP_REFUSALS).flat(),
+      ...NO_GROUP_ANSWERS,
+    ].sort();
+    expect(recorded).toEqual([...new Set(CASES.map((c) => c.fn))].sort());
+  });
+
+  it.each(CASES)("$fn: $target", async ({ fn, call }) => {
+    const outcome = await settle(call(world.attacker, world.a, world.me));
+    expect(outcome).toEqual(noGroupOutcome(fn));
+    expect(findNamesOfA(outcome, world.a, false)).toEqual([]);
+  });
+
+  it("reads a snapshot of only itself, with no program", async () => {
+    const view = (await world.attacker.query(api.operations.snapshot, {}))!;
+    expect(view.activeProgramUuid).toBeUndefined();
+    expect(view.members.map((m) => m.id)).toEqual([world.me]);
+    expect(view.tracking).toBeUndefined();
+    expect(filledCollections(view)).toEqual(["members"]);
+  });
+
+  it("changes, adds and deletes no row or file", async () => {
+    expect(listChanges(before, await dumpDatabase(world.t))).toEqual([]);
+  });
+});
+
 // An id that names A's record must be refused exactly
 // as one whose record is gone, and an anonymous caller must meet the session
 // check before any read, or either could tell that A's record exists.
@@ -1298,6 +1362,23 @@ function settle(call: Promise<unknown>): Promise<Outcome> {
   );
 }
 
+// What a member with no group gets from a case's function: the recorded
+// refusal, an empty fleet-position list, or a snapshot with nothing in it.
+function noGroupOutcome(fn: string): Outcome {
+  if (fn === "operations:snapshot") return { returned: EMPTY_VIEW };
+  if (fn === "trackingFleet:positions") return { returned: [] };
+  return { refused: REFUSAL_OF[fn] };
+}
+
+// The snapshot's lists that hold something: for a member with no program,
+// only the member themselves.
+function filledCollections(view: object): string[] {
+  return Object.entries(view)
+    .filter(([, value]) => Array.isArray(value) && value.length > 0)
+    .map(([name]) => name)
+    .sort();
+}
+
 function readMessage(error: unknown): string {
   if (error instanceof ConvexError) return String(error.data);
   return error instanceof Error ? error.message : String(error);
@@ -1438,7 +1519,7 @@ function stripSystemFields<T extends { _id: string; _creationTime: number }>(
 
 async function seedWorld(
   memberOfA: boolean,
-  role: "admin" | "board" = "admin",
+  role: "admin" | "board" | "none" = "admin",
 ) {
   const t = convexTest(schema, modules);
   await seedSampleProgram(t);
@@ -1448,7 +1529,8 @@ async function seedWorld(
     await addFilesOfA(ctx, alice.id);
     await switchTrackingOn(ctx);
     const own = role === "board" ? groups.bBoard : groups.bAdmins;
-    const attackerGroups = memberOfA ? [own, groups.aReaders] : [own];
+    const mine = role === "none" ? [] : [own];
+    const attackerGroups = memberOfA ? [...mine, groups.aReaders] : mine;
     const email = "attacker@example.test";
     const attacker = await addUser(ctx, email, attackerGroups, PROGRAM_B);
     return { alice, attacker };
