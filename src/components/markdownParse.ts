@@ -133,6 +133,8 @@ const APP_PATH = /^\/(?!\/)[\w\-./~?#=&%+]*$/;
 // of. "2*3*4" and "snake_case_name" are one word each, so no mark inside them
 // opens or closes emphasis; "a *word* b" and "(*word*)" are not inside a word.
 const WORD_CHARACTER = /[\p{L}\p{M}\p{N}_]/u;
+// Emphasis may not start or end on one: the characters String.trim removes.
+const WHITESPACE = /\s/;
 const ESCAPABLE = /[\\`*_[\]()#+\-.!|>]/;
 // Stands in for "\|" while a table row splits. cleanMarkdownSource removes
 // every U+0000 first, so it cannot collide with the answer's own text.
@@ -779,14 +781,16 @@ interface TokenMemo {
   at: number;
 }
 
-interface LinkScan {
+interface InlineScan {
   closeLabel: TokenMemo;
   closeUrl: TokenMemo;
+  /** Where the run of one repeated character at each position ends; lazy. */
+  runEnds: Int32Array | null;
 }
 
 function inlineNodes(text: string, ctx: ParseContext): Inline[] {
   const out: Inline[] = [];
-  const scan = newLinkScan();
+  const scan = newInlineScan();
   let i = 0;
   while (i < text.length) {
     const match = matchInlineAt(text, i, ctx, scan);
@@ -805,7 +809,7 @@ function matchInlineAt(
   text: string,
   i: number,
   ctx: ParseContext,
-  scan: LinkScan,
+  scan: InlineScan,
 ): InlineMatch | null {
   const char = text[i];
   if (char === "\\" && ESCAPABLE.test(text[i + 1] ?? ""))
@@ -814,7 +818,7 @@ function matchInlineAt(
   if (char === "`") return matchCode(text, i);
   if (char === "!" && text[i + 1] === "[") return matchImage(text, i, scan);
   if (char === "[") return matchLink(text, i, ctx, scan);
-  if (char === "*" || char === "_") return matchEmphasis(text, i, ctx);
+  if (char === "*" || char === "_") return matchEmphasis(text, i, ctx, scan);
   return null;
 }
 
@@ -831,7 +835,7 @@ function matchLink(
   text: string,
   i: number,
   ctx: ParseContext,
-  scan: LinkScan,
+  scan: InlineScan,
 ): InlineMatch | null {
   if (ctx.inlineDepth >= MAX_INLINE_DEPTH) return null;
   const parts = splitLink(text, i, scan);
@@ -863,7 +867,7 @@ function linkTarget(url: string): SafeHref | null {
 function matchImage(
   text: string,
   i: number,
-  scan: LinkScan,
+  scan: InlineScan,
 ): InlineMatch | null {
   const parts = splitLink(text, i + 1, scan);
   if (!parts) return null;
@@ -877,7 +881,11 @@ function matchImage(
 // Searching the whole rest of the text from every "[" is quadratic on a long
 // run of them, so each token is searched once per run and remembered (see
 // findToken); the window is then a comparison, not a scan.
-function splitLink(text: string, i: number, scan: LinkScan): LinkParts | null {
+function splitLink(
+  text: string,
+  i: number,
+  scan: InlineScan,
+): LinkParts | null {
   const limit = i + MAX_LINK_SPAN;
   const closeLabel = findToken(text, scan.closeLabel, i + 1);
   if (closeLabel < 0 || closeLabel >= limit) return null;
@@ -889,10 +897,11 @@ function splitLink(text: string, i: number, scan: LinkScan): LinkParts | null {
   return { label, url: target.trim(), end: closeUrl + 1 };
 }
 
-function newLinkScan(): LinkScan {
+function newInlineScan(): InlineScan {
   return {
     closeLabel: { token: "](", from: 0, at: NOT_SEARCHED },
     closeUrl: { token: ")", from: 0, at: NOT_SEARCHED },
+    runEnds: null,
   };
 }
 
@@ -907,26 +916,49 @@ function findToken(text: string, memo: TokenMemo, from: number): number {
   return memo.at;
 }
 
+// A mark closes at the end of the run that holds the first match of its
+// delimiter ("**due *soon***" closes on the run's last two marks), and a word
+// after that run refuses it. That depends on the run, not on which of its
+// marks is tried, so the run is measured once (see runEndAt) and the refusals
+// that need no copy of the inner text come first: re-walking a run from each of
+// its marks cost the square of the run's length.
 function matchEmphasis(
   text: string,
   i: number,
   ctx: ParseContext,
+  scan: InlineScan,
 ): InlineMatch | null {
   if (ctx.inlineDepth >= MAX_INLINE_DEPTH) return null;
   const char = text[i];
   if (isWordCharacter(text[i - 1])) return null;
   const delimiter = text[i + 1] === char ? char + char : char;
   const start = i + delimiter.length;
-  let close = text.indexOf(delimiter, start);
-  // In "**due *soon***" the closing pair is the run's last two marks.
-  while (close >= 0 && text[close + delimiter.length] === char) close++;
-  const inner = text.slice(start, close);
-  if (close <= start || inner.trim() !== inner) return null;
-  const end = close + delimiter.length;
-  if (isWordCharacter(text[end])) return null;
+  const found = text.indexOf(delimiter, start);
+  if (found < 0) return null;
+  const end = runEndAt(text, scan, found);
+  const close = end - delimiter.length;
+  if (close <= start || isWordCharacter(text[end])) return null;
+  if (WHITESPACE.test(text[start]) || WHITESPACE.test(text[close - 1]))
+    return null;
   const deeper = { ...ctx, inlineDepth: ctx.inlineDepth + 1 };
   const kind = delimiter.length === 2 ? "strong" : "em";
-  return { nodes: [{ kind, children: inlineNodes(inner, deeper) }], end };
+  const children = inlineNodes(text.slice(start, close), deeper);
+  return { nodes: [{ kind, children }], end };
+}
+
+// All runs of the text are measured in one backward pass the first time one is
+// asked for, so each run costs its length once however many of its marks are
+// tried as an opening.
+function runEndAt(text: string, scan: InlineScan, at: number): number {
+  scan.runEnds ??= measureRuns(text);
+  return scan.runEnds[at];
+}
+
+function measureRuns(text: string): Int32Array {
+  const ends = new Int32Array(text.length);
+  for (let i = text.length - 1; i >= 0; i--)
+    ends[i] = text[i] === text[i + 1] ? ends[i + 1] : i + 1;
+  return ends;
 }
 
 function isWordCharacter(char: string | undefined): boolean {
