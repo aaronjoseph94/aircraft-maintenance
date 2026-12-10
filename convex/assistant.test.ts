@@ -1276,6 +1276,24 @@ describe("ask: which kind of tool an answer read", () => {
     expect(await sourcesOf()).toEqual(["records"]);
   });
 
+  // Characterizes current behaviour: a call that planRound let run counts as
+  // read, even when the tool then rejected its input. Whether a rejected call
+  // should count is decided when the sources are shown to people.
+  it.each<[string, string, string]>([
+    ["a record tool", "get_aircraft_status", "records"],
+    ["a guide search", "search_help", "guide"],
+  ])(
+    "lists the source of %s whose input the tool rejected",
+    async (_what, name, source) => {
+      stubModel([{ tools: [{ name, input: "not json" }] }, { text: "ok" }]);
+      const answer = await ask();
+      expect(toolMessages(1).map((m) => m.content)).toEqual([
+        '{"error":"Invalid input: not a JSON object."}',
+      ]);
+      expect(answer.sources).toEqual([source]);
+    },
+  );
+
   it.each<[string, ModelTurn]>([
     ["a tool that does not exist", { tools: [{ name: "drop_table" }] }],
     [
