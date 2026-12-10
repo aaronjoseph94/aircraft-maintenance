@@ -26,7 +26,9 @@ import { dueFleet } from "../tests/fixtures/dueFleet";
 import type { AD } from "../src/domain/airworthiness";
 import type { ManagedRecord } from "../src/domain/management";
 
-// 2026-10-30 in the records time zone (US Eastern), dueFleet's day.
+// dueFleet's day: 2026-10-30 in the records time zone (US Eastern). Faking
+// Date pins the clock convex-test stamps rows and runs functions with, so the
+// fleet is judged on this day whatever the real date is.
 const NOW = new Date("2026-10-30T16:00:00Z");
 
 beforeEach(() => {
@@ -172,6 +174,16 @@ async function seedFleet(): Promise<AlertWorld> {
         payload: JSON.stringify(r),
       });
   });
+  await saveExpiredHullPolicy(world);
+  return world;
+}
+
+// Saving a date schedules the urgent-alert check on a real timer that fires a
+// millisecond later, even under the pinned clock. Run it here with email off:
+// left to fire after a test stubs Resend, it mailed an urgent email first and
+// digestTo returned that in place of the digest, depending on machine speed.
+async function saveExpiredHullPolicy(world: AlertWorld) {
+  vi.stubEnv("RESEND_API_KEY", "");
   await world.a.mutation(api.expiringItems.save, {
     programUuid: DEMO_PROGRAM,
     payload: JSON.stringify({
@@ -187,7 +199,7 @@ async function seedFleet(): Promise<AlertWorld> {
       },
     }),
   });
-  return world;
+  await world.t.finishAllScheduledFunctions(vi.runAllTimers);
 }
 
 // The fixture holds components and their requirements only; a requirement
