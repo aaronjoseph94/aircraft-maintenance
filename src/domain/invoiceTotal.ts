@@ -1,22 +1,12 @@
 /**
- * Responsibility: Works out the cost of one stock unit from an invoice total
- *   and the quantity it covers, and answers each edit of the stock form's
- *   Unit cost, Invoice total and Qty fields.
+ * Responsibility: Works out a stock unit's cost from an invoice total and
+ *   quantity, and answers each edit of the stock form's cost fields.
  * Layer: Domain. Pure functions over numbers and field text; no I/O, no React.
  * Dependencies: src/domain/costs/units.ts (CENTS_PER_DOLLAR).
  *
- * A stock lot stores the cost of one unit and values the lot at that cost
- * times its quantity, but an invoice gives one total for the whole quantity.
- * Typing the total as the unit cost counts the quantity twice.
- *
- * A number field that refused a typed comma keeps the digits typed after it
- * (the browser reads "99,50" as 9950), and the guard fires no event for the
- * refusal or for lifting its mark. So every edit brings the marks of all
- * three fields, nothing is worked out from a marked total or Qty, and a cost
- * the form filled in is put back to the one that stood before it when the
- * total is emptied or marked: a doubtful total leaves nothing in the saved
- * field. A cost the person types is never put back over, only filled over
- * by a total typed after it.
+ * A lot is valued at its unit cost times its quantity, so an invoice total
+ * typed as the unit cost would count the quantity twice. The total only ever
+ * fills the unit cost, and a doubtful one puts nothing in the saved field.
  */
 import { CENTS_PER_DOLLAR } from "./costs/units";
 
@@ -68,9 +58,8 @@ export interface UnitCostEntry {
    */
   line: string;
   /**
-   * The cost that stood in the field before the form first filled it from the
-   * total, put back when the total is emptied or marked. Undefined while the
-   * cost is the person's own, typed or stored.
+   * The cost that stood in the field before the form first filled it.
+   * Undefined while the cost is the person's own, typed or stored.
    */
   earlierCost: string | undefined;
   /**
@@ -108,19 +97,16 @@ export function startUnitCostEntry(storedCost?: number): UnitCostEntry {
 /**
  * The fields after the person edits one.
  *
- * Typing a unit cost clears the total and forgets any earlier cost: the
- * person's number wins, and nothing is put back over it. Editing the total
- * or the quantity fills the unit cost from the total, but only while a total
- * is typed, neither it nor the quantity is marked, and both give a result;
- * the first fill remembers the cost that stood there. When the total is
- * emptied or marked, or gives no result though the quantity is good, that
- * earlier cost (empty if it was) is put back and the line says so. Otherwise
- * the unit cost stays as it is and the edit is accepted as typed.
+ * A typed unit cost wins: it clears the total and the earlier cost. Editing
+ * the total or quantity fills the unit cost while a total is typed, neither
+ * field is marked and both give a result; the first fill remembers the cost
+ * that stood there. An emptied or marked total, or one that gives no result
+ * though the quantity is good, puts that cost back (empty if it was) and the
+ * line says so. Anything else leaves the unit cost as it is.
  *
  * @param entry - The fields before the edit.
  * @param edit - The field changed, its new text, and the fields marked now.
- * @returns The fields after, with a worked-out unit cost to the cent, the
- *   line, and the fields this edit wrote itself.
+ * @returns The fields after, and the fields this edit wrote itself.
  */
 export function editUnitCost(
   entry: UnitCostEntry,
