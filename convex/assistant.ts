@@ -123,6 +123,7 @@ function startConversation(
     apiKey,
     model: settings.model,
     system: systemPrompt(admission.today),
+    history: [],
     question: admission.question,
     tools: assistantToolSpecs(),
   };

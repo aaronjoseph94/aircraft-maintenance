@@ -1,20 +1,23 @@
 /**
  * Responsibility: The one small interface Ask AI talks to a model provider
  *   through, the limits on what a call may take and what a provider may write
- *   back, the token counts a call is metered by, and the user-facing failures
- *   shared by both adapters.
+ *   back, the token counts a call is metered by, the messages a chat opens
+ *   with, and the user-facing failures shared by both adapters.
  * Layer: Server. Plain helpers for convex/assistant.ts; no Convex functions,
  *   no network.
- * Dependencies: convex/values, src/domain/assistantCap.ts and
- *   src/domain/assistantTools.ts (types).
+ * Dependencies: convex/values, src/domain/assistantCap.ts,
+ *   src/domain/assistantChat.ts and src/domain/assistantTools.ts (types).
  *
  * Each adapter keeps its own provider-typed message history behind
  * AssistantConversation, so provider details (thinking blocks, tool call ids,
  * argument strings) never leak into the tool loop. A provider's own words
- * never reach a person: every failure becomes one of three fixed texts.
+ * never reach a person: every failure becomes one of three fixed texts. The
+ * chat's earlier turns are the caller's own text, so they enter a request
+ * only through openingMessages, as plain user and assistant strings.
  */
 import { ConvexError } from "convex/values";
 import type { TokenUsage } from "../src/domain/assistantCap";
+import type { AssistantExchange } from "../src/domain/assistantChat";
 import {
   MAX_TOOL_RESULT_CHARS,
   type AssistantToolSpec,
@@ -64,6 +67,8 @@ export interface ConversationStart {
   apiKey: string;
   model: string;
   system: string;
+  /** Earlier turns of the chat, oldest first, sent before the question. */
+  history: readonly AssistantExchange[];
   question: string;
   tools: readonly AssistantToolSpec[];
 }
@@ -114,6 +119,31 @@ export interface AssistantConversation {
   next(allowTools: boolean): Promise<AssistantTurn>;
   /** Adds the results of the last turn's tool calls, in their order. */
   addResults(results: readonly ToolOutcome[]): void;
+}
+
+/** A plain-text message as both providers take it. */
+export interface TextMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/**
+ * The chat a conversation opens with: each earlier question and answer as a
+ * user and an assistant message, then the new question.
+ *
+ * @param start - The earlier turns and the question.
+ * @returns Alternating messages, oldest first, ending with the question.
+ *   Every one is a role and a string: an earlier answer is never a system
+ *   message, a tool call or a tool result, whatever it says.
+ */
+export function openingMessages(
+  start: Pick<ConversationStart, "history" | "question">,
+): TextMessage[] {
+  const earlier = start.history.flatMap((turn): TextMessage[] => [
+    { role: "user", content: turn.question },
+    { role: "assistant", content: turn.answer },
+  ]);
+  return [...earlier, { role: "user", content: start.question }];
 }
 
 /**

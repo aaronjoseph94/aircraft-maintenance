@@ -67,6 +67,7 @@ function start(baseUrl: string): ConversationStart {
     apiKey: KEY,
     model: "test-model",
     system: "Be helpful.",
+    history: [],
     question: QUESTION,
     tools: assistantToolSpecs(),
   };
