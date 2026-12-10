@@ -11,7 +11,7 @@
  * closing dialog stays on screen.
  */
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -33,6 +33,12 @@ const MOTION_TOKENS: [name: string, value: string][] = [
 ];
 // Each exit keyframe plays the enter it is named for, backwards.
 const ENTER_AND_EXIT = ["fade", "pop", "sheet", "drop"];
+const STYLE_DIRS = ["src/styles", "src/components"];
+// An exit names its keyframe `*-out`, runs for an exit length and eases in.
+const EXIT_ANIMATION =
+  /^[a-z-]+-out var\(--dur-exit(?:-fast)?\) var\(--ease-exit\) both$/;
+// The phone's Ask AI sheet sits at 31, the highest of the bars.
+const HIGHEST_BAR_Z_INDEX = 31;
 
 describe("the motion scale", () => {
   it.each(MOTION_TOKENS)("sets --%s to %s", (name, value) => {
@@ -59,6 +65,27 @@ describe("the exit keyframes", () => {
 
   it.each(ENTER_AND_EXIT)("%s-out has no starting frame", (name) => {
     expect(keyframe(`${name}-out`).from).toBeUndefined();
+  });
+});
+
+describe("a closing overlay", () => {
+  const closing = closingRules();
+
+  it("plays an exit keyframe on the exit curve, never an enter", () => {
+    const animations = closing.flatMap((rule) => declared(rule, "animation"));
+    expect(animations.length).toBeGreaterThan(0);
+    expect(animations.filter((a) => !EXIT_ANIMATION.test(a))).toEqual([]);
+  });
+
+  it("leaves a closing dialog out of the way of the page behind it", () => {
+    const [dialog] = closing.filter(
+      (rule) => rule.selector === "dialog.ds-dialog.closing",
+    );
+    expect(dialog, "no dialog.ds-dialog.closing rule").toBeDefined();
+    expect(declared(dialog, "pointer-events")).toEqual(["none"]);
+    expect(declared(dialog, "display")).toEqual(["grid"]);
+    const [zIndex] = declared(dialog, "z-index");
+    expect(Number(zIndex)).toBeGreaterThan(HIGHEST_BAR_Z_INDEX);
   });
 });
 
@@ -93,4 +120,39 @@ function keyframe(name: string): { from?: string; to?: string } {
       .replace(/\s+/g, " ")
       .trim();
   return { from: frame("from"), to: frame("to") };
+}
+
+type Rule = { selector: string; body: string };
+
+/** Every rule, in any stylesheet, whose selector names `.closing`. */
+function closingRules(): Rule[] {
+  return STYLE_DIRS.flatMap(stylesheetsIn)
+    .flatMap(rulesOf)
+    .filter((rule) => /\.closing(?![\w-])/.test(rule.selector));
+}
+
+function stylesheetsIn(dir: string): string[] {
+  return readdirSync(join(REPO_ROOT, dir), {
+    recursive: true,
+    encoding: "utf8",
+  })
+    .filter((file) => file.endsWith(".css"))
+    .map((file) => readFileSync(join(REPO_ROOT, dir, file), "utf8"));
+}
+
+// Only rules that hold declarations: an at-rule's own block has no `{` in it.
+function rulesOf(sheet: string): Rule[] {
+  const bare = sheet.replace(/\/\*[\s\S]*?\*\//g, "");
+  return [...bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    selector: m[1].replace(/\s+/g, " ").trim(),
+    body: m[2],
+  }));
+}
+
+/** The values a rule gives `property`, whitespace collapsed. */
+function declared(rule: Rule, property: string): string[] {
+  const own = new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+)`, "g");
+  return [...rule.body.matchAll(own)].map((m) =>
+    m[1].replace(/\s+/g, " ").trim(),
+  );
 }
