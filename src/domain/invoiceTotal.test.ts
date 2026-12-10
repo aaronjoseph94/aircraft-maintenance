@@ -229,6 +229,24 @@ describe("a stock item's unit cost field", () => {
     expect(entry.line).toBe(QUANTITY_NEEDED);
   });
 
+  // Like an empty, zero or marked quantity, a negative one is not a quantity
+  // to divide by, so the cost on show stays and so does the one before it.
+  it("keeps a filled cost and the earlier one when the quantity turns negative", () => {
+    const filled = typed(
+      ["cost", "9"],
+      ["quantity", "3"],
+      ["total", "100"],
+      ["quantity", "-2"],
+    );
+    expect(filled).toMatchObject({
+      cost: "33.33",
+      earlierCost: "9",
+      line: QUANTITY_NEEDED,
+      rewritten: [],
+    });
+    expect(after(filled, ["quantity", "4"]).cost).toBe("25.00");
+  });
+
   it("says nothing before a total is typed, whatever Qty holds", () => {
     expect(typed(["quantity", ""]).line).toBe("");
     expect(typed(["quantity", "0"]).line).toBe("");
