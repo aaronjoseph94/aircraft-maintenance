@@ -2,15 +2,15 @@
  * Responsibility: Pins the organization's details in the browser: an
  *   administrator saves them under Settings → Organization and they survive
  *   a reload, a save that changes nothing says so, a save refused because
- *   another tab saved opens the review, About these records shows owner and
- *   board previews the identity without the contact, and the block is
- *   read-only offline; the saved name titles the page; a saved accent
- *   recolors the app at once, and on reload before first paint and with no
- *   other accent in between; its stale save opens the review; focus returns
- *   to the saved choice; an uploaded logo shows on the top bar at once and
- *   on reload, Remove returns to the name, and a logo that fails to load
- *   shows the name, never a broken image; a replaced logo is removed with a
- *   reason and listed as removed; a replaced default aircraft photo
+ *   another tab saved opens the review, About these records shows the owner
+ *   preview and a retired-board member the identity without the contact, and
+ *   the block is read-only offline; the saved name titles the page; a saved
+ *   accent recolors the app at once, and on reload before first paint and
+ *   with no other accent in between; its stale save opens the review; focus
+ *   returns to the saved choice; an uploaded logo shows on the top bar at
+ *   once and on reload, Remove returns to the name, and a logo that fails to
+ *   load shows the name, never a broken image; a replaced logo is removed
+ *   with a reason and listed as removed; a replaced default aircraft photo
  *   shows on the dashboard and the owner portal, Use the original returns
  *   the bundled one, and a photo that fails to load shows the bundled one.
  * Layer: Test. Playwright spec against the demo in a production build.
@@ -21,6 +21,7 @@
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { fileURLToPath } from "node:url";
+import { becomeRetiredBoardMember } from "../fixtures/demoRoles";
 import { openAccount } from "../fixtures/shell";
 
 const SETTINGS = "/settings#organization-details";
@@ -76,7 +77,7 @@ test("an administrator saves the details, they survive a reload, and a save that
   await expect(saveStatus(block)).toHaveText("No changes to save.");
 });
 
-test("About these records shows the owner and board previews the organization's line and postal address, never its contact", async ({
+test("About these records shows the owner preview and a retired-board member the organization's line and postal address, never its contact", async ({
   page,
 }) => {
   await openDemo(page, SETTINGS);
@@ -93,13 +94,10 @@ test("About these records shows the owner and board previews the organization's 
   await expectAboutOrganization(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Exit owner preview" }).click();
-  await (
-    await openAccount(page)
-  )
-    .getByRole("button", { name: "Preview board view" })
-    .click();
+  await becomeRetiredBoardMember(page);
+  await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Fleet summary" }),
+    page.getByRole("heading", { name: "Fleet overview" }),
   ).toBeVisible();
   await expectAboutOrganization(page);
 });
