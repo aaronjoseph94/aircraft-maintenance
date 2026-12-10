@@ -1,9 +1,10 @@
 /**
  * Responsibility: Pins Flight Programs and aircraft setup: a new program with
  *   its default groups, total time from the chosen meter and its adjustment,
- *   switching programs, edits refused offline, and totals lowered below a
+ *   switching programs, edits refused offline, totals lowered below a
  *   recorded inspection, with the caution before the save and the change-log
- *   row after it.
+ *   row after it, and Helicopter kept ticked under an inspection on the
+ *   collective hourmeter, so the Inspections screen still opens.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  */
@@ -224,4 +225,71 @@ test("totals lowered below a recorded inspection show a caution, save, and reach
   await expect(
     page.getByText("Aircraft · updated", { exact: true }),
   ).toHaveCount(1);
+});
+
+test("Helicopter cannot be unticked under an inspection on the collective hourmeter, and Inspections still opens", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/");
+  await openScreen(page, "Aircraft");
+  const row = page
+    .getByRole("list", { name: "Aircraft", exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: "N206DF" });
+  const edit = async () => {
+    await row
+      .getByRole("button", { name: "Edit aircraft", exact: true })
+      .click();
+    return page.getByRole("dialog");
+  };
+  let dialog = await edit();
+  await dialog.getByLabel("Helicopter", { exact: true }).check();
+  await dialog
+    .getByLabel("Collective hourmeter (hours)", { exact: true })
+    .fill("100");
+  await dialog
+    .getByRole("button", { name: "Save aircraft", exact: true })
+    .click();
+  await expect(dialog).not.toBeVisible();
+  await openScreen(page, "Inspections");
+  await page.getByRole("button", { name: "New inspection" }).click();
+  // Saving an aircraft moves it to the end of the list, so the form's first
+  // aircraft is no longer N206DF.
+  await page
+    .getByRole("dialog")
+    .getByLabel("Aircraft", { exact: true })
+    .selectOption({ label: "N206DF" });
+  await page.getByLabel("ATA Chapter", { exact: true }).selectOption("05");
+  await page.getByLabel("Reference", { exact: true }).fill("COLL-100");
+  await page.getByLabel("Description", { exact: true }).fill("Rotor check");
+  await page
+    .getByLabel("Aircraft inspection time source")
+    .selectOption("collective");
+  await page.getByRole("checkbox", { name: "Hours", exact: true }).check();
+  await page.getByLabel("Repeat every (hours)", { exact: true }).fill("100");
+  await page.getByLabel("Last complied at (tracked hours)").fill("50");
+  await page
+    .getByRole("button", { name: "Save inspection", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await openScreen(page, "Aircraft");
+  dialog = await edit();
+  const refusal =
+    "Saving would leave no collective hourmeter reading for the inspections measured on it: COLL-100. Change or remove those inspections under Inspections first, or keep Helicopter selected with a Collective hourmeter reading.";
+  await dialog.getByLabel("Helicopter", { exact: true }).uncheck();
+  await expect(
+    dialog.getByRole("status").filter({ hasText: "Saving would leave" }),
+  ).toHaveText(refusal);
+  await dialog
+    .getByRole("button", { name: "Save aircraft", exact: true })
+    .click();
+  await expect(dialog.getByRole("alert")).toHaveText(refusal);
+  // The form asks before discarding what was changed in it.
+  page.once("dialog", (question) => question.accept());
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toBeVisible();
+  await openScreen(page, "Inspections");
+  await expect(page.getByText("COLL-100").first()).toBeVisible();
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
 });
