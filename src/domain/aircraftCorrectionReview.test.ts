@@ -285,7 +285,8 @@ describe("reviewAircraftCorrection", () => {
   });
 
   // The installation check refuses it, and names no component and nothing to
-  // do, so the form leaves it to the save.
+  // do, so the form leaves it to the save. It runs before the inspections are
+  // measured, so an inspection on the collective hourmeter adds no line.
   it("has nothing to preview for the refusal of an installed collective component", () => {
     const s = demoSnapshot();
     s.aircraft[0] = {
@@ -294,6 +295,15 @@ describe("reviewAircraftCorrection", () => {
       currentCyclicHobbs: 100 * HOUR,
     };
     s.management = [pump(s.aircraft[0].uuid, { usageMeter: "collective" })];
+    expect(reviewAircraftCorrection(s, unticked(s), NOW)).toBeUndefined();
+    s.inspections = [
+      {
+        ...s.inspections[0],
+        aircraftUuid: s.aircraft[0].uuid,
+        dueSeconds: 200 * HOUR,
+        usageMeter: "collective",
+      },
+    ];
     expect(reviewAircraftCorrection(s, unticked(s), NOW)).toBeUndefined();
   });
 
