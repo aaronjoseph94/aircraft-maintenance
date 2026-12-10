@@ -18,6 +18,16 @@ ADs.
 Repeating limits move forward from each compliance. A first-time limit without
 a repeat interval is cleared. A terminating action ends the recurrence.
 
+The entry with the latest date sets a repeating limit's next due, and the AD's
+compliance history marks it **Sets next due**. On equal dates, the entry
+recorded last sets it. A correction moves the limits only when the entry that
+sets the next due after it would give other limits than the one that set it
+before: a different date or counter that one of the action's repeat intervals
+counts from, or an entry that stops ending the action, whether it is the
+corrected entry or a different one that takes over; otherwise the limits stay
+as they are, including limits you entered by hand. See
+[Correct a compliance entry](Inspections-and-ADs.md#correct-a-compliance-entry).
+
 ## FAA monitoring
 
 Under **FAA monitoring and updates**: **Enable daily checks**, **Save

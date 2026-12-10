@@ -75,6 +75,23 @@ const NEW_ACCOUNT = {
   name: "New User",
   password: "correct horse battery staple",
 };
+const CORRECTION_UUID = "33333333-3333-4333-8333-333333333333";
+const COMPLIANCE_ENTRY = {
+  uuid: "22222222-2222-4222-8222-222222222222",
+  taskUuid: "44444444-4444-4444-8444-444444444444",
+  date: "2026-01-02",
+  hours: 1,
+  cycles: null,
+  method: "Inspected",
+  serviceBulletin: "",
+  terminatedBy: "",
+  workOrderUuid: "",
+  mechanic: "A. Mechanic",
+  certificate: "A&P 123",
+  evidence: "Logbook page 4",
+  recordedAt: 0,
+  recordedBy: "",
+};
 const ADDRESS_UUID = "11111111-1111-4111-8111-111111111111";
 const ADDRESS = {
   organization: "A depot",
@@ -442,6 +459,19 @@ const CASES: Case[] = [
   callMutation(api.airworthiness.save, "A's AD", (a) =>
     sendInB({ kind: "save", record: parsePayload(a.row.airworthiness) }),
   ).refuses(MAINTENANCE),
+  callMutation(
+    api.airworthiness.save,
+    "a correction of A's AD compliance",
+    (a) =>
+      sendInB({
+        kind: "correct",
+        uuid: a.row.airworthiness.uuid,
+        version: 1,
+        corrects: COMPLIANCE_ENTRY.uuid,
+        reason: "Hours copied from the wrong page",
+        entry: { ...COMPLIANCE_ENTRY, uuid: CORRECTION_UUID },
+      }),
+  ).refuses("AD not found."),
   callMutation(api.checklists.save, "A's checklist", (a) =>
     sendInB(buildChecklistSave(a, {})),
   ).refuses(CHECKLIST_DENIED),

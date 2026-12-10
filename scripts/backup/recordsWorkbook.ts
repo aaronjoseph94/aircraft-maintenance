@@ -33,7 +33,7 @@ import {
   adStatus,
   adTaskStatus,
   CLOSED_APPLICABILITY,
-  effectiveCompliance,
+  latestADCompliance,
   type AD,
   type ADCompliance,
   type ADTask,
@@ -1145,9 +1145,7 @@ const AD_COLUMNS: Column[] = [
 function adRow(r: AD, { s, names, clock, today }: Context): Row {
   const c = names.component(r.componentUuid);
   const status = valueOr(() => adStatus(s, r, today), "Unknown");
-  const last = effectiveCompliance(r)
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .at(-1);
+  const last = latestADCompliance(r);
   const open = r.tasks.filter((t) =>
     valueOr(() => adTaskStatus(s, r, t, today) !== "Complied", true),
   );

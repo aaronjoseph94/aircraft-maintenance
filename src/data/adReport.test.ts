@@ -357,6 +357,41 @@ test("prints a corrected compliance entry once, with the original it replaced", 
   expect(output.match(/Compliance record: 1\/2\/2026/g)).toHaveLength(1);
 });
 
+test("prints as the latest compliance the entry that sets the next due when dates tie, not the one corrected last", async () => {
+  const s = demoSnapshot();
+  const r = blankAD(s.aircraft[0].uuid);
+  r.source.number = "2026-03-04";
+  r.applicability = "Applicable";
+  r.reviewRequired = false;
+  const task = { ...blankADTask(), description: "Inspect", intervalHours: 100 };
+  r.tasks = [task];
+  const first = { ...complianceEntry(task.uuid), mechanic: "FIRST-MECH" };
+  const second = {
+    ...complianceEntry(task.uuid),
+    mechanic: "SECOND-MECH",
+    recordedAt: first.recordedAt + 1,
+  };
+  // A note-only correction of the first entry, recorded after both.
+  const fix = {
+    ...first,
+    uuid: crypto.randomUUID(),
+    corrects: first.uuid,
+    correctionReason: "NOTE-ONLY",
+    evidence: "Logbook page 43",
+    recordedAt: second.recordedAt + 1,
+  };
+  r.history = [first, second, fix];
+  s.airworthiness = [r];
+  const output = await textOf(
+    (await adReport(s, s.aircraft[0].uuid, SKYLINE)).pdf,
+  );
+  // The latest entry fills the AD's signature block; the others are listed
+  // with their own name and certificate lines.
+  expect(output).toContain("Name: SECOND-MECH");
+  expect(output).not.toContain("Name: SECOND-MECH | Cert");
+  expect(output).toContain("Name: FIRST-MECH | Cert");
+});
+
 test("groups by section, then component, then AD number in numeric order, a page each", async () => {
   const s = demoSnapshot();
   const a = s.aircraft[0];

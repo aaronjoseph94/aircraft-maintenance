@@ -29,7 +29,7 @@
 - **Inspections** by hours, calendar, cycles or landings, built from templates ([inspection templates](inspection-templates.md), [landing schedules](landing-schedules.md), [maintenance workflows](maintenance-workflows.md)).
 - **Work orders, task templates and job cards** with signoffs, and generated logbook entry wording ([work orders](work-orders.md), [task cards](task-cards.md), [logbook entries](logbook-entries.md)).
 - **Component life tracking** with templates and printed tags ([component templates](component-templates.md), [tracked components in inventory](component-inventory.md)).
-- **Airworthiness directives** with FAA DRS monitoring ([airworthiness directives](airworthiness.md)).
+- **Airworthiness directives** with FAA DRS monitoring, and **corrections** of recorded AD compliance in any order: the entry with the latest date sets the next due and is marked **Sets next due** ([airworthiness directives](airworthiness.md), [ADR-0027](adr/0027-latest-dated-ad-compliance-sets-the-next-due.md)).
 - **Inventory** with QR labels, shelf life and core returns ([tags and labels](inventory-printing.md), [attachments](inventory-attachments.md)).
 - **Parts and purchasing**: parts and repair requests, purchase orders, vendors and Aircraft Spruce ordering ([requests](parts-and-repair-requests.md), [parts availability](maintenance-parts.md), [purchase orders](purchase-orders.md), [vendors](vendors.md), [Aircraft Spruce](aircraft-spruce.md)).
 - **Certificates**: pilot and mechanic certificates with license copies ([user certifications](user-certifications.md)).

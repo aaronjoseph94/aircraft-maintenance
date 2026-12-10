@@ -2,7 +2,8 @@
  * Responsibility: Pins the AD register: the Word report import and its
  *   Other import options menu, the Add AD dialog's footer, the sort cycle
  *   and paging of a group, recurring compliance and its PDF, one-time
- *   limits and corrections, the FAA key settings and search prefill, the
+ *   limits and corrections (also out of order, with the entry that sets the
+ *   next due tagged), the FAA key settings and search prefill, the
  *   applicability statuses, and the phone layout of an AD's task rows.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:fs, node:path, fflate,
@@ -194,7 +195,7 @@ test("flags a one-time limit left after compliance, clears it with a reason, and
   await expect(dialog).not.toBeVisible();
   await expect(row).toContainText("Scheduled");
   await expect(row).not.toContainText("This one-time limit");
-  // The demo user administers the Flight Program, so it can correct the entry.
+  // The demo user has maintenance on the aircraft, so it can correct the entry.
   await page.getByRole("button", { name: "Details for AD 2026-04-04" }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByText("Compliance history (1)", { exact: false }).click();
@@ -226,6 +227,53 @@ test("flags a one-time limit left after compliance, clears it with a reason, and
   ).toBeVisible();
   await expect(
     page.getByText(/One-time initial limit \(due date 2025-06-01\)/),
+  ).toBeVisible();
+});
+test("corrects a later entry to an earlier date and fewer hours, and tags the entry that then sets the next due", async ({
+  page,
+}) => {
+  await saveAD(
+    await fillRecurringHoursAD(page, "2026-05-05", "Inspect wing fittings"),
+  );
+  await openFirstRegisterGroup(page);
+  await openADDetails(page, "2026-05-05");
+  await recordComplianceOn(page, "2026-06-01", "2300");
+  let dialog = await openADDetails(page, "2026-05-05");
+  await recordComplianceOn(page, "2026-09-01", "2340");
+  dialog = await openADDetails(page, "2026-05-05");
+  await dialog.getByText("Compliance history (2)", { exact: false }).click();
+  await expect(dialog.getByText(/2440 hours/)).toBeVisible();
+  await expect(dialog.getByText("Sets next due")).toHaveCount(1);
+  await expect(dialog.locator("p", { hasText: "2026-09-01 ·" })).toContainText(
+    "Sets next due",
+  );
+  // The later entry was copied from the wrong page: it was done earlier, at
+  // fewer hours than the first. Both used to be refused.
+  await dialog
+    .getByRole("button", { name: "Correct entry of 2026-09-01" })
+    .click();
+  dialog = page.getByRole("dialog", { name: "Correct AD compliance record" });
+  await dialog.getByLabel("Completion date").fill("2026-05-20");
+  await dialog.getByLabel("Hours at completion").fill("2290");
+  await dialog
+    .getByLabel("Reason for correction")
+    .fill("Entry copied from the wrong logbook page.");
+  await dialog.getByRole("button", { name: "Save correction" }).click();
+  await expect(dialog).not.toBeVisible();
+  dialog = await openADDetails(page, "2026-05-05");
+  await dialog.getByText("Compliance history (2)", { exact: false }).click();
+  // The entry of 1 June now has the latest date, so it sets the due: its
+  // 2300 hours plus the 100-hour repeat.
+  await expect(dialog.getByText(/2400 hours/)).toBeVisible();
+  await expect(dialog.getByText("Sets next due")).toHaveCount(1);
+  await expect(dialog.locator("p", { hasText: "2026-06-01 ·" })).toContainText(
+    "Sets next due",
+  );
+  await expect(
+    dialog.locator("p", { hasText: "2026-05-20 ·" }),
+  ).not.toContainText("Sets next due");
+  await expect(
+    dialog.getByText(/Originally recorded: 2026-09-01 .* 2340 hours/),
   ).toBeVisible();
 });
 test("shows the FAA key status here and edits the key only in Settings, never in the demo", async ({
@@ -556,6 +604,26 @@ async function recordCompliance(page: Page) {
     .click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Hours at completion").fill("2340");
+  await dialog
+    .getByLabel("Method of compliance")
+    .fill("Inspected fittings; no defects");
+  await dialog.getByRole("button", { name: "Save compliance" }).click();
+  await expect(dialog).not.toBeVisible();
+}
+
+async function openADDetails(page: Page, number: string) {
+  await page.getByRole("button", { name: `Details for AD ${number}` }).click();
+  return page.getByRole("dialog");
+}
+
+/** Records compliance on a date at the given hours, in the open details. */
+async function recordComplianceOn(page: Page, date: string, hours: string) {
+  await page
+    .getByRole("button", { name: "Record compliance", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Completion date").fill(date);
+  await dialog.getByLabel("Hours at completion").fill(hours);
   await dialog
     .getByLabel("Method of compliance")
     .fill("Inspected fittings; no defects");

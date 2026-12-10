@@ -814,6 +814,41 @@ describe("records workbook", () => {
     expect(fill(status("2024-DEMO-03"))).toBe(GREEN);
   });
 
+  it("reads an AD's last compliance by the rule the app uses: on a tie the later original, though the earlier was note-corrected after it", async () => {
+    const files = unzipSync(fixture.zip);
+    editFirst(
+      files,
+      "airworthiness",
+      (d) => {
+        const ad = JSON.parse(String(d.payload));
+        const first = { ...ad.history[0], mechanic: "FIRST-MECH" };
+        const second = {
+          ...first,
+          uuid: crypto.randomUUID(),
+          mechanic: "SECOND-MECH",
+          recordedAt: first.recordedAt + 1,
+        };
+        // A note-only correction of the first entry, recorded after both.
+        const fix = {
+          ...first,
+          uuid: crypto.randomUUID(),
+          corrects: first.uuid,
+          correctionReason: "Note added",
+          recordedAt: first.recordedAt + 2,
+        };
+        for (const h of [first, second, fix]) h.certificate = "";
+        ad.history = [first, second, fix];
+        d.payload = JSON.stringify(ad);
+      },
+      (d) => JSON.parse(String(d.payload)).source.number === "2024-DEMO-03",
+    );
+    const { read } = await buildFrom(files, "tied-compliance");
+    const row = rows("Airworthiness directives", read).find(
+      (r) => text(r.cells["AD number"].value) === "AD 2024-DEMO-03",
+    )!;
+    expect(text(row.cells["Complied by"].value)).toBe("SECOND-MECH");
+  });
+
   it("builds for an aircraft without a meter reading: its AD actions read Counter unavailable, a passed due date still overdue", async () => {
     const withoutReading = () => {
       const files = unzipSync(fixture.zip);

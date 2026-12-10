@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins what the AD screen's docs promise: who may change or
  *   correct ADs, the applicability review rule, import targets, compliance
- *   prefill and corrections, due lines, FAA monitoring timing and where
- *   errors show.
+ *   prefill and corrections, the entry tagged as setting the next due, due
+ *   lines, FAA monitoring timing and where errors show.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Airworthiness.tsx, src/domain/airworthiness.ts,
  *   src/domain/recordsTimeZone.ts, src/data/demo.ts, react-dom/server,
@@ -119,20 +119,32 @@ describe("who may change ADs", () => {
     expect(render(Airworthiness)).toMatch(/disabled="">.*Add AD/);
   });
 
-  it("lets only administrators correct compliance, and a correction keeps the original", () => {
+  it("lets maintenance correct compliance, and a correction keeps the original", () => {
     setWorkspace(asMechanic(withADs([applicable()])));
     openDetails();
     const html = render(Airworthiness);
-    expect(html).not.toContain("Correct entry");
-    expect(html).toContain("A Flight Program administrator can correct");
-    setWorkspace(withADs([applicable()]));
-    ui.states = [];
-    openDetails();
+    expect(html).toContain("Correct entry of 2026-01-03");
+    expect(html).not.toContain("administrator can correct");
     handler("button Correct entry of 2026-01-03")();
     const compliance = render(Airworthiness);
     expect(compliance).toContain("Correct AD compliance record");
     expect(compliance).toContain("The original entry stays");
+    // ADR-0027: what a correction does to the due limits, in plain words.
+    expect(compliance).toContain(
+      "recalculated only when, after your change, the entry that sets the next due has a different date or counter the action repeats by than the one that set it before, or no longer ends the action",
+    );
+    expect(compliance).toContain("including limits set by hand");
     expect(draftState()).toMatchObject({ corrects: "h1" });
+  });
+
+  it("offers no correction to a member without maintenance or without a connection", () => {
+    setWorkspace(asPilot(withADs([applicable()])));
+    openDetails();
+    expect(render(Airworthiness)).not.toContain("Correct entry");
+    setWorkspace(asMechanic(withADs([applicable()])), { online: false });
+    ui.states = [];
+    openDetails();
+    expect(render(Airworthiness)).not.toContain("Correct entry");
   });
 });
 
@@ -178,6 +190,48 @@ describe("compliance", () => {
         workOrderUuid: "wo1",
       },
     });
+  });
+
+  it("tags the entry that sets the next due, not the one recorded last", () => {
+    const ad = applicable();
+    ad.tasks[0].intervalHours = 100;
+    const [first] = ad.history;
+    ad.history = [
+      { ...first, uuid: "march", date: "2026-03-10" },
+      { ...first, uuid: "january", date: "2026-01-10" },
+    ];
+    setWorkspace(withADs([ad]));
+    openDetails();
+    const html = render(Airworthiness);
+    expect(html.match(/Sets next due/g)).toHaveLength(1);
+    expect(entryText(html, "2026-03-10")).toContain("Sets next due");
+    expect(entryText(html, "2026-01-10")).not.toContain("Sets next due");
+  });
+
+  it("tags the entry recorded last when dates tie, though the earlier one was corrected after it", () => {
+    const ad = applicable();
+    ad.tasks[0].intervalHours = 100;
+    const [first] = ad.history;
+    const onTheDate = { ...first, date: "2026-03-10" };
+    ad.history = [
+      { ...onTheDate, uuid: "a", method: "First inspection" },
+      { ...onTheDate, uuid: "b", method: "Second inspection" },
+      // Recorded last of all, but it keeps the first entry's place in a tie.
+      { ...onTheDate, uuid: "a2", corrects: "a", method: "First inspection" },
+    ];
+    setWorkspace(withADs([ad]));
+    openDetails();
+    const html = render(Airworthiness);
+    expect(html.match(/Sets next due/g)).toHaveLength(1);
+    expect(entryText(html, "2026-03-10", "Second")).toContain("Sets next due");
+    expect(entryText(html, "2026-03-10", "First")).not.toContain(
+      "Sets next due",
+    );
+  });
+
+  it("tags no entry of an action that does not repeat", () => {
+    openDetails();
+    expect(render(Airworthiness)).not.toContain("Sets next due");
   });
 
   it("lists only the due limits a task has, landings included", () => {
@@ -287,6 +341,14 @@ function handler(start: string) {
   const found = [...ui.handlers].find(([key]) => key.startsWith(start));
   if (!found) throw new Error(`No handler for ${start}`);
   return found[1];
+}
+
+// The paragraph a history entry of that date (and, where dates tie, whose
+// method starts with the given text) is listed in.
+function entryText(html: string, date: string, method = "") {
+  const found = html.match(new RegExp(`<p>${date} · ${method}[^]*?</p>`));
+  if (!found) throw new Error(`No history entry of ${date} ${method}`);
+  return found[0];
 }
 
 function openDetails() {

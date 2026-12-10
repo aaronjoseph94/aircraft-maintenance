@@ -4,10 +4,10 @@
  *   monitoring).
  * Layer: UI. React components; AD rules live in src/domain.
  * Dependencies: src/data (store, adImport, historyLoads, adReport on
- *   demand), src/domain (airworthiness, faa, listSearch, recordsDay,
- *   recordsSettings and the AD helpers), ./design, ./ui, ./popover,
- *   ./TermTip, ./WorkOrderNumber, ./useExportIdentity, ./adDetails.css and
- *   the AD, FAA, parts and ops components.
+ *   demand), src/domain (airworthiness, adCompliance, faa, listSearch,
+ *   recordsDay, recordsSettings and the AD helpers), ./design, ./ui,
+ *   ./popover, ./TermTip, ./WorkOrderNumber, ./useExportIdentity,
+ *   ./adDetails.css and the AD, FAA, parts and ops components.
  */
 import { ADTrackingFields } from "./ADTrackingFields";
 import { localDate, type Snapshot } from "../domain/model";
@@ -45,8 +45,11 @@ import {
 import { Link } from "@tanstack/react-router";
 import { useWorkspace, type Workspace } from "../data/store";
 import { loadWorkOrders } from "../data/historyLoads";
+import {
+  dueSettingUuids,
+  summarizeComplianceHistory,
+} from "../domain/adCompliance";
 import { can } from "../domain/model";
-import { programPermission } from "../domain/programs";
 import {
   AD_RECURRING_CHOICES,
   REASON_MAX_LENGTH,
@@ -180,9 +183,8 @@ const groupKey = (e: ADSource) => [e.section, e.make, e.model].join(" / ");
  * the AD, compliance and initial-limit forms.
  *
  * @returns The screen. Changes need the maintenance permission and a
- *   connection (the demo works offline); correcting recorded compliance is
- *   for Flight Program administrators and keeps the original entry. Errors
- *   show on the screen and in the open form.
+ *   connection (the demo works offline); correcting recorded compliance keeps
+ *   the original entry. Errors show on the screen and in the open form.
  */
 export function Airworthiness() {
   const ad = useADScreen();
@@ -242,10 +244,7 @@ function useADScreen() {
     backend,
     editable,
     aircraftRecord,
-    // Correcting recorded compliance is for Flight Program administrators.
-    correctable:
-      editable &&
-      programPermission(state, "admin", aircraftRecord?.programUuid),
+    correctable: editable,
     components: aircraftComponents(state, aircraft),
     rows: (state.airworthiness ?? []).filter(
       (r) => adAircraftUuid(state, r) === aircraft,
@@ -902,6 +901,7 @@ function taskWorkOrder(workOrders: WorkOrder[], taskUuid: string) {
 
 function ComplianceHistory({ ad, record: r }: RecordProps) {
   const entries = effectiveCompliance(r);
+  const settingDue = dueSettingUuids(r);
   return (
     <details className="ad-detail-history">
       <summary>
@@ -909,15 +909,14 @@ function ComplianceHistory({ ad, record: r }: RecordProps) {
         {r.sourceHistory.length})
       </summary>
       {entries.map((h) => (
-        <ComplianceEntry key={h.uuid} ad={ad} record={r} entry={h} />
+        <ComplianceEntry
+          key={h.uuid}
+          ad={ad}
+          record={r}
+          entry={h}
+          setsNextDue={settingDue.has(h.uuid)}
+        />
       ))}
-      {ad.editable && !ad.correctable && entries.length > 0 && (
-        <p>
-          <small>
-            A Flight Program administrator can correct recorded compliance.
-          </small>
-        </p>
-      )}
       {r.sourceHistory.map((h, i) => (
         <p key={i}>
           {new Date(h.at).toLocaleString()} · {h.source.number} ·{" "}
@@ -933,14 +932,16 @@ function ComplianceEntry({
   ad,
   record: r,
   entry: h,
-}: RecordProps & { entry: ADCompliance }) {
+  setsNextDue,
+}: RecordProps & { entry: ADCompliance; setsNextDue: boolean }) {
   const original = r.history.find((x) => x.uuid === h.corrects);
   return (
     <div>
       <p>
         {h.date} · {h.method} · {h.hours ?? "—"} hours · {h.cycles ?? "—"}{" "}
         cycles · {h.landings != null && <>{h.landings} aircraft landings · </>}{" "}
-        {h.mechanic} / {h.certificate} · {h.evidence}
+        {h.mechanic} / {h.certificate} · {h.evidence}{" "}
+        {setsNextDue && <StatusPill dot={false}>Sets next due</StatusPill>}
       </p>
       {original && <CorrectionNote entry={h} original={original} />}
       {ad.correctable && (
@@ -1177,7 +1178,10 @@ const AD_STALE_SAVE: StaleSaveOptions<AD> = {
       item: (t, index) => `Required action ${index + 1} (${t.description})`,
       fields: AD_TASK_LABELS,
     },
-    history: { label: "Compliance history", format: formatADHistory },
+    history: {
+      label: "Compliance history",
+      format: (history) => summarizeComplianceHistory(history as AD["history"]),
+    },
     sourceHistory: {
       label: "Earlier FAA source versions",
       format: (kept) => `${(kept as AD["sourceHistory"]).length} kept`,
@@ -1185,14 +1189,6 @@ const AD_STALE_SAVE: StaleSaveOptions<AD> = {
     reviewRequired: "Review required",
   },
 };
-
-function formatADHistory(value: unknown) {
-  const history = value as AD["history"];
-  const latest = history.at(-1);
-  if (!latest) return "No entries";
-  const at = latest.hours === null ? "" : ` at ${latest.hours} h`;
-  return `${history.length} ${history.length === 1 ? "entry" : "entries"}; latest ${latest.date}${at} by ${latest.mechanic}`;
-}
 
 function ADDraftForm({ ad, draft }: DraftProps) {
   const needsReason = adSaveIsCorrection(
@@ -1719,7 +1715,7 @@ function ComplianceIntro({ compliance }: { compliance: ComplianceDraft }) {
   return (
     <p>
       {compliance.corrects
-        ? "The original entry stays in the compliance history. This correction replaces it for due limits and reports, and Change history records it with your reason."
+        ? "The original entry stays in the compliance history. This correction replaces it in reports. The due limits are recalculated only when, after your change, the entry that sets the next due has a different date or counter the action repeats by than the one that set it before, or no longer ends the action. Otherwise they stay as they are, including limits set by hand. Change history records it with your reason."
         : "This records compliance evidence; it does not sign or close a work order."}
     </p>
   );

@@ -53,6 +53,6 @@ Component installation and inspection completion do not automatically consume st
 
 All writes validate records on the server, check the current record version, and record an audit entry in the same transaction. A request UUID makes retries idempotent. Stale forms must be refreshed before resubmission. Records are retained; inspection archiving replaces destructive deletion. The demo uses the same validation/calculation functions with local persistence.
 
-Every correction to a completed record requires a reason, which its change-history entry keeps: work-order revisions, component close-out corrections, changes to an AD whose applicability is decided, and AD compliance corrections (Flight Program administrators only; see [Airworthiness directives](airworthiness.md#work-orders-and-compliance)).
+Every correction to a completed record requires a reason, which its change-history entry keeps: work-order revisions, component close-out corrections, changes to an AD whose applicability is decided, and AD compliance corrections (by anyone with maintenance on the aircraft; see [Airworthiness directives](airworthiness.md#work-orders-and-compliance)).
 
 The **Work performed / reason** field is required only for component Move / Service events and inspection completions. Component details, inspection setup, stock items, stock movements, and storage locations record automatic history without requesting a reason.

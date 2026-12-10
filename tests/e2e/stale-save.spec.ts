@@ -1,14 +1,15 @@
 /**
  * Responsibility: Pins what happens when two people change the same record:
  *   the stale-save review when the same inspection, AD or work order is
- *   saved from two tabs, Keep mine saving only my changes, and the change
- *   log that keeps both saves; and Edit and retry on a failed entry in the
- *   Sync center.
+ *   saved from two tabs (an AD's review names the compliance entry that sets
+ *   the next due), Keep mine saving only my changes, and the change log that
+ *   keeps both saves; and Edit and retry on a failed entry in the Sync
+ *   center.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test; src/domain types (model, airworthiness,
  *   workOrders).
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
 import type { Snapshot } from "../../src/domain/model";
 import type { AD } from "../../src/domain/airworthiness";
@@ -80,17 +81,7 @@ test("saving an inspection two people changed shows the differences and keeps mi
 test("keeping an AD edit made while someone recorded compliance keeps the new next due", async ({
   context,
 }) => {
-  await context.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
-  const mine = await context.newPage();
-  await openDemo(mine);
-  await createAD(mine);
-  await openADForm(mine);
-  const form = mine.getByRole("dialog", { name: "Review AD" });
-  await form
-    .getByLabel("Subject", { exact: true })
-    .fill("Inspect wing attachment fittings");
-  const reason = form.getByLabel("Reason for change");
-  if (await reason.count()) await reason.fill("Subject wording corrected.");
+  const { mine, form } = await startADEdit(context);
 
   const theirs = await context.newPage();
   await openDemo(theirs);
@@ -117,6 +108,50 @@ test("keeping an AD edit made while someone recorded compliance keeps the new ne
   expect(stored.tasks[0].dueHours).toBe(2440);
   expect(stored.history).toHaveLength(1);
 });
+
+// ADR-0027: the review of a refused save names the entry that sets the next
+// due. Each case leaves the entry recorded last somewhere other than the entry
+// that sets it, so a review that named the last one fails the case.
+const DUE_SETTER_CASES = [
+  {
+    name: "the latest-dated entry, not the one recorded last",
+    // The entry of 2026-09-01 is corrected back to 2026-05-20, which is
+    // recorded last but is the earliest-dated of the three.
+    corrections: [{ of: "2026-09-01", date: "2026-05-20", hours: "2290" }],
+    summary: "3 entries; latest 2026-06-01 at 2300 h by Alex Morgan",
+  },
+  {
+    name: "the later original when two entries share the latest date",
+    // Both end on 2026-05-20; the correction recorded last belongs to the
+    // earlier original, which loses the tie.
+    corrections: [
+      { of: "2026-09-01", date: "2026-05-20", hours: "2290" },
+      { of: "2026-06-01", date: "2026-05-20", hours: "2295" },
+    ],
+    summary: "4 entries; latest 2026-05-20 at 2290 h by Alex Morgan",
+  },
+];
+
+for (const { name, corrections, summary } of DUE_SETTER_CASES) {
+  test(`the review of a refused AD save names ${name}`, async ({ context }) => {
+    const { mine, form } = await startADEdit(context);
+
+    const theirs = await context.newPage();
+    await openDemo(theirs);
+    await recordCompliance(theirs, "2300", "2026-06-01");
+    await recordCompliance(theirs, "2340", "2026-09-01");
+    for (const c of corrections) await correctEntry(theirs, c);
+    await theirs.close();
+
+    await form.getByRole("button", { name: "Save AD", exact: true }).click();
+    const review = mine.getByRole("dialog", {
+      name: "Someone else changed this AD",
+    });
+    await expect(
+      review.getByRole("row", { name: /Compliance history/ }),
+    ).toContainText(summary);
+  });
+}
 
 test("keeping a work order edit leaves a task's parts delay saved meanwhile", async ({
   context,
@@ -291,15 +326,55 @@ async function openADForm(page: Page) {
     .click();
 }
 
-async function recordCompliance(page: Page, hours: string) {
+// An AD with a form open on this page, as the first of two people editing it.
+async function startADEdit(context: BrowserContext) {
+  await context.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  const mine = await context.newPage();
+  await openDemo(mine);
+  await createAD(mine);
+  await openADForm(mine);
+  const form = mine.getByRole("dialog", { name: "Review AD" });
+  await form
+    .getByLabel("Subject", { exact: true })
+    .fill("Inspect wing attachment fittings");
+  const reason = form.getByLabel("Reason for change");
+  if (await reason.count()) await reason.fill("Subject wording corrected.");
+  return { mine, form };
+}
+
+async function recordCompliance(page: Page, hours: string, date?: string) {
   await openADDetails(page);
   await page
     .getByRole("button", { name: "Record compliance", exact: true })
     .click();
   const form = page.getByRole("dialog");
+  if (date) await form.getByLabel("Completion date").fill(date);
   await form.getByLabel("Hours at completion").fill(hours);
   await form.getByLabel("Method of compliance").fill("Inspected; no defects");
   await form.getByRole("button", { name: "Save compliance" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+// Corrects the entry now shown under its date `of`, from the history.
+async function correctEntry(
+  page: Page,
+  c: { of: string; date: string; hours: string },
+) {
+  await openADDetails(page);
+  const details = page.getByRole("dialog");
+  await details.getByText(/Compliance history \(\d+\)/).click();
+  await details
+    .getByRole("button", { name: `Correct entry of ${c.of}` })
+    .click();
+  const form = page.getByRole("dialog", {
+    name: "Correct AD compliance record",
+  });
+  await form.getByLabel("Completion date").fill(c.date);
+  await form.getByLabel("Hours at completion").fill(c.hours);
+  await form
+    .getByLabel("Reason for correction")
+    .fill("Copied from the wrong page.");
+  await form.getByRole("button", { name: "Save correction" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 

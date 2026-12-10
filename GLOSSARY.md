@@ -137,7 +137,7 @@ A validated request to change records in one step, carrying a request id so that
 _Avoid_: mutation (for the request), action, operation (reserved for offline flight and discrepancy entries)
 
 **Compliance record**:
-An append-only entry that an AD action was performed: method, date and counters, mechanic and certificate, evidence reference. Never overwritten by editing the AD; a Flight Program administrator corrects one by appending a correction that keeps the original.
+An append-only entry that an AD action was performed: method, date and counters, mechanic and certificate, evidence reference. Never overwritten by editing the AD; anyone with maintenance on the aircraft corrects one by appending a correction that keeps the original.
 
 **Component**:
 A serialized, time- or life-tracked part (quantity one) that is either installed on an aircraft at a position or held in inventory. It moves between the two only through a work order, applied when the order closes.

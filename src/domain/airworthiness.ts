@@ -3,8 +3,9 @@
  *   them, and the due status of their required actions.
  * Layer: Domain. Pure functions and zod schemas; no I/O, no React (a `now`
  *   or `today` left to its default reads the clock).
- * Dependencies: zod; ./adOwnership, ./adCompliance, ./model, ./programs,
- *   ./components, ./rejection, ./changeLog, ./commandRequest.
+ * Dependencies: zod; ./adOwnership, ./adCompliance, ./adDue, ./model,
+ *   ./programs, ./components, ./readings, ./rejection, ./changeLog,
+ *   ./commandRequest.
  */
 import { z } from "zod";
 import { adAircraftUuid } from "./adOwnership";
@@ -13,6 +14,13 @@ import {
   HOURS_ROUNDING_ALLOWANCE,
   lastCompliance,
 } from "./adCompliance";
+import {
+  dueAfterCorrection,
+  dueFrom,
+  hasInterval,
+  MISSING_COUNTER_MESSAGE,
+  missingDueCounters,
+} from "./adDue";
 import {
   can,
   EARLIEST_RECORD_DATE,
@@ -23,18 +31,19 @@ import {
   type Aircraft,
   type Snapshot,
 } from "./model";
-import { activeProgram, programPermission } from "./programs";
+import { activeProgram } from "./programs";
 import {
   componentTotals,
   componentTotalsWithoutTime,
   findComponent,
   type Component,
 } from "./components";
+import { MAX_ENTERED_COUNT } from "./readings";
 import { Rejection, StaleRecordRejection } from "./rejection";
 import { auditEntry } from "./changeLog";
 import { requestUuidField } from "./commandRequest";
 export { adAircraftUuid } from "./adOwnership";
-export { effectiveCompliance } from "./adCompliance";
+export { effectiveCompliance, latestADCompliance } from "./adCompliance";
 
 const TEXT_MAX_LENGTH = 20_000;
 /** Longest reason for changing an AD or correcting its compliance. */
@@ -241,9 +250,8 @@ const AD_STATUS_PRIORITY: readonly string[] = [
 
 /**
  * A change to ADs: save one record, import FAA entries for an aircraft,
- * record compliance, or correct a compliance entry (Flight Program
- * administrators only). Saved and imported sources must link over http(s).
- * Each may carry its request id.
+ * record compliance, or correct a compliance entry. Saved and imported
+ * sources must link over http(s). Each may carry its request id.
  */
 export const adCommandSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -477,7 +485,9 @@ function adCommandReason(cmd: ADCommand) {
  * An AD as an audit entry records it: everything that can change, including
  * applicability, review state and every action's due limits. The append-only
  * compliance history and prior source versions stay on the record (they can
- * be large); the entry keeps their counts and the latest compliance entry.
+ * be large); the entry keeps their counts and the compliance entry recorded
+ * last. That is what a change appended, a correction included, so it is not
+ * always the entry that sets the due ({@link latestADCompliance}).
  *
  * @param r - The AD.
  */
@@ -930,17 +940,45 @@ function recordCompliance(s: Snapshot, cmd: ComplyCommand, r: AD, now: number) {
     throw new Rejection("Compliance entry already recorded.");
   checkEntry(s, r, t, entry, now, lastCompliance(r, t.uuid));
   r.history.push(entry);
-  if (hasInterval(t)) advanceDue(t, entry);
+  // New compliance always sets the due. An entry that ends the action gives
+  // no limits, so they stay as they are.
+  if (hasInterval(t)) Object.assign(t, dueFrom(t, entry));
   else clearSatisfiedLimits(t, entry);
 }
 
+// A correction is refused only for what cannot be stored: another action, a
+// date or work order that is not real. It is never refused for where it sits
+// among the other entries or against today's totals (ADR-0027).
 function recordCorrection(
   s: Snapshot,
   cmd: CorrectCommand,
   r: AD,
   now: number,
 ) {
-  assertProgramAdministrator(s, r);
+  const { t, entries, at, entry } = correctionTarget(s, cmd, r, now);
+  assertRecordableEntry(s, r, entry, now);
+  assertEnteredCounters(entry);
+  const due = dueAfterCorrection(t, entries, at, entry);
+  r.history.push(entry);
+  Object.assign(t, due);
+}
+
+// A correction may exceed today's totals (ADR-0027), so unlike new compliance
+// nothing else bounds its counters, and one would flow into the due limits.
+function assertEnteredCounters(entry: ADCompliance) {
+  const counters = [entry.hours, entry.cycles, entry.landings];
+  if (counters.some((n) => n != null && n > MAX_ENTERED_COUNT))
+    throw new Rejection(
+      "Enter compliance hours, cycles and landings of at most 1,000,000.",
+    );
+}
+
+function correctionTarget(
+  s: Snapshot,
+  cmd: CorrectCommand,
+  r: AD,
+  now: number,
+) {
   const target = r.history.find((h) => h.uuid === cmd.corrects);
   if (!target) throw new Rejection("Compliance entry not found.");
   // Every correction names the original entry, so the latest wins.
@@ -959,26 +997,13 @@ function recordCorrection(
   if (r.history.some((h) => h.uuid === entry.uuid))
     throw new Rejection("Compliance entry already recorded.");
   const entries = effectiveCompliance(r).filter((h) => h.taskUuid === t.uuid);
-  const i = entries.findIndex((h) => (h.corrects ?? h.uuid) === root);
-  if (i < 0) throw new Rejection("Compliance entry not found.");
-  if (complianceValues(entries[i]) === complianceValues(entry))
+  const at = entries.findIndex((h) => (h.corrects ?? h.uuid) === root);
+  if (at < 0) throw new Rejection("Compliance entry not found.");
+  if (complianceValues(entries[at]) === complianceValues(entry))
     throw new Rejection(
       "Change at least one field before saving a correction.",
     );
-  checkEntry(s, r, t, entry, now, entries[i - 1], entries[i + 1]);
-  r.history.push(entry);
-  // The latest entry sets the next due, so correcting it recalculates it.
-  if (i === entries.length - 1) advanceDue(t, entry);
-}
-
-function assertProgramAdministrator(s: Snapshot, r: AD) {
-  const program = s.aircraft.find(
-    (a) => a.uuid === adAircraftUuid(s, r),
-  )?.programUuid;
-  if (!programPermission(s, "admin", program))
-    throw new Rejection(
-      "Flight Program administrator permission is required to correct a compliance record.",
-    );
+  return { t, entries, at, entry };
 }
 
 function assertADOwner(s: Snapshot, r: AD) {
@@ -1009,15 +1034,6 @@ function validateWorkOrder(s: Snapshot, id: string, aircraftUuid: string) {
     throw new Rejection("Select an appropriate work order for this aircraft.");
 }
 
-function hasInterval(t: ADTask) {
-  return !!(
-    t.intervalDays ||
-    t.intervalHours ||
-    t.intervalCycles ||
-    t.intervalLandings
-  );
-}
-
 // The fields a correction must change at least one of.
 function complianceValues(h: ADCompliance) {
   return JSON.stringify([
@@ -1035,8 +1051,8 @@ function complianceValues(h: ADCompliance) {
   ]);
 }
 
-// Checks a completion against the action's neighbouring entries (the last
-// one for new compliance; both for a correction) and the current totals.
+// Checks new compliance against the entry that now sets the action's due
+// (`prev`, the latest-dated one) and the current totals (ADR-0027).
 function checkEntry(
   s: Snapshot,
   r: AD,
@@ -1044,59 +1060,41 @@ function checkEntry(
   entry: ADCompliance,
   now: number,
   prev?: ADCompliance,
-  next?: ADCompliance,
 ) {
-  validateWorkOrder(s, entry.workOrderUuid, adAircraftUuid(s, r));
-  assertEntryDate(entry, now, prev, next);
-  if (
-    (t.intervalHours && entry.hours === null) ||
-    (t.intervalCycles && entry.cycles === null) ||
-    (t.intervalLandings && entry.landings == null)
-  )
-    throw new Rejection("Record the counter needed to calculate the next due.");
-  assertEntryCounters(entry, prev, next);
+  assertRecordableEntry(s, r, entry, now);
+  if (prev && entry.date < prev.date)
+    throw new Rejection("Completion date precedes the last compliance entry.");
+  if (missingDueCounters(t, entry).length)
+    throw new Rejection(MISSING_COUNTER_MESSAGE);
+  assertEntryCounters(entry, prev);
   assertEntryLandings(s, r, entry, prev);
   assertWithinTotals(s, r, entry, now);
 }
 
-function assertEntryDate(
+// What any entry, new or corrected, must be: under a work order of this
+// aircraft that is not cancelled, and dated a real day that is not ahead.
+function assertRecordableEntry(
+  s: Snapshot,
+  r: AD,
   entry: ADCompliance,
   now: number,
-  prev?: ADCompliance,
-  next?: ADCompliance,
 ) {
+  validateWorkOrder(s, entry.workOrderUuid, adAircraftUuid(s, r));
   if (entry.date > latestLocalDate(now))
     throw new Rejection("Completion date cannot be in the future.");
   if (entry.date < EARLIEST_RECORD_DATE)
     throw new Rejection(
       "Completion date cannot be before 17 December 1903. Check the year.",
     );
-  if (prev && entry.date < prev.date)
-    throw new Rejection("Completion date precedes the last compliance entry.");
-  if (next && entry.date > next.date)
-    throw new Rejection("Completion date is after the next compliance entry.");
 }
 
-function assertEntryCounters(
-  entry: ADCompliance,
-  prev?: ADCompliance,
-  next?: ADCompliance,
-) {
+function assertEntryCounters(entry: ADCompliance, prev?: ADCompliance) {
   if (
     prev &&
     (isBelow(entry.hours, prev.hours) || isBelow(entry.cycles, prev.cycles))
   )
     throw new Rejection(
       "Completion counters precede the last compliance entry.",
-    );
-  if (
-    next &&
-    (isBelow(next.hours, entry.hours) ||
-      isBelow(next.cycles, entry.cycles) ||
-      isBelow(next.landings, entry.landings))
-  )
-    throw new Rejection(
-      "Completion counters are after the next compliance entry.",
     );
 }
 
@@ -1157,24 +1155,6 @@ function clearSatisfiedLimits(t: ADTask, entry: ADCompliance) {
   t.dueHours = null;
   t.dueCycles = null;
   t.dueLandings = null;
-}
-
-// Repeating limits advance from the completion; an initial limit without a
-// repeat interval is satisfied by it, as on inspections.
-function advanceDue(t: ADTask, entry: ADCompliance) {
-  if (entry.terminatedBy || !hasInterval(t)) return;
-  t.dueDate = t.intervalDays ? addDays(entry.date, t.intervalDays) : "";
-  t.dueHours = t.intervalHours ? entry.hours! + t.intervalHours : null;
-  t.dueCycles = t.intervalCycles ? entry.cycles! + t.intervalCycles : null;
-  t.dueLandings = t.intervalLandings
-    ? entry.landings! + t.intervalLandings
-    : null;
-}
-
-function addDays(isoDate: string, days: number) {
-  const d = new Date(isoDate + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
 }
 
 // adCounters, except that an aircraft meter without a reading throws its

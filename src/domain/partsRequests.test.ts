@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins parts requests: stock reservations, issues and
- *   cancellation, purchase-order progress, request status, source labels and
- *   every refusal.
+ *   cancellation, purchase-order progress, request status, source labels,
+ *   which AD actions recur (the entry that sets the due decides) and every
+ *   refusal.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/partsRequests.ts, ./purchaseOrders, ./components,
  *   ./airworthiness, ./addresses, ./management, ./programs, ./rejection,
@@ -1236,6 +1237,58 @@ describe("refusals", () => {
     expect(refusal).toThrow(new Error(message));
     expect(refusal).toThrow(Rejection);
   });
+});
+
+// ADR-0027: an action ends with the entry that sets its due, which is not
+// always the one recorded last.
+it.each([
+  ["ended, since the entry dated latest ends it", "latest", false],
+  [
+    "still recurring, since only an entry dated earlier ends it",
+    "earlier",
+    true,
+  ],
+])("reads a recurring AD action as %s", (_name, endsAt, listed) => {
+  const f = fixture();
+  const ad = blankAD(AIRCRAFT_UUID);
+  ad.applicability = "Applicable";
+  ad.reviewRequired = false;
+  const task = {
+    ...blankADTask(),
+    description: "Inspect",
+    recurrence: "Recurring" as const,
+    intervalHours: 100,
+  };
+  ad.tasks = [task];
+  const entry = (date: string, ends: boolean) => ({
+    uuid: crypto.randomUUID(),
+    taskUuid: task.uuid,
+    date,
+    hours: 1000,
+    cycles: null,
+    method: "Inspected",
+    serviceBulletin: "",
+    terminatedBy: ends ? "AD 2026-02-02 terminating action" : "",
+    workOrderUuid: "",
+    mechanic: "Pat",
+    certificate: "A&P 123",
+    evidence: "Logbook",
+    recordedAt: 0,
+    recordedBy: "",
+  });
+  // The later-dated entry was recorded first.
+  ad.history = [
+    entry("2026-03-10", endsAt === "latest"),
+    entry("2026-01-10", endsAt === "earlier"),
+  ];
+  f.s.airworthiness = [ad];
+  const list = () =>
+    saveNew(f, {
+      recurring: true,
+      source: { kind: "airworthiness", uuid: task.uuid, workOrderUuid: "" },
+    });
+  if (listed) expect(list).not.toThrow();
+  else expect(list).toThrow("Recurring parts require");
 });
 
 it("labels each source by what it links to", () => {

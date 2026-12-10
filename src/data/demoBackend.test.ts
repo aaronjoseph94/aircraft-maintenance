@@ -9,8 +9,8 @@
  *   changes, and the records time zone's changes and the numbering year it
  *   gives, the legal drafts it reads, and the refused password reset and
  *   change, against the server's rules: the same refusals, stored records and
- *   change-log rows, and its Ask AI and AI tool connection methods, which
- *   only refuse or say off.
+ *   change-log rows (including who may correct AD compliance), and its Ask
+ *   AI and AI tool connection methods, which only refuse or say off.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
  *   (seed), ./demoSettings, ./errors, src/domain (assistantCap,
@@ -71,9 +71,11 @@ import { PRIVACY_TEMPLATE, TERMS_TEMPLATE } from "../domain/legalTemplates";
 import { applyFlight } from "../domain/flights";
 import {
   adAuditRecord,
+  adTaskStatus,
   blankAD,
   blankADTask,
   type AD,
+  type ADCompliance,
 } from "../domain/airworthiness";
 import { ConvexError } from "convex/values";
 import {
@@ -1237,6 +1239,236 @@ it("audits AD changes as the server does: with the program, newest first", async
     row(saved("2099-02-02")),
     ...before.audit,
   ]);
+});
+
+const COMPLIANCE_UUID = "7b0d1a52-6c1e-4f3a-9a52-1d3c5e7f9a01";
+const CORRECTION_UUID = "7b0d1a52-6c1e-4f3a-9a52-1d3c5e7f9a02";
+
+// A recorded compliance of the demo's 206, due 100 hours on.
+function adWithCompliance(): AD {
+  const r = blankAD("demo-206");
+  r.version = 1;
+  r.programUuid = "demo-program";
+  r.source.number = "2026-01-01";
+  r.source.subject = "Inspect";
+  r.applicability = "Applicable";
+  r.reviewRequired = false;
+  const task = {
+    ...blankADTask(),
+    description: "Inspect",
+    recurrence: "Recurring" as const,
+    intervalHours: 100,
+    dueHours: 2440,
+  };
+  r.tasks = [task];
+  r.history = [
+    {
+      uuid: COMPLIANCE_UUID,
+      taskUuid: task.uuid,
+      date: "2026-01-02",
+      hours: 2340,
+      cycles: null,
+      method: "Inspected per paragraph (g)",
+      serviceBulletin: "",
+      terminatedBy: "",
+      workOrderUuid: "",
+      mechanic: "Mechanic",
+      certificate: "A&P 123",
+      evidence: "Logbook page 4",
+      recordedAt: 0,
+      recordedBy: "",
+    },
+  ];
+  return r;
+}
+
+const CORRECTION_REASON = "Hours copied from the wrong logbook page";
+// Shorter than the 2,440 h the compliance gives, as a person may set it.
+const HAND_SET_LIMIT = 2400;
+const correctionOf = (r: AD) => ({
+  kind: "correct" as const,
+  uuid: r.uuid,
+  version: r.version,
+  corrects: r.history[0].uuid,
+  reason: CORRECTION_REASON,
+  entry: { ...r.history[0], uuid: CORRECTION_UUID, hours: 2330 },
+});
+
+it.each<[string, Group["permissions"], string | undefined]>([
+  [
+    "lets a member with maintenance on the aircraft correct AD compliance, as the server does",
+    ["read", "maintenance"],
+    undefined,
+  ],
+  [
+    "refuses a correction to a member without maintenance on the aircraft, with the server's message, and changes nothing",
+    ["read"],
+    "Aircraft maintenance permission required.",
+  ],
+])("%s", async (_, permissions, refusal) => {
+  const ad = adWithCompliance();
+  const { backend, stored } = await demo(
+    `demo-correct-${permissions.length}`,
+    (seed) => {
+      seed.airworthiness = [ad];
+      seed.groups.push({
+        id: "demo-members",
+        name: "Members",
+        programUuid: "demo-program",
+        aircraftIds: ["demo-206"],
+        permissions,
+      });
+      seed.user = { ...seed.user, isAdmin: false, groupIds: ["demo-members"] };
+    },
+  );
+  const before = await stored();
+  const command = correctionOf(ad);
+  if (refusal) {
+    const error = await backend.saveAD(command).catch((e) => e);
+    expect(error).toBeInstanceOf(Rejection);
+    expect(error).toMatchObject({ message: refusal });
+    expect(await stored()).toEqual(before);
+    return;
+  }
+  await backend.saveAD(command);
+  const s = await stored();
+  const saved = s.airworthiness!.find((r) => r.uuid === ad.uuid)!;
+  expect(saved.history).toHaveLength(2);
+  expect(saved.history[1]).toMatchObject({
+    corrects: COMPLIANCE_UUID,
+    correctionReason: CORRECTION_REASON,
+    hours: 2330,
+  });
+  expect(saved.tasks[0].dueHours).toBe(2430);
+  expect(s.audit[0]).toMatchObject({
+    action: "ad.correct",
+    actorId: s.user.id,
+    entityUuid: ad.uuid,
+    programUuid: "demo-program",
+    reason: CORRECTION_REASON,
+  });
+});
+
+// ADR-0027: only a correction that changes a field the due is worked out
+// from recalculates the limits, here as the server does.
+it.each<[string, Partial<ADCompliance>, number]>([
+  [
+    "keeps a limit set by hand through a correction of the evidence text",
+    // correctionOf changes the hours, so this one gives the original's back.
+    { evidence: "Logbook page 5", hours: 2340 },
+    HAND_SET_LIMIT,
+  ],
+  [
+    "recalculates a limit set by hand when the correction changes the hours",
+    { hours: 2330 },
+    2430,
+  ],
+])("%s", async (name, patch, dueHours) => {
+  const ad = adWithCompliance();
+  ad.tasks[0].dueHours = HAND_SET_LIMIT;
+  const { backend, stored } = await demo(
+    `demo-correct-limit-${name.length}`,
+    (seed) => {
+      seed.airworthiness = [ad];
+    },
+  );
+  const command = correctionOf(ad);
+  await backend.saveAD({ ...command, entry: { ...command.entry, ...patch } });
+  const saved = (await stored()).airworthiness!.find(
+    (r) => r.uuid === ad.uuid,
+  )!;
+  expect(saved.history).toHaveLength(2);
+  expect(saved.tasks[0].dueHours).toBe(dueHours);
+});
+
+// ADR-0027, as the server pins it: the action repeats by hours alone, so a
+// correction of the cycles or the date moves no limit it counts from, and the
+// limits a person set by hand stay.
+const HAND_SET_DATE = "2026-09-01";
+const SECOND_UUID = "7b0d1a52-6c1e-4f3a-9a52-1d3c5e7f9a03";
+// The AD with limits set by hand (they read Overdue on 2026-12-01) and the
+// entries `more` gives after its first, whose correction is `patch`.
+async function correctWithHandSetLimits(
+  namespace: string,
+  patch: Partial<ADCompliance>,
+  more: (ad: AD) => ADCompliance[] = () => [],
+) {
+  const ad = adWithCompliance();
+  ad.history.push(...more(ad));
+  Object.assign(ad.tasks[0], {
+    dueHours: HAND_SET_LIMIT,
+    dueDate: HAND_SET_DATE,
+  });
+  const { backend, stored } = await demo(namespace, (seed) => {
+    seed.airworthiness = [ad];
+  });
+  const command = correctionOf(ad);
+  await backend.saveAD({ ...command, entry: { ...command.entry, ...patch } });
+  const s = await stored();
+  const saved = s.airworthiness!.find((r) => r.uuid === ad.uuid)!;
+  return {
+    saved,
+    limits: [saved.tasks[0].dueHours, saved.tasks[0].dueDate],
+    status: adTaskStatus(s, saved, saved.tasks[0], "2026-12-01"),
+  };
+}
+
+it.each<[string, Partial<ADCompliance>, [number, string], string]>([
+  [
+    "keeps hand-set limits through a correction of the cycles",
+    { hours: 2340, cycles: 7 },
+    [HAND_SET_LIMIT, HAND_SET_DATE],
+    "Overdue",
+  ],
+  [
+    "keeps hand-set limits through a correction of the date",
+    { hours: 2340, date: "2026-01-03" },
+    [HAND_SET_LIMIT, HAND_SET_DATE],
+    "Overdue",
+  ],
+  [
+    "recalculates hand-set limits when the correction changes the hours",
+    { hours: 2330 },
+    [2430, ""],
+    "Scheduled",
+  ],
+])(
+  "%s on an action with no day interval",
+  async (name, patch, limits, status) => {
+    const done = await correctWithHandSetLimits(
+      `demo-correct-unused-${name.length}`,
+      patch,
+    );
+    expect(done.saved.history).toHaveLength(2);
+    expect(done.limits).toEqual(limits);
+    expect(done.status).toBe(status);
+  },
+);
+
+// Another entry taking over the setting is judged the same way: the first
+// entry, dated past the second, sets the due. Both are at 2,340 h.
+it.each<[string, Partial<ADCompliance>, [number, string], string]>([
+  [
+    "keeps hand-set limits when the entry that takes over gives the same limits",
+    { hours: 2340, date: "2026-03-11" },
+    [HAND_SET_LIMIT, HAND_SET_DATE],
+    "Overdue",
+  ],
+  [
+    "recalculates hand-set limits when the entry that takes over gives other limits",
+    { hours: 2330, date: "2026-03-11" },
+    [2430, ""],
+    "Scheduled",
+  ],
+])("%s", async (name, patch, limits, status) => {
+  const done = await correctWithHandSetLimits(
+    `demo-correct-takeover-${name.length}`,
+    patch,
+    (ad) => [{ ...ad.history[0], uuid: SECOND_UUID, date: "2026-03-10" }],
+  );
+  expect(done.saved.history).toHaveLength(3);
+  expect(done.limits).toEqual(limits);
+  expect(done.status).toBe(status);
 });
 
 const FULL = "This record already has the maximum of 25 attachments.";
