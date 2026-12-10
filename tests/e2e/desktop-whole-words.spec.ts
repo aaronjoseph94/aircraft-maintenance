@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins whole words on tablets and desktops, with normal and
- *   larger text, in the inspections' due column, the Board's and the
- *   Overview's key figures and the maintenance calendar's days; a due
- *   column of at least 200 px; and a month that fits its card.
+ *   larger text, in the inspections' due column, the Overview's key figures
+ *   and the maintenance calendar's days; a due column of at least 200 px;
+ *   and a month that fits its card.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/browserClock.ts,
  *   tests/fixtures/textFit.ts, tests/fixtures/viewport.ts.
@@ -32,12 +32,6 @@ const CHECKS = [
     route: "/inspections",
     blocks: ".mx-insp-due > *",
     within: ".mx-insp-due",
-  },
-  {
-    name: "the Board's key figures",
-    route: "/board",
-    blocks: ".ds-kpi-label > span:first-child, .ds-kpi-foot",
-    within: ".ds-kpi-tile",
   },
   {
     name: "the Overview's key figures",

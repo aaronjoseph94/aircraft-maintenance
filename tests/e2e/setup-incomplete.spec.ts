@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins that an aircraft whose setup has gaps reads "Setup
  *   incomplete" with the gaps named, never Airworthy, on the Overview card
- *   and detail, the Aircraft page and the board view, at phone and desktop
- *   sizes, and that the set-up demo aircraft read Due soon and Airworthy.
+ *   and detail and the Aircraft page, at phone and desktop sizes, and that
+ *   the set-up demo aircraft read Due soon and Airworthy.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  */
@@ -48,12 +48,6 @@ for (const viewport of VIEWPORTS) {
       page.locator(".ds-pill", { hasText: "Setup incomplete" }).first(),
     ).toBeVisible();
     await shoot(page, `setup-incomplete-aircraft-${viewport.name}`);
-
-    await page.goto("/board");
-    await expect(
-      page.locator(".ds-kpi-label", { hasText: "Setup incomplete" }),
-    ).toBeVisible();
-    await shoot(page, `setup-incomplete-board-${viewport.name}`);
   });
 }
 

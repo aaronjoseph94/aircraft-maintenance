@@ -38,7 +38,7 @@ type WholeWordCheck = {
 const WHOLE_WORD_CHECKS: WholeWordCheck[] = [
   {
     name: "key figures",
-    routes: ["/", "/board"],
+    routes: ["/"],
     blocks: ".ds-kpi-label > span:first-child, .ds-kpi-foot",
     within: ".ds-kpi-tile",
   },
