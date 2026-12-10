@@ -55,11 +55,10 @@ const ADMIN_WORKSPACE = [
   "/alerts",
   "/admin",
   "/costs",
-  "/board",
   "/glossary",
   "/settings",
 ];
-const ADMIN_IN_OWNER_VIEW = ["/", "/admin", "/costs", "/board", "/glossary"];
+const ADMIN_IN_OWNER_VIEW = ["/", "/admin", "/costs", "/glossary"];
 
 /**
  * The screens each role reaches from the menus, in menu order. A retired

@@ -50,6 +50,25 @@ describe("menuPaths", () => {
   });
 });
 
+describe("the retired Board view", () => {
+  // ADR-0026 removed the screen, so no menu lists a route that is gone and a
+  // retired board group's member is given the menu a member with no group has.
+  it("is in no menu, for any role", () => {
+    expect(MENU_SCREENS.map((screen) => screen.path)).not.toContain("/board");
+    expect(MENU_COLUMNS.flatMap((column) => column.paths)).not.toContain(
+      "/board",
+    );
+    for (const role of MENU_ROLES)
+      expect(menuPaths(roleSnapshot(role))).not.toContain("/board");
+  });
+
+  it("leaves the member of a retired board group the menu of a member with no group", () => {
+    expect(menuPaths(roleSnapshot("retiredBoard"))).toEqual(
+      menuPaths(roleSnapshot("noGroup")),
+    );
+  });
+});
+
 describe("the Flight tracking entry", () => {
   const withTracking = (s: Snapshot, tracking: TrackingSnapshot = ON) => ({
     ...s,
