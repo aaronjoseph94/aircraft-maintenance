@@ -150,3 +150,31 @@ it("names what it created and kept, audits each new group, and refuses an unknow
     data: "Flight Program not found.",
   });
 });
+it("leaves a board group stored before ADR-0026 as it is and never creates one", async () => {
+  const { t, admin } = await fixture();
+  const stored = await t.run((ctx) =>
+    ctx.db.insert("groups", {
+      programUuid: "demo-program",
+      name: "Board (read-only)",
+      aircraftIds: [],
+      permissions: ["read"],
+      board: true,
+    }),
+  );
+  const result = await admin.mutation(api.defaultGroups.initialize, {
+    programUuid: "demo-program",
+  });
+  expect(result.created).toEqual(defaultPermissionGroups.map((g) => g.name));
+  expect(result.preserved).toEqual(["Board (read-only)"]);
+  const groups = await t.run((ctx) => ctx.db.query("groups").collect());
+  expect(groups.filter((g) => g.board).map((g) => g._id)).toEqual([stored]);
+  expect(await t.run((ctx) => ctx.db.get(stored))).toEqual({
+    _id: stored,
+    _creationTime: expect.any(Number),
+    programUuid: "demo-program",
+    name: "Board (read-only)",
+    aircraftIds: [],
+    permissions: ["read"],
+    board: true,
+  });
+});

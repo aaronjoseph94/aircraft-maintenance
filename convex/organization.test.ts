@@ -37,7 +37,7 @@ const NOT_ADMINS = [
   "tech",
   "manager",
   "owner",
-  "board",
+  "retiredBoard",
 ] as const;
 const ORG: Organization = organizationSchema.parse({
   name: "Skyline Aviation",

@@ -60,7 +60,7 @@ const ALL_ROLES: Role[] = [
   "pilot",
   "untracked",
   "owner",
-  "board",
+  "retiredBoard",
   "outsider",
 ];
 // The limits written out, so changing one fails a test.
@@ -311,7 +311,8 @@ describe("the order of the admission checks", () => {
         OWNER_READ_ONLY,
       ],
       [
-        () => admit("board", { programUuid: OTHER_PROGRAM, question: " " }),
+        () =>
+          admit("retiredBoard", { programUuid: OTHER_PROGRAM, question: " " }),
         NO_PROGRAM,
       ],
       [
@@ -462,7 +463,7 @@ describe("availability beside admission", () => {
         .filter(([, v]) => v.refused)
         .map(([who]) => who)
         .sort(),
-    ).toEqual(["board", "no group", "owner", "read permission missing"]);
+    ).toEqual(["no group", "owner", "read permission missing", "retiredBoard"]);
   });
 
   // The answer turns on the account's role in the program it works in, not on

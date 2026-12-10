@@ -89,7 +89,7 @@ describe("locate", () => {
       await expect(locate("owner")).rejects.toThrow(DENIED);
       // A retired board group gives no program, so its member is refused as
       // one with no group is: the program the client names is not theirs.
-      await expect(locate("board")).rejects.toThrow(STALE_PROGRAM);
+      await expect(locate("retiredBoard")).rejects.toThrow(STALE_PROGRAM);
       await expect(locate("pilot", OTHER_AIRCRAFT)).rejects.toThrow(DENIED);
       await expect(locate("pilot", "no-such-aircraft")).rejects.toThrow(DENIED);
       await expect(
@@ -265,7 +265,7 @@ describe("All aircraft and Refresh positions", () => {
     ]);
     expect(await positions("untracked")).toEqual([]);
     expect(await positions("owner")).toEqual([]);
-    expect(await positions("board")).toEqual([]);
+    expect(await positions("retiredBoard")).toEqual([]);
     expect(JSON.stringify(admin)).not.toContain(OWNED);
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -291,7 +291,7 @@ describe("All aircraft and Refresh positions", () => {
         }),
       ).rejects.toThrow(DENIED);
     await expect(
-      world.as("board").action(api.trackingFleet.refresh, {
+      world.as("retiredBoard").action(api.trackingFleet.refresh, {
         aircraftUuids: [OWNED],
         programUuid: PROGRAM,
       }),
@@ -326,7 +326,7 @@ describe("a stored route", () => {
     await expect(route("pilot")).resolves.toMatchObject({ found: true });
     for (const role of ["untracked", "owner"] as const)
       await expect(route(role)).rejects.toThrow(DENIED);
-    await expect(route("board")).rejects.toThrow(STALE_PROGRAM);
+    await expect(route("retiredBoard")).rejects.toThrow(STALE_PROGRAM);
     expect(fetcher).not.toHaveBeenCalled();
   });
 });

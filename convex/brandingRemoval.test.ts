@@ -41,7 +41,7 @@ const NOT_ADMINS = [
   "tech",
   "manager",
   "owner",
-  "board",
+  "retiredBoard",
 ] as const;
 
 type Caller = SampleRoles["root"];

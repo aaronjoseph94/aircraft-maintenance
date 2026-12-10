@@ -272,7 +272,7 @@ describe("the tools, over a seeded world", () => {
       const none = await nobody.query(internal.assistantTools.runToolCalls, {
         calls,
       });
-      const retired = await runAs(world, "board", asks);
+      const retired = await runAs(world, "retiredBoard", asks);
       expect(retired).toEqual(none);
       expect(retired.flatMap(({ content }) => markersIn(content))).toEqual([]);
     });
@@ -510,7 +510,7 @@ describe("the tools, over a seeded world", () => {
       "pilot",
       "untracked",
       "owner",
-      "board",
+      "retiredBoard",
     ] as Role[])(
       "leaves out contact, vendor, cost, licence and position fields for %s",
       async (role) => {

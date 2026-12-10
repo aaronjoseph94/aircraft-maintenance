@@ -42,7 +42,7 @@ const TEST_ENCRYPTION_KEY = btoa(
 
 /** The signed-in members the world seeds. */
 export type Role =
-  "admin" | "pilot" | "untracked" | "owner" | "board" | "outsider";
+  "admin" | "pilot" | "untracked" | "owner" | "retiredBoard" | "outsider";
 
 type Convex = TestConvex<typeof schema>;
 
@@ -68,7 +68,7 @@ const MEMBERS: Record<Role, MemberSeed> = {
     owner: true,
     aircraftIds: [OWNED],
   },
-  board: { programUuid: PROGRAM, permissions: ["read"], board: true },
+  retiredBoard: { programUuid: PROGRAM, permissions: ["read"], board: true },
   outsider: { programUuid: OTHER_PROGRAM, permissions: ["read", "tracking"] },
 };
 

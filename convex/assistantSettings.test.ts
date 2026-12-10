@@ -44,7 +44,13 @@ import {
   type TrackingWorld,
 } from "../tests/fixtures/trackingWorld";
 
-const NON_ADMINS: Role[] = ["pilot", "untracked", "owner", "board", "outsider"];
+const NON_ADMINS: Role[] = [
+  "pilot",
+  "untracked",
+  "owner",
+  "retiredBoard",
+  "outsider",
+];
 const ALL_ROLES: Role[] = ["admin", ...NON_ADMINS];
 // Admission refuses an aircraft owner and a board member whatever they ask
 // (convex/assistantUsage.test.ts pins that it agrees), so they are told it is
@@ -55,7 +61,7 @@ const WHEN_SWITCHED_ON: Record<Role, AssistantAvailability> = {
   untracked: { on: true, provider: "anthropic" },
   outsider: { on: true, provider: "anthropic" },
   owner: { on: false },
-  board: { on: false },
+  retiredBoard: { on: false },
 };
 const KEY_FORMAT_MESSAGE =
   "Enter the provider's API key: 16 to 512 letters, digits or symbols, without spaces.";

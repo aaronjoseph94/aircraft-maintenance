@@ -196,7 +196,7 @@ describe("the cost report", () => {
       now: Date.parse(`${TODAY}T16:00:00Z`),
       toFake: ["Date"],
     });
-    const { t, manager, tech, board } = await seedSampleRoles();
+    const { t, manager, tech, retiredBoard } = await seedSampleRoles();
     await addLot(t);
     const order = await openOrderWithRequest(manager, "workTask");
     await issue(manager, 1);
@@ -226,9 +226,9 @@ describe("the cost report", () => {
     await expect(tech.query(api.history.costReport, ask)).rejects.toThrow(
       "Flight Program administrator required.",
     );
-    await expect(board.query(api.history.costReport, ask)).rejects.toThrow(
-      "Flight Program permission denied.",
-    );
+    await expect(
+      retiredBoard.query(api.history.costReport, ask),
+    ).rejects.toThrow("Flight Program permission denied.");
     await expect(
       manager.query(api.history.costReport, {
         ...ask,

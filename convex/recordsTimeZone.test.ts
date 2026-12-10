@@ -28,7 +28,7 @@ const NOT_ADMINS = [
   "tech",
   "manager",
   "owner",
-  "board",
+  "retiredBoard",
 ] as const;
 const CHICAGO = "America/Chicago";
 const NEW_YORK = "America/New_York";
@@ -117,7 +117,7 @@ function rootId({ t }: SampleRoles) {
 }
 
 describe("set", () => {
-  it("refuses observers, pilots, technicians, program administrators, owners and board members", async () => {
+  it("refuses observers, pilots, technicians, program administrators, owners and retired board group members", async () => {
     const roles = await seedSampleRoles();
     for (const name of NOT_ADMINS)
       await expectRefusal(set(roles[name], CHICAGO, 0), ADMIN_ONLY);

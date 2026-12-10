@@ -8,7 +8,9 @@
  *   tests/fixtures (assistantWorld, mcpWorld, toolWorld, trackingWorld).
  *
  * Expected answers come from the session path (assistantTools.runToolCalls),
- * never from the code under test, so a shared mistake cannot hide.
+ * never from the code under test, so a shared mistake cannot hide. A member
+ * whose only group is a retired board group (ADR-0026) is held to what a
+ * member with no group gets.
  */
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,6 +38,7 @@ import {
   type ToolWorld,
 } from "../tests/fixtures/toolWorld";
 import {
+  addNoGroupMember,
   OTHER_PROGRAM,
   PROGRAM,
   restoreWorld,
@@ -56,7 +59,7 @@ const PROGRAM_OF: Record<McpRole, ProgramName> = {
   pilot: "A",
   untracked: "A",
   owner: "A",
-  board: "A",
+  retiredBoard: "A",
   managerA: "A",
   outsider: "B",
   managerB: "B",
@@ -311,12 +314,48 @@ describe("another Flight Program", () => {
   });
 });
 
+describe("a member whose only group is a retired board group", () => {
+  const LIST = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+  const toolNames = (answer: McpAnswer) =>
+    (answer.json as { result: { tools: { name: string }[] } }).result.tools.map(
+      (t) => t.name,
+    );
+
+  it("is given the tool list, and each tool answers what a token of a member with no group answers", async () => {
+    const asks = [...everyTool("A"), ...everyTool("B")];
+    const nobody = await addNoGroupMember(world);
+    const nobodyToken = (
+      await nobody.action(api.mcpTokens.create, { name: "No group" })
+    ).token;
+    const retiredToken = await tokenOf("retiredBoard");
+    expect(toolNames(await callMcp(world, LIST, retiredToken))).toEqual(
+      TOOL_NAMES,
+    );
+    const retired = await askAll(retiredToken, asks);
+    const none = await askAll(nobodyToken, asks);
+    expect(retired.map((a) => [a.status, textOf(a)])).toEqual(
+      none.map((a) => [a.status, textOf(a)]),
+    );
+    expect(retired.map((a) => resultOf(a).isError)).toEqual(
+      none.map((a) => resultOf(a).isError),
+    );
+    for (const answer of retired)
+      for (const program of ["A", "B"] as const)
+        expect(textOf(answer)).not.toContain(marker(program));
+  });
+});
+
 describe("a restricted role", () => {
   it("gets no more than its own snapshot gives it", async () => {
     const stock = { name: "list_stock", input: { query: "MARK" } };
     const manager = await askAll(await tokenOf("managerA"), [stock]);
     expect(JSON.parse(textOf(manager[0])).total).toBeGreaterThan(0);
-    for (const role of ["pilot", "untracked", "owner", "board"] as const) {
+    for (const role of [
+      "pilot",
+      "untracked",
+      "owner",
+      "retiredBoard",
+    ] as const) {
       const [answer] = await askAll(await tokenOf(role), [stock]);
       expect(JSON.parse(textOf(answer)).total).toBe(0);
     }
@@ -331,8 +370,8 @@ describe("a restricted role", () => {
       name: "get_work_order",
       input: { number: `${marker("A")}-WO-OPEN` },
     };
-    const [board] = await askAll(await tokenOf("board"), [status]);
-    expect(textOf(board)).not.toContain(`${marker("A")} grounding report`);
+    const [retired] = await askAll(await tokenOf("retiredBoard"), [status]);
+    expect(textOf(retired)).not.toContain(`${marker("A")} grounding report`);
     const [owner] = await askAll(await tokenOf("owner"), [order]);
     expect(textOf(owner)).toBe(NO_WORK_ORDER);
   });

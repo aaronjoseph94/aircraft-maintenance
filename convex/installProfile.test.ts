@@ -71,7 +71,7 @@ const ROLES = [
   "tech",
   "manager",
   "owner",
-  "board",
+  "retiredBoard",
 ] as const;
 
 // Expect the default zone, whatever the shell exports.
@@ -135,14 +135,14 @@ it("gives every role the same profile with exactly these fields", async () => {
   const published = await roles.t.query(api.legalTexts.published, {
     kind: "privacyNotice",
   });
-  // The fixture's owner is a real reduced view, and its board member holds a
+  // The fixture's owner is a real reduced view, and its retired board member holds a
   // retired board group, which gives no program: a program query refuses
   // each.
   await expect(
     roles.owner.query(api.alerts.readKeys, { programUuid: PROGRAM }),
   ).rejects.toThrow("Aircraft owner access is read-only.");
   await expect(
-    roles.board.query(api.alerts.readKeys, { programUuid: PROGRAM }),
+    roles.retiredBoard.query(api.alerts.readKeys, { programUuid: PROGRAM }),
   ).rejects.toThrow("Flight Program permission denied.");
   const inNoGroup = await roles.t.run((ctx) => addMember(ctx, "none", []));
   const callers = [

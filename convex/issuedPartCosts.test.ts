@@ -97,7 +97,7 @@ it("records each issue's price once on the work order's cost record and shows it
       "pilot",
       "tech",
       "owner",
-      "board",
+      "retiredBoard",
     ] as const) {
       const view = await roles[role].query(api.operations.snapshot, {});
       expect(JSON.stringify(view), role).not.toMatch(LEAKED_PRICE);

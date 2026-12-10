@@ -54,7 +54,7 @@ const NOT_ADMINS = [
   "tech",
   "manager",
   "owner",
-  "board",
+  "retiredBoard",
 ] as const;
 const HOUR = 3_600_000;
 // Mid-hour, so the hourly window never rolls over during a test.

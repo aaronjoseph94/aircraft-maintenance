@@ -10,24 +10,25 @@ import {
   missingDefaultGroups,
 } from "./defaultPermissionGroups";
 
-it("starts owners with no aircraft, only program managers as admins and the board read-only", () => {
+it("starts owners with no aircraft and only program managers as admins", () => {
   expect(
-    defaultPermissionGroups.map((g) => [
-      g.name,
-      !!g.programAdmin,
-      !!g.owner,
-      !!g.board,
-    ]),
+    defaultPermissionGroups.map((g) => [g.name, !!g.programAdmin, !!g.owner]),
   ).toEqual([
-    ["Observers", false, false, false],
-    ["Pilots", false, false, false],
-    ["Maintenance technicians", false, false, false],
-    ["Program managers", true, false, false],
-    ["Aircraft owners", false, true, false],
-    ["Board (read-only)", false, false, true],
+    ["Observers", false, false],
+    ["Pilots", false, false],
+    ["Maintenance technicians", false, false],
+    ["Program managers", true, false],
+    ["Aircraft owners", false, true],
   ]);
   expect(defaultPermissionGroups.every((g) => !g.aircraftIds.length)).toBe(
     true,
+  );
+});
+
+it("starts no board group, which ADR-0026 retired", () => {
+  expect(defaultPermissionGroups.some((g) => g.board)).toBe(false);
+  expect(defaultPermissionGroups.map((g) => g.name)).not.toContain(
+    "Board (read-only)",
   );
 });
 
@@ -41,6 +42,5 @@ it("matches existing groups by name, ignoring case and surrounding spaces", () =
     "Observers",
     "Maintenance technicians",
     "Aircraft owners",
-    "Board (read-only)",
   ]);
 });

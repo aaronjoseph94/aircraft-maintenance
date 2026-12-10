@@ -49,7 +49,7 @@ const NOT_ADMINS = [
   "tech",
   "manager",
   "owner",
-  "board",
+  "retiredBoard",
 ] as const;
 const PROGRAM = demoSnapshot().programs![0];
 
