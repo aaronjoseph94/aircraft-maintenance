@@ -4,7 +4,8 @@
  *   switching programs, edits refused offline, totals lowered below a
  *   recorded inspection, with the caution before the save and the change-log
  *   row after it, and Helicopter kept ticked under an inspection on the
- *   collective hourmeter, so the Inspections screen still opens.
+ *   collective hourmeter, so the Inspections screen still opens, with no
+ *   announcement while that reading is retyped.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  */
@@ -277,10 +278,21 @@ test("Helicopter cannot be unticked under an inspection on the collective hourme
   dialog = await edit();
   const refusal =
     "Saving would leave no collective hourmeter reading for the inspections measured on it: COLL-100. Change or remove those inspections under Inspections first, or keep Helicopter selected with a Collective hourmeter reading.";
+  // The live total is a <p role="status"> too; the notice is the <div>.
+  const notice = dialog.locator('div[role="status"]');
+  // Emptying the field to retype it is not an untick, and the empty field
+  // cannot be saved: nothing is announced for it.
+  const reading = dialog.getByLabel("Collective hourmeter (hours)", {
+    exact: true,
+  });
+  await reading.fill("");
+  await expect(reading).toHaveValue("");
+  await expect(notice).toBeEmpty();
+  await reading.fill("101");
+  await expect(notice).toBeEmpty();
+  await reading.fill("100");
   await dialog.getByLabel("Helicopter", { exact: true }).uncheck();
-  await expect(
-    dialog.getByRole("status").filter({ hasText: "Saving would leave" }),
-  ).toHaveText(refusal);
+  await expect(notice).toHaveText(refusal);
   await dialog
     .getByRole("button", { name: "Save aircraft", exact: true })
     .click();
