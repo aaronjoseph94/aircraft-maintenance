@@ -15,7 +15,8 @@
  * three fields, nothing is worked out from a marked total or Qty, and a cost
  * the form filled in is put back to the one that stood before it when the
  * total is emptied or marked: a doubtful total leaves nothing in the saved
- * field. A cost the person types is never replaced.
+ * field. A cost the person types is never put back over, only filled over
+ * by a total typed after it.
  */
 import { CENTS_PER_DOLLAR } from "./costs/units";
 
@@ -105,12 +106,12 @@ export function startUnitCostEntry(storedCost?: number): UnitCostEntry {
  * The fields after the person edits one.
  *
  * Typing a unit cost clears the total and forgets any earlier cost: the
- * person's number wins and is never replaced. Editing the total or the
- * quantity fills the unit cost from the total, but only while a total is
- * typed, neither it nor the quantity is marked, and both give a result; the
- * first fill remembers the cost that stood there. When the total is emptied
- * or marked, that earlier cost (empty if it was) is put back. Otherwise the
- * unit cost stays as it is and the edit is accepted as typed.
+ * person's number wins, and nothing is put back over it. Editing the total
+ * or the quantity fills the unit cost from the total, but only while a total
+ * is typed, neither it nor the quantity is marked, and both give a result;
+ * the first fill remembers the cost that stood there. When the total is
+ * emptied or marked, that earlier cost (empty if it was) is put back.
+ * Otherwise the unit cost stays as it is and the edit is accepted as typed.
  *
  * @param entry - The fields before the edit.
  * @param edit - The field changed, its new text, and the fields marked now.
