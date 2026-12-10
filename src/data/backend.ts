@@ -607,8 +607,9 @@ export interface Backend {
    */
   taskCard(command: TaskCardCommand): Promise<unknown>;
   /**
-   * Attaches evidence to an open job card, which clears its technician,
-   * inspection and step sign-offs.
+   * Attaches evidence to a job card that is not archived, which clears its
+   * technician, inspection and step sign-offs and sets a completed card back
+   * to Ready.
    *
    * @param category - The kind of evidence.
    */
@@ -617,7 +618,7 @@ export interface Backend {
     category: TaskEvidence["category"],
     file: File,
   ): Promise<unknown>;
-  /** Removes evidence from an open, unsigned job card. */
+  /** Removes evidence from an unsigned job card that is not archived. */
   removeTaskEvidence(id: string): Promise<unknown>;
 
   /**

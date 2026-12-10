@@ -156,7 +156,8 @@ export function encode<N extends PayloadCollection>(
  *   closed `closedAt`: the later of the close-out and the completion date's
  *   UTC midnight, absent for an order cancelled with neither.
  * - Job cards: `workOrderUuid`, `numberKey`, and once closed `closedAt`, the
- *   card's last update: a closed card takes no more edits.
+ *   card's last update. A correction moves it forward; a completed card a
+ *   correction sets back to Ready has none until it is completed again.
  * - Archived job cards: `workOrderUuid` and `numberKey`. The card records no
  *   archive time; its work order dates the removal.
  * - Costs: `kind`, and a work order's record its `workOrderUuid` and

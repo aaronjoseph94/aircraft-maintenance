@@ -131,11 +131,13 @@ const category = v.union(
 );
 /**
  * Checks, before an upload is stored, that the caller may add evidence to
- * the job card.
+ * the job card: maintenance access, and the card not archived. A completed
+ * or canceled card takes evidence (ADR-0028).
  *
  * @returns The caller's user id.
  * @throws {ConvexError} "An open job card and maintenance access are
- *   required."; the refusals of checkContext and authorized.
+ *   required." for a missing or archived card; the refusals of checkContext
+ *   and authorized.
  */
 export const checkUpload = internalQuery({
   args: fileArgs,
@@ -149,11 +151,12 @@ export const checkUpload = internalQuery({
 });
 /**
  * Records a stored upload as job-card evidence. New evidence clears the
- * card's signoffs, so the card is saved with a new version and a
- * "taskCard.evidence" change-log row.
+ * card's signoffs and sets a completed card back to Ready, so the card is
+ * saved with a new version and a "taskCard.evidence" change-log row.
  *
  * @throws {ConvexError} "An open job card and maintenance access are
- *   required."; the attachment limit; checkContext's refusals.
+ *   required." for a missing or archived card; the attachment limit;
+ *   checkContext's refusals.
  */
 export const finishUpload = internalMutation({
   args: {
@@ -235,9 +238,9 @@ export const upload = action({
   },
 });
 /**
- * Deletes one evidence file from an open, unsigned job card, and its stored
- * file once nothing else uses it. Writes a "taskCard.evidence_removed"
- * change-log row.
+ * Deletes one evidence file from an unsigned job card that is not archived,
+ * and its stored file once nothing else uses it. Writes a
+ * "taskCard.evidence_removed" change-log row.
  *
  * @throws {ConvexError} The refusals of checkContext, first; "Evidence not
  *   found.", also for evidence the caller cannot read; as authorized;
