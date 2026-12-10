@@ -158,6 +158,7 @@ describe("a stock item's unit cost field", () => {
       total: "",
       quantity: "",
       line: "",
+      earlierCost: undefined,
       rewritten: [],
     });
     expect(startUnitCostEntry(0).cost).toBe("0");
@@ -206,13 +207,6 @@ describe("a stock item's unit cost field", () => {
     expect(entry.line).toBe("");
     // A later quantity change does not bring the old total back.
     expect(after(entry, ["quantity", "5"]).cost).toBe("40");
-  });
-
-  it("keeps the last cost when the total is cleared", () => {
-    const worked = typed(["total", "100"], ["quantity", "3"]);
-    const entry = after(worked, ["total", ""]);
-    expect(entry.cost).toBe("33.33");
-    expect(entry.line).toBe("");
   });
 
   it.each(["", "0", "-2", "abc"])(
@@ -282,8 +276,9 @@ describe("fields the number-entry guard marked", () => {
       ["total", "995", TOTAL],
       ["total", "9950", TOTAL],
     );
-    // Characterizes current behaviour: the cost typed from "99" stays.
-    expect(entry.cost).toBe("33.00");
+    // The 33.00 worked out from "99" is taken back: it came from a total that
+    // was never what the person meant.
+    expect(entry.cost).toBe("");
     expect(entry.line).toBe("");
   });
 
@@ -313,7 +308,7 @@ describe("fields the number-entry guard marked", () => {
     expect(worked.cost).toBe("33.00");
     // "99," was typed: the comma was refused, and no event told the form.
     const entry = after(worked, ["quantity", "4", TOTAL]);
-    expect(entry.cost).toBe("33.00");
+    expect(entry.cost).toBe("");
     expect(entry.line).toBe("");
   });
 
@@ -373,4 +368,109 @@ describe("fields the number-entry guard marked", () => {
     expect(after(worked, ["total", "abc"]).rewritten).toEqual([]);
     expect(typed(["total", "100"]).rewritten).toEqual([]);
   });
+});
+
+describe("the cost that stood before the form filled it", () => {
+  const TOTAL: UnitCostField[] = ["total"];
+  // A cost the person typed, then a quantity: nothing is filled yet.
+  const own = typed(["cost", "12.00"], ["quantity", "3"]);
+  const filled = after(own, ["total", "100"]);
+
+  it("fills over the cost and remembers what stood there", () => {
+    expect(filled).toMatchObject({
+      cost: "33.33",
+      earlierCost: "12.00",
+      rewritten: ["cost"],
+    });
+  });
+
+  it("keeps remembering the same cost as the total and quantity change", () => {
+    const edited = after(filled, ["total", "99"], ["quantity", "4"]);
+    expect(edited).toMatchObject({ cost: "24.75", earlierCost: "12.00" });
+  });
+
+  it("puts the earlier cost back when the total is emptied", () => {
+    const entry = after(filled, ["total", ""]);
+    expect(entry).toMatchObject({
+      cost: "12.00",
+      earlierCost: undefined,
+      line: "",
+      rewritten: ["cost"],
+    });
+  });
+
+  it("puts it back when the total is marked", () => {
+    const entry = after(filled, ["total", "1000", TOTAL]);
+    expect(entry).toMatchObject({ cost: "12.00", line: "" });
+  });
+
+  it("puts it back at an edit of the quantity that finds the total marked", () => {
+    expect(after(filled, ["quantity", "4", TOTAL]).cost).toBe("12.00");
+  });
+
+  it("puts back an empty cost when none stood there", () => {
+    const entry = typed(["quantity", "3"], ["total", "99"]);
+    expect(entry.cost).toBe("33.00");
+    expect(after(entry, ["total", "995", TOTAL]).cost).toBe("");
+    expect(after(entry, ["total", ""]).cost).toBe("");
+  });
+
+  it("takes back a stored cost the same way", () => {
+    const saved = after(startUnitCostEntry(12.5), ["quantity", "3"]);
+    const entry = after(saved, ["total", "100"]);
+    expect(entry.cost).toBe("33.33");
+    expect(after(entry, ["total", ""]).cost).toBe("12.5");
+  });
+
+  it("fills again from the same earlier cost when the total is retyped", () => {
+    const emptied = after(filled, ["total", ""]);
+    const again = after(emptied, ["total", "100"]);
+    expect(again).toMatchObject({ cost: "33.33", earlierCost: "12.00" });
+    expect(after(again, ["total", ""]).cost).toBe("12.00");
+  });
+
+  it("keeps the filled cost while the total gives no result, then restores", () => {
+    const negative = after(filled, ["total", "-5"]);
+    expect(negative).toMatchObject({ cost: "33.33", earlierCost: "12.00" });
+    expect(after(negative, ["total", ""]).cost).toBe("12.00");
+  });
+
+  it("never replaces a cost typed by hand, and forgets the earlier one", () => {
+    const byHand = after(filled, ["cost", "40"]);
+    expect(byHand).toMatchObject({
+      cost: "40",
+      total: "",
+      earlierCost: undefined,
+    });
+    expect(after(byHand, ["total", ""]).cost).toBe("40");
+    expect(after(byHand, ["total", "1000", TOTAL]).cost).toBe("40");
+    expect(after(byHand, ["quantity", "5", TOTAL]).cost).toBe("40");
+  });
+
+  it("does not put back a cost the guard had marked", () => {
+    const entry = typed(
+      ["cost", "15", ["cost"]],
+      ["quantity", "4", ["cost"]],
+      ["total", "100", ["cost"]],
+    );
+    expect(entry).toMatchObject({ cost: "25.00", earlierCost: "" });
+    expect(after(entry, ["total", "1000", TOTAL]).cost).toBe("");
+  });
+
+  // [stored cost]: what the saved form shows, as the browser reads it back.
+  it.each([123.45, 0.1, 0, 1000000, 33.3, 90071992547409.91])(
+    "leaves a saved cost of %s as it is until a total is used",
+    (stored) => {
+      const opened = after(startUnitCostEntry(stored), ["quantity", "7"]);
+      expect(opened).toMatchObject({
+        cost: String(stored),
+        earlierCost: undefined,
+        rewritten: [],
+      });
+      expect(after(opened, ["quantity", "8"], ["total", ""]).cost).toBe(
+        String(stored),
+      );
+      expect(after(opened, ["total", "1000", TOTAL]).cost).toBe(String(stored));
+    },
+  );
 });

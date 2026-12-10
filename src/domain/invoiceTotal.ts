@@ -10,10 +10,12 @@
  * Typing the total as the unit cost counts the quantity twice.
  *
  * A number field that refused a typed comma keeps the digits typed after it
- * (the browser reads "99,50" as 9950), and the guard that refuses the comma
- * fires no event for it, nor for lifting its mark. So every edit brings the
- * marks of all three fields, read afresh, and nothing is worked out from a
- * marked total or Qty.
+ * (the browser reads "99,50" as 9950), and the guard fires no event for the
+ * refusal or for lifting its mark. So every edit brings the marks of all
+ * three fields, nothing is worked out from a marked total or Qty, and a cost
+ * the form filled in is put back to the one that stood before it when the
+ * total is emptied or marked: a doubtful total leaves nothing in the saved
+ * field. A cost the person types is never replaced.
  */
 import { CENTS_PER_DOLLAR } from "./costs/units";
 
@@ -62,6 +64,12 @@ export interface UnitCostEntry {
   /** The working as of the last edit; "" when there is nothing to say. */
   line: string;
   /**
+   * The cost that stood in the field before the form first filled it from the
+   * total, put back when the total is emptied or marked. Undefined while the
+   * cost is the person's own, typed or stored.
+   */
+  earlierCost: string | undefined;
+  /**
    * The fields the last edit wrote itself. A guard mark on one describes
    * text that is gone, so the form lifts it.
    */
@@ -89,17 +97,20 @@ export interface UnitCostEdit {
  */
 export function startUnitCostEntry(storedCost?: number): UnitCostEntry {
   const cost = storedCost === undefined ? "" : String(storedCost);
-  return { cost, total: "", quantity: "", line: "", rewritten: [] };
+  const entry = { cost, total: "", quantity: "", line: "" };
+  return { ...entry, earlierCost: undefined, rewritten: [] };
 }
 
 /**
  * The fields after the person edits one.
  *
- * Typing a unit cost clears the total: the person's number wins, and nothing
- * is recalculated behind it. Editing the total or the quantity sets the unit
- * cost from the total, but only while a total is typed, neither it nor the
- * quantity is marked, and both give a result; otherwise the unit cost stays
- * as it is and the edit is accepted as typed.
+ * Typing a unit cost clears the total and forgets any earlier cost: the
+ * person's number wins and is never replaced. Editing the total or the
+ * quantity fills the unit cost from the total, but only while a total is
+ * typed, neither it nor the quantity is marked, and both give a result; the
+ * first fill remembers the cost that stood there. When the total is emptied
+ * or marked, that earlier cost (empty if it was) is put back. Otherwise the
+ * unit cost stays as it is and the edit is accepted as typed.
  *
  * @param entry - The fields before the edit.
  * @param edit - The field changed, its new text, and the fields marked now.
@@ -111,19 +122,15 @@ export function editUnitCost(
   edit: UnitCostEdit,
 ): UnitCostEntry {
   if (edit.field === "cost") {
-    return {
-      ...entry,
-      cost: edit.text,
-      total: "",
-      line: "",
-      rewritten: ["total"],
-    };
+    const own = { ...entry, cost: edit.text, total: "", line: "" };
+    return { ...own, earlierCost: undefined, rewritten: ["total"] };
   }
   const edited = withText(entry, edit);
   const unitCost = workedOutCost(edited, edit.marked);
   const line = lineFor(edited, unitCost, edit.marked);
-  if (unitCost === undefined) return { ...edited, line, rewritten: [] };
-  return { ...edited, cost: unitCost.toFixed(2), line, rewritten: ["cost"] };
+  if (unitCost !== undefined) return fillCost(edited, unitCost, line, edit);
+  if (isTotalDoubtful(edited, edit.marked)) return restoreCost(edited, line);
+  return { ...edited, line, rewritten: [] };
 }
 
 const isUsableQuantity = (quantity: number) =>
@@ -138,6 +145,33 @@ function withText(entry: UnitCostEntry, edit: UnitCostEdit): UnitCostEntry {
   return edit.field === "total"
     ? { ...entry, total: edit.text }
     : { ...entry, quantity: edit.text };
+}
+
+function isTotalDoubtful(
+  entry: UnitCostEntry,
+  marked: readonly UnitCostField[],
+): boolean {
+  return marked.includes("total") || entry.total.trim() === "";
+}
+
+// A cost the guard had marked is not worth putting back, so it is remembered
+// as empty.
+function fillCost(
+  entry: UnitCostEntry,
+  unitCost: number,
+  line: string,
+  edit: UnitCostEdit,
+): UnitCostEntry {
+  const standing = edit.marked.includes("cost") ? "" : entry.cost;
+  const earlierCost = entry.earlierCost ?? standing;
+  const cost = unitCost.toFixed(2);
+  return { ...entry, cost, earlierCost, line, rewritten: ["cost"] };
+}
+
+function restoreCost(entry: UnitCostEntry, line: string): UnitCostEntry {
+  if (entry.earlierCost === undefined) return { ...entry, line, rewritten: [] };
+  const cost = entry.earlierCost;
+  return { ...entry, cost, earlierCost: undefined, line, rewritten: ["cost"] };
 }
 
 function workedOutCost(

@@ -289,7 +289,7 @@ test("the stock item editor works the unit cost out from an invoice total", asyn
   await expect(row).toContainText("$33.33");
 });
 
-test("an invoice total whose comma was refused fills no unit cost", async ({
+test("an invoice total whose comma was refused leaves no cost the person did not type", async ({
   page,
 }) => {
   const { dialog, unit, total, quantity, save } = await openStockForm(page);
@@ -298,22 +298,51 @@ test("an invoice total whose comma was refused fills no unit cost", async ({
   // The browser keeps the digits typed after the refused comma, as 9950.
   await expect(total).toHaveValue("9950");
   await expect(total).toHaveAttribute("aria-invalid", "true");
-  // Characterizes current behaviour: the 33.00 worked out from "99", before
-  // the comma, stays. Nothing is worked out from 9950, which would be 3316.67.
-  await expect(unit).toHaveValue("33.00");
+  // "99" had worked out 33.00; the refused total takes it back, and nothing is
+  // worked out from 9950, which would be 3316.67.
+  await expect(unit).toHaveValue("");
   await expect(unit).toHaveAccessibleDescription(
     "Cost of one unit, not the invoice total.",
   );
   await save.click();
   await expect(dialog).toBeVisible();
   expect(await validity(total)).toBe(false);
-  // Emptying the total lifts the mark, and a correct total works out again.
+  // Emptying the total lifts the mark; Save then stores the cost there was
+  // before the total (none), not the 33.00 of the digits before the comma.
   await total.fill("");
   await expect(total).not.toHaveAttribute("aria-invalid");
-  await total.fill("99.5");
-  await expect(unit).toHaveValue("33.17");
+  await expect(unit).toHaveValue("");
   await save.click();
   await expect(dialog).not.toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "REFUSE-1" });
+  await expect(row).not.toContainText("$33.00");
+  await row.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(unit).toHaveValue("");
+});
+
+test("a unit cost typed earlier comes back when the invoice total is emptied", async ({
+  page,
+}) => {
+  const { dialog, unit, total, quantity, save } = await openStockForm(page);
+  await unit.fill("12.00");
+  await quantity.fill("3");
+  await total.fill("100");
+  await expect(unit).toHaveValue("33.33");
+  await total.fill("");
+  await expect(unit).toHaveValue("12.00");
+  await expect(unit).toHaveAccessibleDescription(
+    "Cost of one unit, not the invoice total.",
+  );
+  // Typing the total again fills from the same earlier cost.
+  await total.fill("99.5");
+  await expect(unit).toHaveValue("33.17");
+  await total.fill("");
+  await expect(unit).toHaveValue("12.00");
+  await save.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "REFUSE-1" }),
+  ).toContainText("$12.00");
 });
 
 test("a unit cost typed after a refused comma leaves no mark on the cleared total", async ({
