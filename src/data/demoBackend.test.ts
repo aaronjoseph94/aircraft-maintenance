@@ -3,7 +3,8 @@
  *   and parts, checklist, job-card and flight-plan saves, template deletion,
  *   component templates, flight review, aircraft totals corrected below
  *   recorded compliance, an aircraft save that would leave an inspection
- *   unreadable, AD changes, attachments, manual
+ *   unreadable, a component's baseline saved below recorded compliance and
+ *   its overhaul with a past service date, AD changes, attachments, manual
  *   edits, saved addresses, FAA monitor commands, program selection,
  *   membership and group saves, recurring parts lists, certificate filing
  *   and approval, purchase-order receipts, and the flight-type list checks
@@ -22,7 +23,7 @@
  *   airworthiness,
  *   rejection,
  *   attachments, checklists, taskCards, flightPlans,
- *   deleteInspectionTemplates, workOrders, purchaseOrders, manuals,
+ *   deleteInspectionTemplates, management, workOrders, purchaseOrders, manuals,
  *   addresses, faa, reportBacklog, accountRules), convex/values
  *   (ConvexError), tests/fixtures.
  *
@@ -52,7 +53,7 @@
  * an Edit access name untrimmed, blank or over 150 characters.
  */
 import "fake-indexeddb/auto";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readQueue, readSnapshot, saveSnapshot } from "./local";
 import { demoSnapshot, withDemoRole } from "./demo";
 import type {
@@ -107,6 +108,7 @@ import { templateDeletionPreview } from "../domain/deleteInspectionTemplates";
 import { newWorkTask, saveWorkOrder } from "../domain/workOrders";
 import { requestDraftSchema } from "../domain/partsRequests";
 import { poDraftSchema, poSchema } from "../domain/purchaseOrders";
+import type { ManagementCommand } from "../domain/management";
 import type { Manual } from "../domain/manuals";
 import type { Group } from "../domain/model";
 import { addressSchema } from "../domain/addresses";
@@ -741,6 +743,117 @@ it("saves aircraft totals lowered below an inspection and an installation, the e
       .map((r) => r.action)
       .sort(),
   ).toEqual(["aircraft.updated", "component.aircraft_baseline_adjusted"]);
+});
+
+describe("a stored component's baseline and service date", () => {
+  const HOURS = 3600;
+  const engine = {
+    ...workOrderComponent(),
+    programUuid: "demo-program",
+    installed: false,
+    aircraftUuid: "",
+    partsLocation: "Shelf 1",
+  };
+  const requirement = {
+    programUuid: "demo-program",
+    kind: "componentRequirement" as const,
+    uuid: "engine-requirement",
+    version: 0,
+    componentUuid: engine.uuid,
+    aircraftUuid: "",
+    requirementType: "Inspection Requirement" as const,
+    description: "Inspect engine",
+    notes: "",
+    intervalSeconds: 100 * HOURS,
+    timeBasis: "TSN" as const,
+    timeLimitMode: "FROM_LAST_COMPLIED" as const,
+    cycleLimitMode: "ABSOLUTE" as const,
+    calendarIntervalUnit: "MONTHS" as const,
+    lastSeconds: 60 * HOURS,
+    lastDate: "2025-01-15",
+    dueSeconds: 160 * HOURS,
+    warningSeconds: 10 * HOURS,
+    warningCycles: 10,
+    warningCalendarMonths: 1,
+  };
+  const seeded = (namespace: string) =>
+    demo(namespace, (seed) => {
+      seed.inspections = [];
+      seed.management = [engine, requirement];
+    });
+  const baseline = (reason: string): ManagementCommand => ({
+    requestUuid: crypto.randomUUID(),
+    reason,
+    action: "component.baseline",
+    uuid: engine.uuid,
+    version: engine.version,
+    date: localDate(),
+    installedSeconds: engine.installedSeconds,
+    installedCycles: engine.installedCycles,
+    timeSinceNew: 40 * HOURS,
+    timeSinceOverhaul: 20 * HOURS,
+    timeSinceRepair: null,
+    cyclesSinceNew: engine.cyclesSinceNew,
+    serviceDaysBase: engine.serviceDaysBase,
+  });
+
+  it("saves a baseline below recorded compliance, leaving it and logging the change, as the server does", async () => {
+    const { backend, stored } = await seeded("demo-baseline-below");
+    const command = baseline(REASON);
+    await backend.manage(command);
+    const s = await stored();
+    expect(s.management?.find((r) => r.uuid === engine.uuid)).toMatchObject({
+      timeSinceNew: 40 * HOURS,
+      version: engine.version + 1,
+    });
+    expect(s.management?.find((r) => r.uuid === requirement.uuid)).toEqual(
+      requirement,
+    );
+    expect(s.audit[0]).toMatchObject({
+      action: "component.baseline",
+      entityUuid: engine.uuid,
+      reason: REASON,
+      programUuid: "demo-program",
+    });
+    expect(JSON.parse(s.audit[0].before!)).toMatchObject({
+      timeSinceNew: engine.timeSinceNew,
+    });
+    expect(JSON.parse(s.audit[0].after!)).toMatchObject({
+      timeSinceNew: 40 * HOURS,
+    });
+  });
+  it("refuses a short reason and stores nothing, as the server does", async () => {
+    const { backend, stored } = await seeded("demo-baseline-short");
+    const before = await stored();
+    await expect(backend.manage(baseline("short"))).rejects.toThrow(
+      "Provide a baseline source or reason of at least 10 characters.",
+    );
+    expect(await stored()).toEqual(before);
+  });
+  it("saves an overhaul with a past service date, dated on it, as the server does", async () => {
+    const { backend, stored } = await seeded("demo-service-past");
+    await backend.manage({
+      requestUuid: crypto.randomUUID(),
+      reason: REASON,
+      action: "component.service",
+      uuid: engine.uuid,
+      version: engine.version,
+      operation: "overhaul",
+      date: "2026-01-10",
+    });
+    const s = await stored();
+    expect(s.management?.find((r) => r.uuid === engine.uuid)).toMatchObject({
+      timeSinceOverhaul: 0,
+      calendarOverhaulDate: "2026-01-10",
+    });
+    expect(
+      s.management?.find((r) => r.kind === "componentMovement"),
+    ).toMatchObject({ action: "OVERHAUL", date: "2026-01-10" });
+    expect(s.audit[0]).toMatchObject({
+      action: "component.service.overhaul",
+      entityUuid: engine.uuid,
+    });
+  });
 });
 
 it("refuses unticking Helicopter under an inspection on the collective hourmeter and writes nothing, as the server does", async () => {

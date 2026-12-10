@@ -1,20 +1,22 @@
 /**
  * Responsibility: Pins inventory and inspection commands end to end: stock
- *   moves, components and their requirements, inspections, permissions,
+ *   moves, components and their requirements, a component's baseline below
+ *   recorded compliance and its past-dated service, inspections, permissions,
  *   idempotency, and the refusals users see.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/management.ts, convex/schema.ts, src/domain/management,
- *   src/domain/aircraftSetup, tests/fixtures/componentMovement,
- *   src/data/demo.ts (fixture).
+ *   src/domain/components, src/domain/aircraftSetup,
+ *   tests/fixtures/componentMovement, src/data/demo.ts (fixture).
  */
 import { movementOrderCommand } from "../tests/fixtures/componentMovement";
 import type { ManagementCommand } from "../src/domain/management";
 import { convexTest } from "convex-test";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import schema from "./schema";
 import { decode } from "./collections";
 import { api } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
+import { movement, type Component } from "../src/domain/components";
 import {
   inspectionSetupHeaders,
   parseInspectionSetupCsv,
@@ -1380,4 +1382,257 @@ it("refuses a save or a completion whose interval puts the next due date past th
     }),
   ).rejects.toMatchObject({ name: "ConvexError", data: message });
   expect(await stored()).toEqual(before);
+});
+
+describe("a component's baseline and service date", () => {
+  const HOUR = 3600;
+  const REASON = "Logbook reconciliation, entry 114";
+  const today = () => new Date().toISOString().slice(0, 10);
+  const pump = (aircraftUuid: string, timeSinceNew = 100 * HOUR) => ({
+    kind: "component",
+    uuid: "pump",
+    version: 0,
+    aircraftUuid,
+    componentType: "Pump",
+    notes: "",
+    partNumber: "PUMP",
+    serial: "S",
+    manufacturer: "Example",
+    trackTime: true,
+    trackCycles: true,
+    trackCalendar: false,
+    installed: false,
+    partsLocation: "Shelf A",
+    installedSeconds: 0,
+    installedCycles: 0,
+    timeSinceNew,
+    timeSinceOverhaul: null,
+    timeSinceRepair: null,
+    cyclesSinceNew: 100,
+    serviceDaysBase: 0,
+  });
+  const requirement = (aircraftUuid: string) => ({
+    kind: "componentRequirement",
+    uuid: "requirement",
+    version: 0,
+    aircraftUuid,
+    componentUuid: "pump",
+    requirementType: "Inspection Requirement",
+    description: "Inspect pump",
+    notes: "",
+    intervalSeconds: 100 * HOUR,
+    timeBasis: "TSN",
+    timeLimitMode: "FROM_LAST_COMPLIED",
+    cycleLimitMode: "ABSOLUTE",
+    calendarIntervalUnit: "MONTHS",
+    lastSeconds: 60 * HOUR,
+    lastDate: "2025-01-15",
+    warningSeconds: 10 * HOUR,
+    warningCycles: 10,
+    warningCalendarMonths: 1,
+  });
+  const baseline = (timeSinceNew: number, version = 2) => ({
+    ...common(),
+    action: "component.baseline",
+    uuid: "pump",
+    version,
+    reason: REASON,
+    date: today(),
+    installedSeconds: 0,
+    installedCycles: 0,
+    timeSinceNew,
+    timeSinceOverhaul: null,
+    timeSinceRepair: null,
+    cyclesSinceNew: 100,
+    serviceDaysBase: 0,
+  });
+  async function stored() {
+    const f = await fixture();
+    const execute = (who: typeof f.admin) => (command: unknown) =>
+      who.mutation(api.management.execute, {
+        programUuid: "demo-program",
+        payload: JSON.stringify(command),
+      });
+    await execute(f.admin)({
+      ...common(),
+      action: "record.save",
+      record: pump(f.ids.a.uuid),
+    });
+    await execute(f.admin)({
+      ...common(),
+      action: "record.save",
+      record: requirement(f.ids.a.uuid),
+    });
+    const row = (uuid: string) =>
+      f.t.run(async (ctx) => {
+        const found = await ctx.db
+          .query("management")
+          .withIndex("uuid", (q) => q.eq("uuid", uuid))
+          .unique();
+        return found && JSON.parse(found.payload);
+      });
+    return { ...f, execute, row };
+  }
+
+  it("saves a baseline below recorded compliance, leaving it and logging the change", async () => {
+    const { t, ids, admin, execute, row } = await stored();
+    const recorded = await row("requirement");
+    await execute(admin)(baseline(20 * HOUR, 1));
+    expect(await row("pump")).toMatchObject({
+      timeSinceNew: 20 * HOUR,
+      version: 2,
+    });
+    expect(await row("requirement")).toEqual(recorded);
+    const audit = await t.run((ctx) => ctx.db.query("audit").collect());
+    const entry = audit.find((a) => a.action === "component.baseline");
+    expect(entry).toMatchObject({
+      entityUuid: "pump",
+      actorId: ids.admin,
+      reason: REASON,
+      programUuid: "demo-program",
+      aircraftUuid: ids.a.uuid,
+    });
+    expect(JSON.parse(entry!.before!)).toMatchObject({
+      timeSinceNew: 100 * HOUR,
+    });
+    expect(JSON.parse(entry!.after!)).toMatchObject({
+      timeSinceNew: 20 * HOUR,
+    });
+    const movements = (await admin.query(api.operations.snapshot))?.management;
+    expect(
+      movements?.filter((r) => r.kind === "componentMovement"),
+    ).toMatchObject([
+      {
+        action: "BASELINE",
+        date: today(),
+        timeSinceNew: 20 * HOUR,
+        note: REASON,
+      },
+    ]);
+  });
+  it("still refuses a short reason, a read-only user and another program's record", async () => {
+    const { t, ids, admin, execute, row } = await stored();
+    const group = await t.run((ctx) =>
+      ctx.db.insert("groups", {
+        programUuid: "demo-program",
+        name: "Readers",
+        aircraftIds: [ids.a.uuid],
+        permissions: ["read"],
+      }),
+    );
+    const identity = await t.run(async (ctx) => {
+      const user = await ctx.db.insert("users", {
+        name: "Reader",
+        active: true,
+        isAdmin: false,
+        groupIds: [group],
+      });
+      const session = await ctx.db.insert("authSessions", {
+        userId: user,
+        expirationTime: Date.now() + 86400000,
+      });
+      return user + "|" + session;
+    });
+    const reader = t.withIdentity({ subject: identity });
+    const before = await row("pump");
+    await expect(
+      execute(admin)({ ...baseline(20 * HOUR, 1), reason: "short" }),
+    ).rejects.toMatchObject({
+      data: "Provide a baseline source or reason of at least 10 characters.",
+    });
+    await expect(execute(reader)(baseline(20 * HOUR, 1))).rejects.toMatchObject(
+      {
+        name: "ConvexError",
+        data: "Permission denied.",
+      },
+    );
+    await t.run(async (ctx) => {
+      for (const r of await ctx.db.query("management").collect())
+        await ctx.db.patch(r._id, { programUuid: "other-program" });
+    });
+    // The other program's component is not loaded, so a baseline names a
+    // record the caller cannot see; the refusal does not say whether it exists.
+    await expect(execute(admin)(baseline(20 * HOUR, 1))).rejects.toMatchObject({
+      name: "ConvexError",
+      data: "This record was changed by someone else. Review the differences.",
+    });
+    await expect(
+      execute(admin)({
+        ...common(),
+        action: "record.save",
+        record: pump(ids.a.uuid, 20 * HOUR),
+      }),
+    ).rejects.toMatchObject({
+      name: "ConvexError",
+      data: "Record belongs to another Flight Program.",
+    });
+    expect(await row("pump")).toEqual(before);
+  });
+  it("saves a past-dated overhaul, refuses a future one, and logs the service", async () => {
+    const { t, ids, admin, execute, row } = await stored();
+    await execute(admin)({
+      ...common(),
+      action: "component.service",
+      uuid: "pump",
+      version: 1,
+      operation: "overhaul",
+      date: "2026-01-10",
+    });
+    expect(await row("pump")).toMatchObject({
+      timeSinceOverhaul: 0,
+      calendarOverhaulDate: "2026-01-10",
+      version: 2,
+    });
+    const audit = await t.run((ctx) => ctx.db.query("audit").collect());
+    expect(
+      audit.find((a) => a.action === "component.service.overhaul"),
+    ).toMatchObject({ entityUuid: "pump", actorId: ids.admin });
+    await expect(
+      execute(admin)({
+        ...common(),
+        action: "component.service",
+        uuid: "pump",
+        version: 2,
+        operation: "repair",
+        date: "2999-01-01",
+      }),
+    ).rejects.toMatchObject({
+      data: "Service date cannot be in the future.",
+    });
+  });
+  it("refuses a past-dated repair of a component installed after that date", async () => {
+    const { t, admin, execute, row } = await stored();
+    const component = (await row("pump")) as Component;
+    const moved = movement(
+      component,
+      "INSTALL",
+      demoSnapshot(),
+      "earlier-install",
+      "Installed",
+      Date.now(),
+      "2026-02-01",
+    );
+    await t.run((ctx) =>
+      ctx.db.insert("management", {
+        uuid: moved.uuid,
+        programUuid: "demo-program",
+        aircraftUuid: moved.aircraftUuid,
+        kind: "componentMovement",
+        payload: JSON.stringify(moved),
+      }),
+    );
+    await expect(
+      execute(admin)({
+        ...common(),
+        action: "component.service",
+        uuid: "pump",
+        version: 1,
+        operation: "repair",
+        date: "2026-01-10",
+      }),
+    ).rejects.toMatchObject({
+      data: "This component was installed or removed after 2026-01-10. Correct its times with Set baseline instead.",
+    });
+    expect(await row("pump")).toEqual(component);
+  });
 });
