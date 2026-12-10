@@ -3,7 +3,8 @@
  *   out of Administration, Costs and Vendors working from Settings, deep
  *   links, the sticky section list and its chosen fill, the theme and alert
  *   digest, the demo's AI tool connection notice, reaching it on a phone, and
- *   the line owners and board members get in its place.
+ *   the line owners get in its place, and a retired board group's member
+ *   seeing what a member with no group sees.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -43,6 +44,13 @@ const PILOT: MemberGroup = {
   id: "pilot-only",
   name: "Pilots",
   permissions: ["read", "flight", "discrepancy"],
+};
+// Stored before board groups were retired; it grants nothing (ADR-0026).
+const RETIRED_BOARD: MemberGroup = {
+  id: "retired-board-only",
+  name: "Board (read-only)",
+  permissions: ["read"],
+  board: true,
 };
 
 test("system administrators see all six sections with the moved panels", async ({
@@ -312,6 +320,21 @@ test("pilots see only My account, Alerts and This device", async ({ page }) => {
   await expect(
     page.getByRole("dialog", { name: "My certifications" }),
   ).toBeVisible();
+});
+
+test("a member whose only group is a retired board group sees what a member with no group sees", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await expectSettings(page);
+  await becomeMember(page, RETIRED_BOARD);
+  await expectSettings(page);
+  await expectSections(page, ["My account", "Alerts", "This device"]);
+  const manage = await openMenuGroup(page, "Manage");
+  await expect(menuLink(manage, "Administration")).toHaveCount(0);
+  await expect(manage.getByRole("link").last()).toHaveAccessibleName(
+    "Settings",
+  );
 });
 
 test("the owner view has no Settings link and keeps its portal", async ({
@@ -633,44 +656,44 @@ test("phones reach Settings from the More sheet, not the tab bar", async ({
   expect(box!.x + box!.width).toBeLessThanOrEqual(PHONE.width);
 });
 
-for (const view of ["owner portal", "board view"])
-  test(`the ${view}'s account panel and More sheet say where the theme and account settings are`, async ({
-    page,
-  }) => {
-    await openDemo(page, "/");
-    // The previews are in the desktop account panel.
-    await (
-      await openAccount(page)
-    )
-      .getByRole("button", { name: `Preview ${view}`, exact: true })
-      .click();
-    // On a desktop the account panel says it in place of the Settings link.
-    const panel = await openAccount(page);
-    await expect(panel.getByText(REDUCED_VIEW_NOTE)).toBeVisible();
-    await expect(
-      panel.getByRole("link", { name: "Settings", exact: true }),
-    ).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await page.setViewportSize(PHONE);
-    await page.getByRole("button", { name: "More", exact: true }).click();
-    const sheet = page.getByRole("dialog", { name: "All sections" });
-    await expect(sheet.getByText(REDUCED_VIEW_NOTE)).toBeVisible();
-    await expect(
-      sheet.getByRole("button", { name: "Sign out", exact: true }),
-    ).toBeVisible();
-    await expect(
-      sheet.getByRole("link", { name: "Settings", exact: true }),
-    ).toHaveCount(0);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(PHONE.width);
-  });
+test("the owner portal's account panel and More sheet say where the theme and account settings are", async ({
+  page,
+}) => {
+  await openDemo(page, "/");
+  // The preview is in the desktop account panel.
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview owner portal", exact: true })
+    .click();
+  // On a desktop the account panel says it in place of the Settings link.
+  const panel = await openAccount(page);
+  await expect(panel.getByText(REDUCED_VIEW_NOTE)).toBeVisible();
+  await expect(
+    panel.getByRole("link", { name: "Settings", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize(PHONE);
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "All sections" });
+  await expect(sheet.getByText(REDUCED_VIEW_NOTE)).toBeVisible();
+  await expect(
+    sheet.getByRole("button", { name: "Sign out", exact: true }),
+  ).toBeVisible();
+  await expect(
+    sheet.getByRole("link", { name: "Settings", exact: true }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(PHONE.width);
+});
 
 interface MemberGroup {
   id: string;
   name: string;
   permissions: string[];
   programAdmin?: boolean;
+  board?: true;
 }
 
 async function openDemo(page: Page, path = "/settings") {

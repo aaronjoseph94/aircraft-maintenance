@@ -3,12 +3,16 @@
  *   aircraft only by explicit choice, a group whose aircraft left kept
  *   restricted, the notice for groups an earlier edit opened, the Disabled
  *   badge on a disabled administrator (#53), and the warning and refusal
- *   when a system administrator edits their own access.
+ *   when a system administrator edits their own access, and the retired board
+ *   group (ADR-0026): its card offers Delete only, deleting it lists its
+ *   members, and /board is no longer a page.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, src/domain/accountRules.
+ * Dependencies: @playwright/test, src/domain/accountRules,
+ *   tests/fixtures/demoRoles.ts.
  */
 import { test, expect, type Page } from "@playwright/test";
 import { OWN_SYSTEM_ADMINISTRATION_REQUIRED } from "../../src/domain/accountRules";
+import { becomeRetiredBoardMember } from "../fixtures/demoRoles";
 
 const CHOOSE_AIRCRAFT =
   "Choose the aircraft this group can access, or choose all aircraft in this program.";
@@ -182,6 +186,84 @@ test("a system administrator is warned, then refused, before removing their own 
   await close();
   await page.reload();
   await expect(alex.locator(".adm-badge")).toHaveText("Administrator");
+});
+
+// The group form refuses to make or edit a board group, so the spec stores
+// one, as an install that held one before the Board view was retired does.
+test("a stored board group shows as retired with Delete only, and deleting it lists its member and removes it (ADR-0026)", async ({
+  page,
+}) => {
+  await openAdmin(page);
+  await seed(
+    page,
+    `s.groups.push({ id: "retired-board", name: "Board (read-only)",
+       programUuid: "demo-program", aircraftIds: [], permissions: ["read"],
+       board: true });
+     s.members = s.members.map((m) =>
+       m.id === "demo-pilot" ? { ...m, groupIds: ["retired-board"] } : m);`,
+  );
+  await groupsTab(page);
+  const card = page
+    .locator(".adm-group")
+    .filter({ hasText: "Board (read-only)" });
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText("Retired board group: no access");
+  await expect(card).toContainText(
+    "Members get nothing from this group. Delete it.",
+  );
+  await expect(card.locator(".adm-group-meta dd").first()).toHaveText(
+    "Nothing",
+  );
+  await expect(card.locator(".adm-group-meta")).toContainText("Jordan Lee");
+  await expect(
+    card.getByRole("button", { name: "Edit group", exact: true }),
+  ).toHaveCount(0);
+
+  await card.getByRole("button", { name: "Delete group", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Jordan Lee");
+  await dialog
+    .getByRole("button", { name: "Delete permission group", exact: true })
+    .click();
+  await expect(dialog).not.toBeVisible();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await groupsTab(page);
+  await expect(card).toHaveCount(0);
+});
+
+// A stored board group names no aircraft, and a group with none reads every
+// aircraft, so only readsProgram keeps its member from the whole fleet.
+test("a member whose only group is a retired board group sees no aircraft on the overview (ADR-0026)", async ({
+  page,
+}) => {
+  await openAdmin(page);
+  await page.goto("/");
+  await expect(
+    page.getByRole("article", { name: "N208DF", exact: true }),
+  ).toBeVisible();
+  await becomeRetiredBoardMember(page);
+  await page.reload();
+  await expect(page.getByText("No aircraft to display")).toBeVisible();
+  await expect(
+    page.getByText("Ask your administrator to assign aircraft access."),
+  ).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(0);
+});
+
+test("/board is no longer a page, for an administrator and for a member of a retired board group", async ({
+  page,
+}) => {
+  await openAdmin(page);
+  await page.goto("/board");
+  await expectNotFound(page);
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Fleet overview" }),
+  ).toBeVisible();
+  await becomeRetiredBoardMember(page);
+  await page.goto("/board");
+  await expectNotFound(page);
 });
 
 test("a disabled administrator is badged Disabled (#53)", async ({ page }) => {
@@ -368,6 +450,15 @@ async function transferN206ToSecondProgram(page: Page) {
   await expect(
     page.getByText("Record transferred to its destination Flight Program."),
   ).toBeVisible();
+}
+
+async function expectNotFound(page: Page) {
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Page not found" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Fleet summary" }),
+  ).toHaveCount(0);
 }
 
 function groupMeta(page: Page, name: string) {
