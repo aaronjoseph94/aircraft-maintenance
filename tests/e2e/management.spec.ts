@@ -483,25 +483,34 @@ test("the unit cost and invoice total share a row from 760px and stack on a phon
   const dialog = page.getByRole("dialog");
   const unit = dialog.getByLabel("Unit cost", { exact: true });
   const total = dialog.getByLabel("Invoice total", { exact: true });
-  // Where the total sits from the unit cost; polled because the dialog and
-  // the page layout may still be settling after an open or a resize.
-  const offset = async () => {
-    const [from, to] = [await unit.boundingBox(), await total.boundingBox()];
-    return {
-      across: to!.x - from!.x,
-      down: to!.y - from!.y,
-      height: from!.height,
-    };
-  };
+  // Where the total sits from the unit cost. Both boxes are read in one
+  // evaluation because the dialog keeps moving for a while after a resize, and
+  // two separate reads catch it at two positions: a total below the unit cost
+  // can read as above it. Unit cost comes first in the form. Each assertion is
+  // polled as well, since the layout may not have reached its new shape yet.
+  await expect(total).toBeVisible();
+  const offset = () =>
+    unit.or(total).evaluateAll((fields) => {
+      const [a, b] = fields.map((field) => field.getBoundingClientRect());
+      return { across: b.x - a.x, down: b.y - a.y, height: a.height };
+    });
   await resizeTo(page, { width: 1280, height: 900 });
   await expect.poll(async () => (await offset()).down).toBeCloseTo(0, 0);
-  expect((await offset()).across).toBeGreaterThan(0);
+  await expect.poll(async () => (await offset()).across).toBeGreaterThan(0);
   await resizeTo(page, { width: 390, height: 844 });
   await expect.poll(async () => (await offset()).across).toBeCloseTo(0, 0);
-  expect((await offset()).down).toBeGreaterThan((await offset()).height);
-  expect((await offset()).height).toBeGreaterThanOrEqual(44);
-  const sideways = await dialog.evaluate((d) => d.scrollWidth - d.clientWidth);
-  expect(sideways).toBeLessThanOrEqual(0);
+  await expect
+    .poll(async () => {
+      const o = await offset();
+      return o.down - o.height;
+    })
+    .toBeGreaterThan(0);
+  await expect
+    .poll(async () => (await offset()).height)
+    .toBeGreaterThanOrEqual(44);
+  await expect
+    .poll(() => dialog.evaluate((d) => d.scrollWidth - d.clientWidth))
+    .toBeLessThanOrEqual(0);
 });
 
 test("a saved stock item shares its top row between the Flight Program line and Print Label", async ({
