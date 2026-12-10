@@ -296,6 +296,6 @@ Decisions ([docs/adr/](docs/adr/)):
 | [0017](docs/adr/0017-install-wide-settings-as-append-only-versions.md)       | Install-wide settings are append-only versions; every role reads the install profile beside the snapshot.                    |
 | [0018](docs/adr/0018-first-administrator-by-one-time-setup-code.md)          | The first administrator is created with a one-time setup code; the vendor holds only its fingerprint.                        |
 | [0027](docs/adr/0027-latest-dated-ad-compliance-sets-the-next-due.md)        | Maintenance may correct AD compliance in any order; the latest-dated entry sets the next due. Supersedes part of 0005.       |
-| [0028](docs/adr/0028-recorded-history-does-not-block-a-correction.md)        | A correction is saved when it disagrees with recorded history: aircraft totals may be lowered below recorded compliance.     |
+| [0028](docs/adr/0028-recorded-history-does-not-block-a-correction.md)        | A correction is saved when it disagrees with recorded history: aircraft totals, component baselines, past service dates.     |
 
 There is no ADR-0010: numbers are not reused.
