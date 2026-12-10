@@ -21,7 +21,11 @@ ordered into it.
    **Reorder at or below**. Vendor, invoice, PO and **Unit cost** are optional.
    **Unit cost** is the cost of one unit. If the invoice gives only a total,
    type it in **Invoice total** and the app works out the unit cost from it
-   and the quantity; the total itself is not saved.
+   and the quantity; the total itself is not saved. Clearing the total puts
+   the unit cost back to what it was before you typed the total. A total the
+   field refuses (a comma, for example) does the same as soon as you type the
+   next character or change the quantity. Typing in **Unit cost** clears the
+   total, and the app does not change your number until you type a new total.
 3. For a part with a serial number, choose **Category → Trackable Aircraft
    Component**. It then also appears under [Components](Components.md).
 4. On oil, tick **Engine oil**, so pilots can draw it down when they log oil.
