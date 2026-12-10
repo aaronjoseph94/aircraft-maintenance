@@ -345,6 +345,67 @@ test("a unit cost typed earlier comes back when the invoice total is emptied", a
   ).toContainText("$12.00");
 });
 
+// The guard marks a refused comma, and lifts its mark at a typed point, with
+// no event for the form to hear, so the form reads the marks at each edit.
+test("a total marked by a lone comma is not worked out when Qty changes", async ({
+  page,
+}) => {
+  const { unit, total, quantity } = await openStockForm(page);
+  await quantity.fill("3");
+  await total.pressSequentially("99,");
+  await expect(total).toHaveAttribute("aria-invalid", "true");
+  await expect(unit).toHaveValue("33.00");
+  await quantity.fill("4");
+  // Not 24.75: nothing is worked out from a marked total, and the 33.00 it
+  // had worked out from "99" is taken back.
+  await expect(unit).toHaveValue("");
+  await expect(unit).toHaveAccessibleDescription(
+    "Cost of one unit, not the invoice total.",
+  );
+  await expect(total).toHaveAttribute("aria-invalid", "true");
+});
+
+test("a Qty marked by a lone comma fills nothing when the total is typed", async ({
+  page,
+}) => {
+  const { unit, total, quantity } = await openStockForm(page);
+  await quantity.fill("");
+  await quantity.pressSequentially("2,");
+  await expect(quantity).toHaveAttribute("aria-invalid", "true");
+  await total.fill("100");
+  // Not 50.00: Qty holds a mark, so there is no quantity to divide by.
+  await expect(unit).toHaveValue("");
+  await expect(unit).toHaveAccessibleDescription(
+    "Cost of one unit, not the invoice total. Enter the quantity to work out the unit cost.",
+  );
+  await expect(quantity).toHaveAttribute("aria-invalid", "true");
+});
+
+test("the form follows the guard when a typed point lifts the total's mark", async ({
+  page,
+}) => {
+  const { dialog, unit, total, quantity, save } = await openStockForm(page);
+  await quantity.fill("3");
+  await total.pressSequentially("99,50");
+  await expect(total).toHaveAttribute("aria-invalid", "true");
+  await expect(unit).toHaveValue("");
+  await total.pressSequentially(".");
+  await expect(total).not.toHaveAttribute("aria-invalid");
+  await quantity.fill("5");
+  // The total is no longer marked, so it is worked out like any other: 9950
+  // over 5 units, with the working shown and Save no longer blocked.
+  await expect(unit).toHaveValue("1990.00");
+  await expect(
+    dialog.getByText("Unit cost 1990.00 × 5 = 9950.00", { exact: true }),
+  ).toBeVisible();
+  expect(await validity(total)).toBe(true);
+  await save.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "REFUSE-1" }),
+  ).toContainText("1,990.00");
+});
+
 test("a unit cost typed after a refused comma leaves no mark on the cleared total", async ({
   page,
 }) => {
