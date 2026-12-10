@@ -45,7 +45,8 @@ const MOVEMENT_ACTIONS: Partial<Record<string, ComponentMovement["action"]>> = {
  *   component from repair before changing it."; "Provide a baseline source or
  *   reason of at least 10 characters." or "Installations and removals must be
  *   completed through a work order."; as {@link validateComponent} or
- *   {@link serviceComponent}; "The baseline date must be today.".
+ *   {@link serviceComponent}; for a baseline, "The baseline date must be
+ *   today.".
  */
 export function changeComponent(
   s: Snapshot,
@@ -88,8 +89,10 @@ export function changeComponent(
 
 // The movement entry carries the user's local date, not the server's UTC
 // date, which is already tomorrow on a US evening. A service command's date
-// is checked to be today somewhere; a baseline's is checked here.
+// is the one serviceComponent accepted, which may be a past service date; a
+// baseline's must be today somewhere, and is checked here.
 function movementDate(c: ComponentCommand, now: number) {
+  if (c.action === "component.service") return c.date;
   if (c.date === undefined) return undefined;
   if (!isLocalToday(c.date, now))
     throw new Rejection("The baseline date must be today.");
@@ -180,6 +183,7 @@ function serviceInShop(
     overhaul: c.operation === "overhaul",
     repair: c.operation === "repair",
     date: c.date,
+    keepLaterCompliance: true,
   };
   extras.push(...rebaseServicedRequirements(s, next, before, work, now));
   return { next, extras };

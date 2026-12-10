@@ -5,7 +5,14 @@
  * Dependencies: ../model, ../componentInventory, ../rejection, ./records,
  *   ./usage.
  */
-import { can, isLocalToday, localDate, type Snapshot } from "../model";
+import {
+  EARLIEST_RECORD_DATE,
+  can,
+  isLocalToday,
+  latestLocalDate,
+  localDate,
+  type Snapshot,
+} from "../model";
 import { validateComponentLocation } from "../componentInventory";
 import { Rejection } from "../rejection";
 import {
@@ -68,17 +75,25 @@ export function movement(
 }
 
 /**
- * Installs, removes, overhauls or repairs a component today, freezing the
- * usage it accrued into its new baseline.
+ * Installs, removes, overhauls or repairs a component, freezing the usage it
+ * accrued into its new baseline. An overhaul or repair of a stored component
+ * may carry a past service date (ADR-0028 "Service date of an overhaul or
+ * repair").
  *
- * @param c - The service action; its date must be today in some time zone.
+ * @param c - The service action. Install and remove are dated today in some
+ *   time zone; overhaul and repair any date from 17 December 1903 up to
+ *   today in the furthest-ahead time zone.
  * @returns The component at the next version. Overhaul zeroes since-overhaul
  *   time and calendar overhaul age; repair zeroes since-repair time.
  * @throws {ComponentUsageError} "Move the parent component; its attached parts
  *   move with it." for installing or removing an attached part.
  * @throws {Rejection} For any other refusal, such as a component out for
- *   repair, a date other than today, an installation state that changed, or
- *   an aircraft the caller may not maintain.
+ *   repair, "Service date cannot be in the future.", "Service date cannot be
+ *   before 17 December 1903. Check the year.", a past overhaul or repair of a
+ *   component installed or removed after that date ("This component was
+ *   installed or removed after <date>. Correct its times with Set baseline
+ *   instead."), an installation state that changed, or an aircraft the caller
+ *   may not maintain.
  */
 export function serviceComponent(
   s: Snapshot,
@@ -87,6 +102,7 @@ export function serviceComponent(
   now: number,
 ) {
   assertServiceable(existing, c, now);
+  assertNotMovedSince(s, existing, c, now);
   const a = s.aircraft.find((a) => a.uuid === existing.aircraftUuid),
     t = componentTotals(existing, a, c.date);
   const next: Component = {
@@ -125,10 +141,7 @@ function assertServiceable(existing: Component, c: ServiceAction, now: number) {
     throw new ComponentUsageError(
       "Move the parent component; its attached parts move with it.",
     );
-  if (!isLocalToday(c.date, now))
-    throw new Rejection(
-      "Use today’s date for current reading snapshots. Set verified historical values through the baseline form.",
-    );
+  assertServiceDate(c, now);
   if (
     (c.operation === "install" && existing.installed) ||
     (c.operation === "remove" && !existing.installed)
@@ -137,6 +150,52 @@ function assertServiceable(existing: Component, c: ServiceAction, now: number) {
   if (["overhaul", "repair"].includes(c.operation) && existing.installed)
     throw new Rejection(
       "Move the component to inventory before recording overhaul or repair.",
+    );
+}
+
+// Only an overhaul or repair of a stored component is a historical event; a
+// move reads the aircraft's current meters, so it can only be dated today.
+function assertServiceDate(c: ServiceAction, now: number) {
+  if (isHistoricalService(c)) {
+    if (c.date > latestLocalDate(now))
+      throw new Rejection("Service date cannot be in the future.");
+    if (c.date < EARLIEST_RECORD_DATE)
+      throw new Rejection(
+        "Service date cannot be before 17 December 1903. Check the year.",
+      );
+    return;
+  }
+  if (!isLocalToday(c.date, now))
+    throw new Rejection(
+      "Use today’s date for current reading snapshots. Set verified historical values through the baseline form.",
+    );
+}
+
+function isHistoricalService(c: ServiceAction) {
+  return c.operation === "overhaul" || c.operation === "repair";
+}
+
+// Zeroing since-overhaul or since-repair time on a date before the component
+// last moved would erase the flying it did after that date. Only dates that
+// are not today in any time zone are checked, so a same-day save is never
+// refused over time-zone skew between two movement dates.
+function assertNotMovedSince(
+  s: Snapshot,
+  existing: Component,
+  c: ServiceAction,
+  now: number,
+) {
+  if (!isHistoricalService(c) || isLocalToday(c.date, now)) return;
+  const moved = (s.management ?? []).some(
+    (r) =>
+      r.kind === "componentMovement" &&
+      r.componentUuid === existing.uuid &&
+      (r.action === "INSTALL" || r.action === "REMOVE") &&
+      r.date > c.date,
+  );
+  if (moved)
+    throw new Rejection(
+      `This component was installed or removed after ${c.date}. Correct its times with Set baseline instead.`,
     );
 }
 

@@ -1,15 +1,21 @@
 /**
  * Responsibility: Pins that a component's shop service and baseline entries
  *   in its movement history carry the user's local date, not the date of the
- *   server's clock, which is already the next day on a US evening.
+ *   server's clock, which is already the next day on a US evening, and that a
+ *   shop overhaul or repair may carry a past service date.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/management.ts, components.ts, model.ts,
  *   src/data/demo.ts, tests/fixtures/workOrders.ts.
  */
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { workOrderComponent } from "../../tests/fixtures/workOrders";
 import { demoSnapshot } from "../data/demo";
-import type { Component, ComponentMovement } from "./components";
+import {
+  movement,
+  type Component,
+  type ComponentMovement,
+  type ComponentRequirement,
+} from "./components";
 import { applyManagement, type ManagementCommand } from "./management";
 
 // 18:00 on 10 Nov in Los Angeles is 02:00 on 11 Nov in UTC.
@@ -99,4 +105,105 @@ it("still accepts a baseline from a client that sends no date", () => {
   };
   applyManagement(s, command, NOW);
   expect(movements(s)).toHaveLength(1);
+});
+
+describe("a shop overhaul or repair with a past service date", () => {
+  const SERVICE_DATE = "2026-10-01";
+  const serviceCommand = (
+    engine: Component,
+    operation: "overhaul" | "repair",
+    date: string,
+  ): ManagementCommand => ({
+    ...common(engine),
+    action: "component.service",
+    operation,
+    date,
+  });
+  const tsoRequirement = (
+    uuid: string,
+    lastDate: string,
+  ): ComponentRequirement => ({
+    programUuid: "demo-program",
+    uuid,
+    version: 0,
+    kind: "componentRequirement",
+    componentUuid: "engine",
+    aircraftUuid: "",
+    requirementType: "Inspection Requirement",
+    description: uuid,
+    notes: "",
+    intervalSeconds: 50 * 3600,
+    timeBasis: "TSO",
+    timeLimitMode: "FROM_LAST_COMPLIED",
+    lastSeconds: 5 * 3600,
+    lastDate,
+    dueSeconds: 55 * 3600,
+    calendarIntervalUnit: "MONTHS",
+    cycleLimitMode: "ABSOLUTE",
+    warningCalendarMonths: 1,
+    warningSeconds: 5 * 3600,
+    warningCycles: 10,
+  });
+  const stored = (s: ReturnType<typeof demoSnapshot>, uuid: string) =>
+    (s.management ?? []).find((r) => r.uuid === uuid);
+
+  it.each(["overhaul", "repair"] as const)(
+    "dates the %s, its component and its audit entry on the service date",
+    (operation) => {
+      const { s, engine } = inventoryEngine();
+      applyManagement(s, serviceCommand(engine, operation, SERVICE_DATE), NOW);
+      expect(movements(s)).toMatchObject([
+        { action: operation.toUpperCase(), date: SERVICE_DATE },
+      ]);
+      expect(stored(s, "engine")).toMatchObject({
+        calendarOverhaulDate: SERVICE_DATE,
+        version: 1,
+      });
+      expect(s.audit[0]).toMatchObject({
+        action: "component.service." + operation,
+        entityUuid: "engine",
+        reason: common(engine).reason,
+      });
+    },
+  );
+  it("refuses a service date after every time zone's today, saving nothing", () => {
+    const { s, engine } = inventoryEngine();
+    const before = structuredClone(s.management);
+    expect(() =>
+      applyManagement(s, serviceCommand(engine, "overhaul", "2026-11-13"), NOW),
+    ).toThrow("Service date cannot be in the future.");
+    expect(s.management).toEqual(before);
+    expect(s.audit).toEqual(demoSnapshot().audit);
+  });
+  it("leaves a requirement complied with after that date as it is and resets the rest", () => {
+    const { s, engine } = inventoryEngine();
+    const later = tsoRequirement("later", "2026-10-20");
+    const earlier = tsoRequirement("earlier", "2026-09-15");
+    s.management = [engine, later, earlier];
+    applyManagement(s, serviceCommand(engine, "overhaul", SERVICE_DATE), NOW);
+    expect(stored(s, "later")).toEqual(later);
+    expect(stored(s, "earlier")).toMatchObject({
+      version: 1,
+      timeResetSeconds: 20 * 3600,
+    });
+  });
+  it("refuses a component that was installed or removed after that date", () => {
+    const { s, engine } = inventoryEngine();
+    const moved = movement(
+      engine,
+      "INSTALL",
+      s,
+      "earlier-move",
+      "Moved",
+      NOW,
+      "2026-10-15",
+    );
+    s.management = [engine, moved];
+    expect(() =>
+      applyManagement(s, serviceCommand(engine, "repair", SERVICE_DATE), NOW),
+    ).toThrow(
+      "This component was installed or removed after 2026-10-01. Correct its times with Set baseline instead.",
+    );
+    expect(movements(s)).toEqual([moved]);
+  });
 });
