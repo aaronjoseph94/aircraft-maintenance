@@ -5,16 +5,18 @@
  *   "All sections" sheet reuses.
  * Layer: UI. React components for the application shell.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
- *   src/domain/navigation, ./shellData, ./popover.
+ *   src/domain/navigation, ./shellData, ./popover, ./design.
  *
- * A closed panel is not rendered, so its links are neither focusable nor in
- * the accessibility tree; the group's button says whether it is open.
+ * A closed panel is not rendered (while its exit plays it is inert), so its
+ * links are neither focusable nor in the accessibility tree; the group's
+ * button says whether it is open.
  */
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { CaretDown, X } from "@phosphor-icons/react";
 import { OVERVIEW_PATH, type MenuSection } from "../domain/navigation";
 import { useArrowKeys, usePanelDismiss } from "./popover";
+import { usePresence, type Presence } from "./design";
 import {
   countLabel,
   navGroups,
@@ -47,12 +49,12 @@ export function MainMenu({ items, count }: { items: NavItem[]; count: Count }) {
   const groups = navGroups(items);
   const overview = items.find((item) => item.path === OVERVIEW_PATH);
   const menu = useOpenGroup(container);
-  const shown = groups.find((group) => group.key === menu.open);
+  const { presence, shown } = useShownPanel(groups, menu.open);
   return (
     <nav aria-label="Main" className="menu" ref={container}>
       {shown && (
         <div
-          className="menu-scrim"
+          className={presence.closing ? "menu-scrim closing" : "menu-scrim"}
           aria-hidden="true"
           onClick={() => menu.close(true)}
         />
@@ -63,7 +65,7 @@ export function MainMenu({ items, count }: { items: NavItem[]; count: Count }) {
           <GroupTab
             key={group.key}
             group={group}
-            open={shown === group}
+            open={menu.open === group.key}
             current={holdsScreen(group, pathname)}
             onToggle={() => menu.toggle(group.key)}
           />
@@ -71,10 +73,11 @@ export function MainMenu({ items, count }: { items: NavItem[]; count: Count }) {
       </div>
       {shown && (
         <MenuPanel
-          key={shown.key}
+          key={`${shown.key}-${presence.generation}`}
           group={shown}
           count={count}
           onClose={() => menu.close(true)}
+          presence={presence}
         />
       )}
     </nav>
@@ -90,15 +93,18 @@ export function MainMenu({ items, count }: { items: NavItem[]; count: Count }) {
  * @param props.count - The count to show beside a screen, by path.
  * @param props.onClose - Called by the close button and when a screen is
  *   chosen.
+ * @param props.presence - Plays the exit animation while it closes.
  */
 export function MenuPanel({
   group,
   count,
   onClose,
+  presence,
 }: {
   group: NavGroup;
   count: Count;
   onClose: () => void;
+  presence?: Presence;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -108,9 +114,10 @@ export function MenuPanel({
     <div
       ref={panel}
       id={panelId(group.key)}
-      className="menu-panel"
+      className={presence?.closing ? "menu-panel closing" : "menu-panel"}
       role="group"
       aria-labelledby={titleId}
+      {...presence?.exitProps}
     >
       <PanelHead group={group} titleId={titleId} onClose={onClose} />
       <MenuColumns group={group} count={count} onNavigate={onClose} />
@@ -217,6 +224,19 @@ function useOpenGroup(container: RefObject<HTMLElement | null>) {
   usePanelDismiss(container, open !== null, close);
   const toggle = (key: MenuSection) => setOpen(open === key ? null : key);
   return { open, toggle, close };
+}
+
+// The group whose panel shows, with the panel's presence: the open group, or
+// while the panel plays its exit, the one that was open.
+function useShownPanel(groups: NavGroup[], open: MenuSection | null) {
+  const presence = usePresence(open !== null);
+  const [last, setLast] = useState(open);
+  if (open !== null && open !== last) setLast(open);
+  const key = open ?? last;
+  const shown = presence.mounted
+    ? groups.find((group) => group.key === key)
+    : undefined;
+  return { presence, shown };
 }
 
 function OverviewTab(props: {
