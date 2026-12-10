@@ -4,11 +4,12 @@
  *   rebuild: each fills older rows page by page, changes nothing else,
  *   writes no change-log row, reports what it filled, finds nothing on a
  *   second run, and names a damaged row. Also the one-off switch of draft
- *   job cards to Ready, audited per card.
+ *   job cards to Ready, audited per card. And that no migration touches a
+ *   board group stored before board groups were retired (ADR-0026).
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/migrations.ts, convex/schema.ts, convex/collections,
- *   tests/fixtures (storedCollections, derivedColumns), src/data/demo.ts,
- *   src/domain (taskCards, workOrders).
+ *   tests/fixtures (storedCollections, derivedColumns, retiredBoardGroups),
+ *   src/data/demo.ts, src/domain (taskCards, workOrders).
  */
 import { convexTest } from "convex-test";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +26,10 @@ import {
   forgetDerivedColumns,
   type DerivedTable,
 } from "../tests/fixtures/derivedColumns";
+import {
+  RETIRED_BOARD_KINDS,
+  retiredBoardFields,
+} from "../tests/fixtures/retiredBoardGroups";
 import { demoSnapshot } from "../src/data/demo";
 import { encode } from "./collections";
 import {
@@ -661,6 +666,38 @@ describe("readyDraftJobCards", () => {
         `Cannot read ${name} damaged.`,
       );
       expect(await stored(t)).toEqual(before);
+    },
+  );
+});
+
+describe("a board group stored before board groups were retired", () => {
+  type Run = Record<string, never>;
+  const migrations = [
+    backfill,
+    rebuild,
+    makeFunctionReference<"action", Run, unknown>(
+      "migrations:rebuildCostLedger",
+    ),
+    makeFunctionReference<"action", Run, unknown>(
+      "migrations:reconcileCostLedger",
+    ),
+    makeFunctionReference<"action", Run, unknown>(
+      "migrations:readyDraftJobCards",
+    ),
+  ];
+
+  it.each(RETIRED_BOARD_KINDS)(
+    "is left as stored by every migration: %s",
+    async (kind) => {
+      const t = await olderRows();
+      await t.run((ctx) =>
+        ctx.db.insert("groups", retiredBoardFields(kind, PROGRAM, N206)),
+      );
+      const groups = () => t.run((ctx) => ctx.db.query("groups").collect());
+      const before = await groups();
+      expect(before.filter((g) => g.board)).toHaveLength(1);
+      for (const migration of migrations) await t.action(migration, {});
+      expect(await groups()).toEqual(before);
     },
   );
 });
