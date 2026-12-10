@@ -1,122 +1,117 @@
 /**
- * Responsibility: Pins which reduced views a user's groups give, and that an
- *   aircraft owner who also sits on the board gets the two views side by
- *   side, each for the aircraft its own groups cover, never the workspace.
+ * Responsibility: Pins which reduced views a user's groups give, and that a
+ *   retired board group (ADR-0026) adds nothing to an aircraft owner group:
+ *   the owner reads the owner portal alone, whatever the board row stores.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: ./reducedViews, ./ownerView, ./boardView, ./boardSummary,
- *   ./programs, ./model, src/data/demo.ts (seed).
+ * Dependencies: ./reducedViews, ./ownerView, ./programs, ./model,
+ *   src/data/demo.ts (seed), tests/fixtures/retiredBoardGroups.ts.
  */
 import { describe, expect, it } from "vitest";
+import {
+  RETIRED_BOARD_KINDS,
+  retiredBoardGroup,
+} from "../../tests/fixtures/retiredBoardGroups";
 import { demoSnapshot, withDemoRole } from "../data/demo";
 import type { Snapshot } from "./model";
 import { reducedViewGroups, scopedSnapshot } from "./programs";
 import { isOwnerView, ownerPortalAircraft } from "./ownerView";
-import { boardViewAircraft, isBoardView } from "./boardView";
-import { boardSummary } from "./boardSummary";
 import { reducedSnapshot } from "./reducedViews";
 
 const OWNED = "demo-206";
+const PROGRAM = "demo-program";
 
 // One seed for every member, since the seed stamps records with the clock.
-const SEED = withDemoRole(withDemoRole(demoSnapshot(), "owner"), "board");
+const SEED = withDemoRole(demoSnapshot(), "owner");
+SEED.groups = [
+  ...SEED.groups,
+  ...RETIRED_BOARD_KINDS.map((kind) => retiredBoardGroup(kind, PROGRAM, OWNED)),
+];
 
 // The demo program seen by a member of the given groups: the sample owner
-// group names N206DF, the sample board group reads the fleet.
-function memberOf(groupIds: string[], edit: (s: Snapshot) => void = () => {}) {
+// group names N206DF, the pilots group is ordinary, and each retired board
+// group is stored as the fixture shapes it.
+function memberOf(groupIds: string[]) {
   const s = structuredClone(SEED);
   s.user = { ...s.user, groupIds };
   s.members = s.members.map((m) => (m.id === s.user.id ? s.user : m));
-  edit(s);
   return s;
 }
 
+// What a view says apart from which groups the member holds, which every
+// member's own snapshot lists.
+function withoutOwnGroups(s: Snapshot) {
+  const { groups: _groups, members: _members, user, ...rest } = s;
+  const { groupIds: _ids, ...person } = user;
+  return { ...rest, user: person };
+}
+
 describe("which reduced views a user gets", () => {
-  it.each<[string, string[], boolean, boolean]>([
-    ["an owner group only", ["demo-owners"], true, false],
-    ["a board group only", ["demo-board"], false, true],
-    [
-      "an owner group and a board group",
-      ["demo-owners", "demo-board"],
-      true,
-      true,
-    ],
+  it.each<[string, string[], boolean]>([
+    ["an owner group only", ["demo-owners"], true],
     [
       "an owner group and an ordinary group",
       ["demo-owners", "demo-pilots"],
       false,
-      false,
     ],
-    [
-      "a board group and an ordinary group",
-      ["demo-board", "demo-pilots"],
-      false,
-      false,
-    ],
-    [
-      "all three kinds",
-      ["demo-owners", "demo-board", "demo-pilots"],
-      false,
-      false,
-    ],
-    ["no group", [], false, false],
-  ])("for %s", (_, groupIds, owner, board) => {
+    ["no group", [], false],
+  ])("for %s", (_, groupIds, owner) => {
     const s = memberOf(groupIds);
-    expect([isOwnerView(s), isBoardView(s)]).toEqual([owner, board]);
-    expect(reducedViewGroups(s).length > 0).toBe(owner || board);
-    expect(reducedSnapshot(scopedSnapshot(s)) !== undefined).toBe(
-      owner || board,
-    );
+    expect(isOwnerView(s)).toBe(owner);
+    expect(reducedViewGroups(s).length > 0).toBe(owner);
+    expect(reducedSnapshot(scopedSnapshot(s)) !== undefined).toBe(owner);
   });
+
+  it.each(RETIRED_BOARD_KINDS)(
+    "gives a retired board group %s alone no view, as no group gives none",
+    (kind) => {
+      const s = memberOf([`retired-${kind}`]);
+      expect(isOwnerView(s)).toBe(false);
+      expect(reducedViewGroups(s)).toEqual([]);
+      expect(reducedSnapshot(scopedSnapshot(s))).toBeUndefined();
+    },
+  );
+
+  it.each(RETIRED_BOARD_KINDS)(
+    "gives a retired board group %s beside an owner group the owner view",
+    (kind) => {
+      const s = memberOf(["demo-owners", `retired-${kind}`]);
+      expect(isOwnerView(s)).toBe(true);
+      expect(reducedViewGroups(s).map((g) => g.id)).toEqual(["demo-owners"]);
+    },
+  );
+
+  it.each(RETIRED_BOARD_KINDS)(
+    "gives a retired board group %s beside an ordinary group the workspace",
+    (kind) => {
+      const s = memberOf(["demo-pilots", `retired-${kind}`]);
+      expect(isOwnerView(s)).toBe(false);
+      expect(reducedSnapshot(scopedSnapshot(s))).toBeUndefined();
+    },
+  );
 });
 
-describe("an aircraft owner who also sits on the board", () => {
-  const full = () => memberOf(["demo-owners", "demo-board"]);
-
-  it("gets each view for the aircraft its own groups cover", () => {
-    const s = full();
-    expect(ownerPortalAircraft(s).map((a) => a.uuid)).toEqual([OWNED]);
-    expect(boardViewAircraft(s)).toEqual(s.aircraft);
-    const narrow = memberOf(["demo-owners", "demo-board"], (x) => {
-      x.groups = x.groups.map((g) =>
-        g.id === "demo-board" ? { ...g, aircraftIds: ["demo-208"] } : g,
+describe("an aircraft owner who also holds a retired board group", () => {
+  it.each(RETIRED_BOARD_KINDS)(
+    "reads the owner portal of the owned aircraft alone, beside %s",
+    (kind) => {
+      const both = memberOf(["demo-owners", `retired-${kind}`]);
+      expect(ownerPortalAircraft(both).map((a) => a.uuid)).toEqual([OWNED]);
+      const view = scopedSnapshot(both);
+      expect(view.aircraft.map((a) => a.uuid)).toEqual([OWNED]);
+      expect(view.boardCosts).toBeUndefined();
+      expect(withoutOwnGroups(view)).toEqual(
+        withoutOwnGroups(scopedSnapshot(memberOf(["demo-owners"]))),
       );
-    });
-    expect(boardViewAircraft(narrow).map((a) => a.uuid)).toEqual(["demo-208"]);
-    const view = scopedSnapshot(narrow);
-    expect(view.aircraft.map((a) => a.uuid)).toEqual([OWNED, "demo-208"]);
-    expect(view.boardCosts?.map((c) => c.aircraftUuid)).toEqual(["demo-208"]);
-    expect(boardSummary(view).aircraft.map((l) => l.aircraft.uuid)).toEqual([
-      "demo-208",
-    ]);
-  });
-
-  it("reads the owner's records for the owned aircraft and the board's for the rest", () => {
-    const both = scopedSnapshot(full());
-    const owner = scopedSnapshot(memberOf(["demo-owners"]));
-    const board = scopedSnapshot(memberOf(["demo-board"]));
-    const ownedInspections = owner.inspections.map((i) => i.uuid);
-    expect(ownedInspections.length).toBeGreaterThan(0);
-    expect(both.inspections).toEqual([
-      ...owner.inspections,
-      ...board.inspections.filter((i) => !ownedInspections.includes(i.uuid)),
-    ]);
-    expect(both.discrepancies).toEqual([
-      ...owner.discrepancies,
-      ...board.discrepancies.filter((d) => d.aircraftUuid !== OWNED),
-    ]);
-    expect(both.boardCosts).toEqual(board.boardCosts);
-    expect(Object.keys(both).sort()).toEqual(
-      [...new Set([...Object.keys(owner), ...Object.keys(board)])].sort(),
-    );
-  });
+    },
+  );
 
   it("reads none of the workspace", () => {
-    const both = scopedSnapshot(full());
-    expect(both.flights).toEqual([]);
-    expect(both.audit).toEqual([]);
-    expect(both.members.map((m) => m.id)).toEqual([both.user.id]);
-    expect(both.costs).toBeUndefined();
-    expect(both.manuals).toBeUndefined();
-    expect(both.taskCards).toBeUndefined();
+    const view = scopedSnapshot(memberOf(["demo-owners", "retired-B2"]));
+    expect(view.flights).toEqual([]);
+    expect(view.audit).toEqual([]);
+    expect(view.members.map((m) => m.id)).toEqual([view.user.id]);
+    expect(view.costs).toBeUndefined();
+    expect(view.manuals).toBeUndefined();
+    expect(view.taskCards).toBeUndefined();
   });
 });

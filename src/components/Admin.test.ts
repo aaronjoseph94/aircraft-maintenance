@@ -267,12 +267,13 @@ const ROLE_VIEW: Record<MenuRole, "system" | "program" | "refused"> = {
   noGroup: "refused",
   pilot: "refused",
   owner: "refused",
-  board: "refused",
-  ownerAndBoard: "refused",
+  retiredBoard: "refused",
+  retiredBoardOwner: "refused",
+  ownerAndRetiredBoard: "refused",
   systemAdminInOwnerGroup: "system",
   adminOwnerGroup: "program",
-  adminOwnerAndBoardGroups: "program",
-  adminBoardGroup: "program",
+  adminOwnerAndRetiredBoardGroups: "program",
+  adminRetiredBoardGroup: "refused",
 };
 
 function viewOf(html: string) {

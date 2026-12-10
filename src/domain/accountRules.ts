@@ -9,7 +9,13 @@
  * Shared by the Convex functions and the offline demo adapter so both refuse
  * and answer account-administration requests the same way (issue #29).
  */
-import type { Group, Member, Permission, Snapshot } from "./model";
+import {
+  readsProgram,
+  type Group,
+  type Member,
+  type Permission,
+  type Snapshot,
+} from "./model";
 import {
   assertGroupAircraftChoice,
   assertGroupProgramFixed,
@@ -230,12 +236,11 @@ export function isProgramMember(
 }
 
 /**
- * Whether any of the groups grants read access.
+ * Whether any of the groups grants read access: a retired board group never
+ * does (`readsProgram`), however it is named or what it stores.
  */
 export function grantsRead(groups: Group[], groupIds: string[]): boolean {
-  return groups.some(
-    (g) => groupIds.includes(g.id) && g.permissions.includes("read"),
-  );
+  return groups.some((g) => groupIds.includes(g.id) && readsProgram(g));
 }
 
 /**
@@ -387,7 +392,9 @@ export function endsOwnSystemAdministration(
 
 /**
  * A Flight Program's default read-only group: named "Observers", read only,
- * over every aircraft, and not an administrator group.
+ * over every aircraft, and not an administrator group. A retired board group
+ * named "Observers" is never it: it grants nothing, so adding it would leave
+ * a member without access.
  *
  * @returns The group, or undefined when the program has none of that shape.
  */
@@ -402,7 +409,7 @@ export function observersGroup(
       !g.programAdmin &&
       !g.aircraftIds.length &&
       g.permissions.length === 1 &&
-      g.permissions[0] === "read",
+      readsProgram(g),
   );
 }
 

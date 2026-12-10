@@ -66,7 +66,6 @@ const WRONG_PROGRAM =
   "Flight Program changed. Reopen the form in the correct program.";
 const NO_READ = "Flight Program permission denied.";
 const OWNER_READ_ONLY = "Aircraft owner access is read-only.";
-const BOARD_READ_ONLY = "Board access is read-only.";
 const QUESTION_MESSAGE = "Ask a question of up to 2,000 characters.";
 const HOUR_MESSAGE =
   "You've asked Ask AI 20 questions this hour. Try again later.";
@@ -498,9 +497,9 @@ describe("ask: who may ask", () => {
 
   it.each<[string, Role, string]>([
     ["an aircraft owner", "owner", OWNER_READ_ONLY],
-    ["a board member", "board", BOARD_READ_ONLY],
+    ["a member whose only group is a retired board group", "board", NO_READ],
   ])(
-    "refuses %s with the read-only text, and calls no provider",
+    "refuses %s with its own text, and calls no provider",
     async (_who, role, message) => {
       const stub = stubModel([{ text: "x" }]);
       await expectRefused(ask(role), message);

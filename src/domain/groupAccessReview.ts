@@ -96,12 +96,16 @@ function defaultAllAircraftGroup(g: SavedGroup) {
  * an empty list, the only groups whose change log needs reading.
  *
  * @param g - The group.
- * @returns False for a group with no Flight Program (it grants nothing), and
- *   for administrator and owner groups, which never reach all through a list.
+ * @returns False for a group with no Flight Program (it grants nothing), for
+ *   administrator and owner groups, which never reach all through a list, and
+ *   for a retired board group, which grants nothing whatever it lists.
  */
 export const coversAllThroughEmptyList = (
-  g: Pick<Group, "programUuid" | "programAdmin" | "owner" | "aircraftIds">,
-) => !!g.programUuid && !g.programAdmin && listsAllAircraft(g);
+  g: Pick<
+    Group,
+    "programUuid" | "programAdmin" | "owner" | "board" | "aircraftIds"
+  >,
+) => !!g.programUuid && !g.programAdmin && !g.board && listsAllAircraft(g);
 
 // A creation entry is written in the same transaction as the group.
 const CREATION_WINDOW_MS = 60000;
@@ -147,7 +151,10 @@ export interface GroupAccessFinding {
  *   became empty, `review` if the log cannot explain it, else undefined.
  */
 export function groupAccessFinding(
-  group: Pick<Group, "programUuid" | "programAdmin" | "owner" | "aircraftIds">,
+  group: Pick<
+    Group,
+    "programUuid" | "programAdmin" | "owner" | "board" | "aircraftIds"
+  >,
   saves: Pick<AuditEntry, "at" | "actorId" | "before" | "after">[],
   createdAt?: number,
 ): GroupAccessFinding | undefined {

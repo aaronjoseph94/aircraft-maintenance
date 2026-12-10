@@ -3,7 +3,7 @@
  *   widened or for review, and who may list them.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/groupAudit, convex/defaultGroups, convex/schema,
- *   src/data/demo (fixture).
+ *   src/data/demo (fixture), tests/fixtures/retiredBoardGroups.
  */
 import { convexTest } from "convex-test";
 import { it, expect } from "vitest";
@@ -12,6 +12,7 @@ import { api } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
 import { ensureDefaultGroups } from "./defaultGroups";
 import type { Id } from "./_generated/dataModel";
+import { retiredBoardFields } from "../tests/fixtures/retiredBoardGroups";
 const modules = import.meta.glob([
   "./**/*.ts",
   "./_generated/*.js",
@@ -325,3 +326,18 @@ it("refuses the Administration query to anyone but a system administrator", asyn
     as("system").query(api.groupAudit.groupsToReview, {}),
   ).rejects.toThrow();
 });
+
+it.each(["B1", "B4"] as const)(
+  "does not list the stored retired board group %s, though the same group without the flag is listed",
+  async (kind) => {
+    const { t, check } = await setup();
+    const fields = retiredBoardFields(kind, "A", "plane-A1");
+    await t.run((ctx) => ctx.db.insert("groups", fields));
+    expect(await check()).toEqual({ widened: [], review: [] });
+    await t.run((ctx) =>
+      ctx.db.insert("groups", { ...fields, name: "Control", board: false }),
+    );
+    const { review } = await check();
+    expect(review.map((r) => r.groupName)).toEqual(["Control"]);
+  },
+);

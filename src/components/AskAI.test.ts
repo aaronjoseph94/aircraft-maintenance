@@ -285,7 +285,7 @@ describe("what the sidebar offers", () => {
     expect(html).toContain(escaped(NOT_SET_UP));
   });
 
-  it.each(["owner", "board", "noGroup"] as const)(
+  it.each(["owner", "retiredBoard", "noGroup"] as const)(
     "offers no button to the %s view, and keeps search",
     (role) => {
       workspace.snapshot = roleSnapshot(role);
@@ -461,7 +461,10 @@ describe("what the device asks the server", () => {
     ["not connected", () => Object.assign(workspace, { connected: false })],
     ["in the demo", () => Object.assign(workspace, { demo: true })],
     ["an owner view", () => (workspace.snapshot = roleSnapshot("owner"))],
-    ["a board view", () => (workspace.snapshot = roleSnapshot("board"))],
+    [
+      "a retired board group",
+      () => (workspace.snapshot = roleSnapshot("retiredBoard")),
+    ],
     [
       "a member without read",
       () => (workspace.snapshot = roleSnapshot("noGroup")),

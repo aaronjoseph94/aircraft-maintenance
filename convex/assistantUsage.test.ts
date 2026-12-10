@@ -54,8 +54,7 @@ const NO_PROGRAM = "Flight Program permission denied.";
 const WRONG_PROGRAM =
   "Flight Program changed. Reopen the form in the correct program.";
 const OWNER_READ_ONLY = "Aircraft owner access is read-only.";
-const BOARD_READ_ONLY = "Board access is read-only.";
-const ROLE_REFUSALS = [NO_PROGRAM, OWNER_READ_ONLY, BOARD_READ_ONLY];
+const ROLE_REFUSALS = [NO_PROGRAM, OWNER_READ_ONLY];
 const ALL_ROLES: Role[] = [
   "admin",
   "pilot",
@@ -313,7 +312,7 @@ describe("the order of the admission checks", () => {
       ],
       [
         () => admit("board", { programUuid: OTHER_PROGRAM, question: " " }),
-        BOARD_READ_ONLY,
+        NO_PROGRAM,
       ],
       [
         () =>

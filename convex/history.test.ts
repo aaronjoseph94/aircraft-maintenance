@@ -179,9 +179,13 @@ describe("who may page history", () => {
   });
 
   it.each([
-    ["owner", "Aircraft owner access is read-only."],
-    ["board", "Board access is read-only."],
-  ] as const)("refuses an aircraft %s every query", async (role, message) => {
+    ["an aircraft owner", "owner", "Aircraft owner access is read-only."],
+    [
+      "a member whose only group is a retired board group",
+      "board",
+      "Flight Program permission denied.",
+    ],
+  ] as const)("refuses %s every query", async (_who, role, message) => {
     for (const outcome of await everyQuery(as(role)))
       expect(outcome).toEqual({ refused: message });
   });

@@ -15,6 +15,7 @@ import { currentUser, group } from "./access";
 import { recordCertifications } from "./certifications";
 import { context } from "./programContext";
 import { activeProgram, programPermission } from "../src/domain/programs";
+import { readsProgram } from "../src/domain/model";
 import {
   action,
   mutation,
@@ -504,10 +505,7 @@ function grantsRead(
   uuid: string,
 ) {
   return groups.some(
-    (g) =>
-      ids.includes(g._id) &&
-      g.programUuid === uuid &&
-      g.permissions.includes("read"),
+    (g) => ids.includes(g._id) && g.programUuid === uuid && readsProgram(g),
   );
 }
 

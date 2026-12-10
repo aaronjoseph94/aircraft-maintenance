@@ -529,8 +529,8 @@ export function can(
         (g) =>
           snapshot.user.groupIds.includes(g.id) &&
           g.programUuid === activeProgram(snapshot) &&
+          readsProgram(g) &&
           groupCoversAircraft(g, aircraftUuid) &&
-          g.permissions.includes("read") &&
           (g.programAdmin || g.permissions.includes(permission)),
       ))
   );

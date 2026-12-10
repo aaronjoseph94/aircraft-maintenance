@@ -3,13 +3,13 @@
  *   account's status, the people search and filters, groups nobody uses, and
  *   who can reach each aircraft.
  * Layer: Domain. Pure data shaping; no I/O, no React.
- * Dependencies: src/domain/model.ts (types), src/domain/programs.ts
- *   (groupCoversAircraft).
+ * Dependencies: src/domain/model.ts (types and `readsProgram`),
+ *   src/domain/programs.ts (groupCoversAircraft).
  *
  * Nothing here decides access: the server does, from the same groups. These
  * figures only describe what the groups already grant.
  */
-import type { Aircraft, Group, Member } from "./model";
+import { readsProgram, type Aircraft, type Group, type Member } from "./model";
 import { groupCoversAircraft } from "./programs";
 
 type Person = Pick<
@@ -169,10 +169,11 @@ export function groupAircraftNames(
  * only in the aircraft's Flight Program and with `read`, as on the server; a
  * program-administrator group grants everything. System administrators reach
  * every aircraft without a group and are counted only through their groups.
- * Someone whose read groups there are all owner or board groups gets the
- * owner portal or the board view, not the records, so is not counted as
- * seeing records (`reducedViewGroups` in programs.ts); a system
- * administrator never gets a reduced view, so is.
+ * Someone whose read groups there are all owner groups gets the owner
+ * portal, not the records, so is not counted as seeing records
+ * (`reducedViewGroups` in programs.ts); a system administrator never gets a
+ * reduced view, so is. A retired board group never reads (`readsProgram`),
+ * so it reaches no aircraft and counts no one.
  *
  * @param aircraft - The aircraft.
  * @param groups - Every group.
@@ -187,13 +188,12 @@ export function aircraftAccess(
   members: readonly Pick<Member, "active" | "groupIds" | "isAdmin">[],
 ): AircraftAccess {
   const readable = groups.filter(
-    (g) =>
-      g.programUuid === aircraft.programUuid && g.permissions.includes("read"),
+    (g) => g.programUuid === aircraft.programUuid && readsProgram(g),
   );
   const reaching = readable.filter((g) =>
     groupCoversAircraft(g, aircraft.uuid),
   );
-  const ordinary = readable.filter((g) => !g.owner && !g.board);
+  const ordinary = readable.filter((g) => !g.owner);
   const inAny = (m: Pick<Member, "groupIds">, list: readonly Group[]) =>
     list.some((g) => m.groupIds.includes(g.id));
   const people = (grants: (g: Group) => boolean) =>

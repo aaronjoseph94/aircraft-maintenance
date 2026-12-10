@@ -43,7 +43,7 @@ const modules = import.meta.glob([
 const SEEDED_AT = Date.UTC(2026, 10, 3, 12);
 const N206 = demoSnapshot().aircraft[0].uuid;
 const SECOND_CARD = "00000000-0000-4000-8000-00000000beef";
-const ROLES = ["admin", "pilot", "owner", "board"] as const;
+const ROLES = ["admin", "pilot", "owner"] as const;
 // A kept work order's job cards, archived job cards, costs, files and the
 // evidence on its cards.
 const LOOKUPS_PER_ORDER = 5;
@@ -52,7 +52,7 @@ const LOOKUPS_PER_ORDER = 5;
 const LOOKUPS_PER_OLDER_REQUEST = 3;
 // Seeding about ten thousand rows takes a while on a shared machine.
 const VOLUME_TIMEOUT_MS = 120_000;
-// Tables the owner and board whitelists never pass, so never worth reading.
+// Tables the owner whitelist never passes, so never worth reading.
 const NOT_FOR_REDUCED_VIEWS = [
   "flights",
   "audit",
@@ -68,8 +68,8 @@ const NOT_FOR_REDUCED_VIEWS = [
   "workOrderFiles",
   "inventoryFiles",
 ];
-// What prices issued parts: the board totals spend from the cost ledger
-// instead (ADR-0013), and reads only the budgets of the cost records.
+// What prices issued parts: the owner view shows no cost totals, so none of
+// it is worth reading.
 const NOT_FOR_REDUCED_COSTS = [
   "taskCards",
   "archivedTaskCards",
@@ -115,26 +115,18 @@ describe("the workspace snapshot at one year of records", () => {
     );
   });
 
-  it("leaves out of the owner and board reads what their views never show", () => {
-    const among = (role: Role, tables: string[]) =>
-      reads[role].tables.filter((table) => tables.includes(table));
-    expect(among("owner", NOT_FOR_REDUCED_VIEWS)).toEqual([]);
-    expect(among("board", NOT_FOR_REDUCED_VIEWS)).toEqual([]);
-    expect(among("owner", NOT_FOR_REDUCED_COSTS)).toEqual([]);
-    expect(among("board", NOT_FOR_REDUCED_COSTS)).toEqual([]);
-    expect(reads.board.tables).toEqual(
-      expect.arrayContaining(["costLedger", "costs"]),
-    );
+  it("leaves out of the owner's reads what the owner view never shows", () => {
+    const among = (tables: string[]) =>
+      reads.owner.tables.filter((table) => tables.includes(table));
+    expect(among(NOT_FOR_REDUCED_VIEWS)).toEqual([]);
+    expect(among(NOT_FOR_REDUCED_COSTS)).toEqual([]);
   });
 
-  it("reads less for an owner or a board member than for the workspace", () => {
-    // Recorded at this volume: the owner and the board each read about a
-    // seventh of the workspace's bytes; the board's cost totals come from the
-    // cost ledger, not the job cards and requests that price parts.
+  it("reads less for an owner than for the workspace", () => {
+    // Recorded at this volume: the owner reads about a seventh of the
+    // workspace's bytes.
     expect(reads.owner.bytes * 4).toBeLessThan(reads.admin.bytes);
     expect(reads.owner.documents * 3).toBeLessThan(reads.admin.documents);
-    expect(reads.board.bytes * 4).toBeLessThan(reads.admin.bytes);
-    expect(reads.board.documents * 3).toBeLessThan(reads.admin.documents);
   });
 
   it("reads nothing more for history the window leaves out (S7)", async () => {
@@ -165,7 +157,7 @@ describe("the workspace snapshot at one year of records", () => {
   });
 });
 
-it("returns the owner and board views it returned before", async () => {
+it("returns the owner view it returned before", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: SEEDED_AT });
   const t = convexTest(schema, modules);
   const subjects = await t.run(async (ctx) => {
@@ -180,19 +172,16 @@ it("returns the owner and board views it returned before", async () => {
     });
     return {
       admin: admin.subject,
-      owner: await reducedAccount(ctx, { owner: true, aircraftIds: [N206] }),
-      board: await reducedAccount(ctx, { board: true, aircraftIds: [] }),
+      owner: await ownerAccount(ctx, [N206]),
     };
   });
-  for (const view of ["owner", "board"] as const) {
-    const s = await t
-      .withIdentity({ subject: subjects[view] })
-      .query(api.operations.snapshot, {});
-    expect(s!.aircraft.length, view).toBeGreaterThan(0);
-    await expect(JSON.stringify(s, null, 1)).toMatchFileSnapshot(
-      `./__golden__/snapshot.${view}.json`,
-    );
-  }
+  const s = await t
+    .withIdentity({ subject: subjects.owner })
+    .query(api.operations.snapshot, {});
+  expect(s!.aircraft.length).toBeGreaterThan(0);
+  await expect(JSON.stringify(s, null, 1)).toMatchFileSnapshot(
+    "./__golden__/snapshot.owner.json",
+  );
 });
 
 it("keeps each job card's evidence together, in job-card order", async () => {
@@ -231,18 +220,19 @@ it("keeps each job card's evidence together, in job-card order", async () => {
   expect(s!.taskEvidence!.map((e) => e.name)).toEqual(["a1", "b1", "b2"]);
 });
 
-async function reducedAccount(
+async function ownerAccount(
   ctx: Parameters<Parameters<ReturnType<typeof convexTest>["run"]>[0]>[0],
-  group: { owner?: boolean; board?: boolean; aircraftIds: string[] },
+  aircraftIds: string[],
 ) {
   const groupId = await ctx.db.insert("groups", {
     programUuid: PROGRAM,
-    name: group.owner ? "Owners" : "Board",
+    name: "Owners",
     permissions: ["read"],
-    ...group,
+    owner: true,
+    aircraftIds,
   });
   const id = await ctx.db.insert("users", {
-    name: group.owner ? "Owner" : "Board member",
+    name: "Owner",
     active: true,
     isAdmin: false,
     activeProgramUuid: PROGRAM,

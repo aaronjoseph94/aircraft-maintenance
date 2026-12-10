@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins what a system administrator's records zone change
  *   moves on the server: the year in new work order and job card numbers
- *   (never a repeated number), overdue alerts, the FAA key's renewal date
- *   and the board's quarter. Each change goes through recordsTimeZone:set.
+ *   (never a repeated number), overdue alerts and the FAA key's renewal
+ *   date. Each change goes through recordsTimeZone:set.
  * Layer: Test. convex-test suite with a stubbed Resend and FAA; never shipped.
  * Dependencies: vitest, convex/_generated, convex/collections.ts,
  *   convex/faaCredentials.ts, convex/secrets.ts, convex/settingVersions.ts,
@@ -151,29 +151,10 @@ it("refuses a renewal date equal to the records date", async () => {
   await expect(renew(world, "2026-12-02")).rejects.toThrow(FUTURE_RENEWAL);
 });
 
-it("turns the board's quarter at the records zone's midnight", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  // 21:00 on 31 Dec 2026 in New York, the default, on a server whose own
-  // clock reads UTC: already 1 Jan 2027 there.
-  vi.setSystemTime(new Date("2027-01-01T02:00:00Z"));
-  vi.stubEnv("TZ", "UTC");
-  const world = await seedWorld();
-  const period = async () => {
-    const view = await world.board.query(api.operations.snapshot, {});
-    const { year, quarterLabel } = view!.boardCosts![0];
-    return { year, quarterLabel };
-  };
-  expect(await period()).toEqual({ year: 2026, quarterLabel: "Q4 2026" });
-  await setZone(world, AUCKLAND);
-  expect(await period()).toEqual({ year: 2027, quarterLabel: "Q1 2027" });
-  await setZone(world, CHICAGO);
-  expect(await period()).toEqual({ year: 2026, quarterLabel: "Q4 2026" });
-});
-
 /**
  * The alert world (two programs, an overdue inspection each) plus a system
- * administrator, a technician with maintenance on the demo program's first
- * aircraft, and a board member, all signed in.
+ * administrator and a technician with maintenance on the demo program's
+ * first aircraft, both signed in.
  */
 async function seedWorld() {
   const world = await seedAlertProgram();
@@ -188,15 +169,6 @@ async function seedWorld() {
         permissions: ["read", "maintenance"],
       }),
     ]),
-    board: await signedIn(ctx, false, [
-      await ctx.db.insert("groups", {
-        programUuid: DEMO_PROGRAM,
-        name: "Board (read-only)",
-        board: true,
-        aircraftIds: [],
-        permissions: ["read"],
-      }),
-    ]),
   }));
   await world.t.mutation(internal.memberships.backfill, {});
   const as = (subject: string) => world.t.withIdentity({ subject });
@@ -204,7 +176,6 @@ async function seedWorld() {
     ...world,
     root: as(subjects.root),
     tech: as(subjects.tech),
-    board: as(subjects.board),
   };
 }
 

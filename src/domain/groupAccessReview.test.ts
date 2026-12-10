@@ -2,18 +2,24 @@
  * Responsibility: Tests the review of groups an edit before #34 may have
  *   silently opened to every aircraft in their Flight Program.
  * Layer: Test. Vitest over pure domain functions.
- * Dependencies: vitest; src/data/demo.ts, src/domain/groupAccessReview.ts.
+ * Dependencies: vitest; src/data/demo.ts, src/domain/groupAccessReview.ts,
+ *   tests/fixtures/retiredBoardGroups.ts.
  */
 import { describe, expect, it } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import type { AuditEntry, Group } from "./model";
 import {
+  coversAllThroughEmptyList,
   groupAccessFinding,
   groupAccessReport,
   groupAccessReports,
   groupAccessSummary,
   sortReports,
 } from "./groupAccessReview";
+import {
+  RETIRED_BOARD_KINDS,
+  retiredBoardFields,
+} from "../../tests/fixtures/retiredBoardGroups";
 
 const DAY = 86400000;
 const group = (fields: Partial<Group> = {}): Group => ({
@@ -237,6 +243,24 @@ describe("groupAccessFinding", () => {
     ])
       expect(groupAccessFinding(g, history, created)).toBeUndefined();
   });
+
+  it.each(RETIRED_BOARD_KINDS)(
+    "does not flag the retired board group %s, which grants nothing whatever it lists",
+    (kind) => {
+      const retired = {
+        ...group(),
+        ...retiredBoardFields(kind, "demo-program", "demo-206"),
+      };
+      // The same fields without the flag, as an ordinary group, are asked about
+      // unless they are an administrator or owner group.
+      const ordinary = { ...retired, board: false };
+      expect(groupAccessFinding(retired, [], created)).toBeUndefined();
+      expect(coversAllThroughEmptyList(retired)).toBe(false);
+      expect(coversAllThroughEmptyList(ordinary)).toBe(
+        !ordinary.programAdmin && !ordinary.owner,
+      );
+    },
+  );
 
   it("does not flag a Flight Program administrator group that became an ordinary all-aircraft group", () => {
     const admin = state({ programAdmin: true, aircraftIds: ["demo-206"] });

@@ -1,9 +1,10 @@
 /**
  * Responsibility: Pins tenant isolation: users working in Flight Program B call
  *   every public function on program A's records and get nothing of A's; a
- *   board member of B is refused every write and reads only the board
- *   whitelist; and the read-tool layer registers no public function and is the
- *   only code that reaches the snapshot of an account proven another way.
+ *   member of B whose only group is a retired board group (ADR-0026) gets
+ *   exactly what a member with no group gets; and the read-tool layer
+ *   registers no public function and is the only code that reaches the
+ *   snapshot of an account proven another way.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/schema.ts, convex/sampleProgram.ts (program A),
  *   convex/memberships.ts, convex/_generated, src/domain (faaSearch,
@@ -38,6 +39,11 @@ import {
   NO_GROUP_ANSWERS,
   NO_GROUP_REFUSALS,
 } from "../tests/fixtures/noGroupOutcomes";
+import {
+  RETIRED_BOARD_KINDS,
+  retiredBoardFields,
+  type RetiredBoardKind,
+} from "../tests/fixtures/retiredBoardGroups";
 
 const modules = import.meta.glob([
   "./**/*.ts",
@@ -297,19 +303,19 @@ const REFUSAL_OF: Record<string, string> = Object.fromEntries(
     fns.map((fn) => [fn, message]),
   ),
 );
-// The snapshot of a member with no program: every list empty but themselves.
-const EMPTY_VIEW = expect.objectContaining({
+// The snapshot lists of a member with no program: every one empty.
+const EMPTY_LISTS = {
   aircraft: [],
   flights: [],
   discrepancies: [],
   inspections: [],
   audit: [],
-  groups: [],
   programs: [],
   management: [],
   workOrders: [],
   costs: [],
-});
+};
+const EMPTY_VIEW = expect.objectContaining({ ...EMPTY_LISTS, groups: [] });
 
 const CASES: Case[] = [
   callQuery(api.operations.snapshot, "its own snapshot", () => ({})).returns(
@@ -1068,40 +1074,41 @@ describe.each(ATTACKERS)("$label", ({ memberOfA }) => {
   });
 });
 
-// A board member of B holds read-only access to B's whole fleet. Whatever a
-// case sends, every write is refused, nothing of A's comes back, and the
-// snapshot is the board whitelist: no flights, change log, rates or people.
-describe("B's board member", () => {
-  let world: Awaited<ReturnType<typeof seedWorld>>;
-  let before: Dump;
+// A stored retired board group grants nothing, whatever it holds: its own
+// read permission (B1), program administration (B2), an owner flag naming an
+// aircraft (B3) or the name of the automatic Observers group (B4). A member
+// whose only group is one of them is a member with no group: every case
+// settles to the recorded no-group outcome, and nothing is written.
+describe.each(RETIRED_BOARD_KINDS)(
+  "a member of B whose only group is the retired board group %s",
+  (kind) => {
+    let world: Awaited<ReturnType<typeof seedWorld>>;
+    let before: Dump;
 
-  beforeAll(async () => {
-    world = await seedWorld(false, "board");
-    before = await dumpDatabase(world.t);
-  });
+    beforeAll(async () => {
+      world = await seedWorld(false, kind);
+      before = await dumpDatabase(world.t);
+    });
 
-  it.each(CASES)("$fn: $target", async ({ kind, call }) => {
-    const outcome = await settle(call(world.attacker, world.a, world.me));
-    expect(findNamesOfA(outcome, world.a, false)).toEqual([]);
-    if (kind !== "query") expect(outcome).toHaveProperty("refused");
-  });
+    it.each(CASES)("$fn: $target", async ({ fn, call }) => {
+      const outcome = await settle(call(world.attacker, world.a, world.me));
+      expect(outcome).toEqual(retiredBoardOutcome(fn, kind));
+      expect(findNamesOfA(outcome, world.a, false)).toEqual([]);
+    });
 
-  it("reads only the board whitelist of its own program", async () => {
-    const view = (await world.attacker.query(api.operations.snapshot, {}))!;
-    expect(view.activeProgramUuid).toBe(PROGRAM_B);
-    expect(view.aircraft.map((a) => a.uuid)).toEqual([B_AIRCRAFT]);
-    expect(view.flights).toEqual([]);
-    expect(view.audit).toEqual([]);
-    expect(view.members.map((m) => m.id)).toEqual([view.user.id]);
-    expect(view.costs).toBeUndefined();
-    expect(view.boardCosts?.map((c) => c.aircraftUuid)).toEqual([B_AIRCRAFT]);
-    expect(JSON.stringify(view)).not.toMatch(/rateCents|laborRateCents/);
-  });
+    it("reads a snapshot of only itself and its own group, with no program", async () => {
+      const view = (await world.attacker.query(api.operations.snapshot, {}))!;
+      expect(view.activeProgramUuid).toBeUndefined();
+      expect(view.members.map((m) => m.id)).toEqual([world.me]);
+      expect(view.tracking).toBeUndefined();
+      expect(filledCollections(view)).toEqual(["groups", "members"]);
+    });
 
-  it("changes, adds and deletes no row or file", async () => {
-    expect(listChanges(before, await dumpDatabase(world.t))).toEqual([]);
-  });
-});
+    it("changes, adds and deletes no row or file", async () => {
+      expect(listChanges(before, await dumpDatabase(world.t))).toEqual([]);
+    });
+  },
+);
 
 // A member of B who holds no group has no Flight Program, so every call that
 // needs one is refused and their snapshot is empty. Characterizes current
@@ -1370,6 +1377,18 @@ function noGroupOutcome(fn: string): Outcome {
   return { refused: REFUSAL_OF[fn] };
 }
 
+// The same, for a member whose only group is a retired board group: the one
+// difference is that the snapshot also lists the member's own group row,
+// which names nothing of any program and grants nothing.
+function retiredBoardOutcome(fn: string, kind: RetiredBoardKind): Outcome {
+  if (fn !== "operations:snapshot") return noGroupOutcome(fn);
+  const { name } = retiredBoardFields(kind, PROGRAM_B, B_AIRCRAFT);
+  const own = expect.objectContaining({ name, board: true });
+  return {
+    returned: expect.objectContaining({ ...EMPTY_LISTS, groups: [own] }),
+  };
+}
+
 // The snapshot's lists that hold something: for a member with no program,
 // only the member themselves.
 function filledCollections(view: object): string[] {
@@ -1519,7 +1538,7 @@ function stripSystemFields<T extends { _id: string; _creationTime: number }>(
 
 async function seedWorld(
   memberOfA: boolean,
-  role: "admin" | "board" | "none" = "admin",
+  role: "admin" | "none" | RetiredBoardKind = "admin",
 ) {
   const t = convexTest(schema, modules);
   await seedSampleProgram(t);
@@ -1528,8 +1547,10 @@ async function seedWorld(
     const alice = await addUser(ctx, ALICE_EMAIL, [groups.aAdmins], PROGRAM_A);
     await addFilesOfA(ctx, alice.id);
     await switchTrackingOn(ctx);
-    const own = role === "board" ? groups.bBoard : groups.bAdmins;
-    const mine = role === "none" ? [] : [own];
+    const mine =
+      role === "none"
+        ? []
+        : [role === "admin" ? groups.bAdmins : groups.retired[role]];
     const attackerGroups = memberOfA ? [...mine, groups.aReaders] : mine;
     const email = "attacker@example.test";
     const attacker = await addUser(ctx, email, attackerGroups, PROGRAM_B);
@@ -1595,13 +1616,12 @@ async function addProgramB(ctx: MutationCtx) {
     aircraftIds: [],
     permissions: ["read", "flight", "discrepancy", "resolve", "maintenance"],
   });
-  const bBoard = await ctx.db.insert("groups", {
-    programUuid: PROGRAM_B,
-    name: "B board",
-    board: true,
-    aircraftIds: [],
-    permissions: ["read"],
-  });
+  const retired = {} as Record<RetiredBoardKind, Id<"groups">>;
+  for (const kind of RETIRED_BOARD_KINDS)
+    retired[kind] = await ctx.db.insert(
+      "groups",
+      retiredBoardFields(kind, PROGRAM_B, B_AIRCRAFT),
+    );
   const aAdmins = aGroups.find((g) => g.programAdmin)!._id;
   const aReaders = aGroups.find(
     (g) =>
@@ -1610,7 +1630,7 @@ async function addProgramB(ctx: MutationCtx) {
       !g.board &&
       g.permissions.join() === "read",
   )!._id;
-  return { bAdmins, bBoard, aAdmins, aReaders };
+  return { bAdmins, retired, aAdmins, aReaders };
 }
 
 async function addUser(

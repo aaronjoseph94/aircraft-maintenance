@@ -231,8 +231,7 @@ describe("lists", () => {
 const PROGRAM_ROLES: MenuRole[] = [
   "programAdmin",
   "adminOwnerGroup",
-  "adminOwnerAndBoardGroups",
-  "adminBoardGroup",
+  "adminOwnerAndRetiredBoardGroups",
 ];
 
 describe("Delete group", () => {

@@ -32,7 +32,9 @@ const DAY_MS = 86_400_000;
 const EXPIRED = "This link has expired. Open the file again from the app.";
 const OWNED = demoSnapshot().aircraft[0].uuid;
 const OTHER = demoSnapshot().aircraft[1].uuid;
-type Role = "reader" | "owner" | "board" | "admin";
+type Role = "reader" | "owner" | "board" | "nobody" | "admin";
+const WRONG_PROGRAM =
+  "Flight Program changed. Reopen the form in the correct program.";
 const links = FILE_LINKS;
 
 beforeEach(() => {
@@ -95,21 +97,23 @@ async function fixture() {
       foreign: await file("foreign-aircraft", "form-337", "foreign-337.pdf"),
     };
     const user = async (
-      group: { owner?: boolean; board?: boolean; aircraftIds: string[] },
+      group: { owner?: boolean; board?: boolean; aircraftIds: string[] } | null,
       isAdmin = false,
     ) => {
-      const groupId = await ctx.db.insert("groups", {
-        programUuid: PROGRAM,
-        name: JSON.stringify(group),
-        permissions: ["read"],
-        ...group,
-      });
+      const groupId =
+        group &&
+        (await ctx.db.insert("groups", {
+          programUuid: PROGRAM,
+          name: JSON.stringify(group),
+          permissions: ["read"],
+          ...group,
+        }));
       const id = await ctx.db.insert("users", {
         name: "Member",
         active: true,
         isAdmin,
         activeProgramUuid: PROGRAM,
-        groupIds: isAdmin ? [] : [groupId],
+        groupIds: groupId && !isAdmin ? [groupId] : [],
       });
       const session = await ctx.db.insert("authSessions", {
         userId: id,
@@ -121,6 +125,7 @@ async function fixture() {
       reader: await user({ aircraftIds: [OWNED] }),
       owner: await user({ owner: true, aircraftIds: [OWNED] }),
       board: await user({ board: true, aircraftIds: [] }),
+      nobody: await user(null),
       admin: await user({ aircraftIds: [] }, true),
     };
     return { files, subjects };
@@ -137,7 +142,10 @@ describe("issuing links", () => {
   it("issues a link for exactly the files each reader's snapshot lists", async () => {
     const { files, as } = await fixture();
     const all = Object.values(files);
-    const expected: Record<Exclude<Role, "board">, Id<"aircraftFiles">[]> = {
+    const expected: Record<
+      Exclude<Role, "board" | "nobody">,
+      Id<"aircraftFiles">[]
+    > = {
       reader: [files.current, files.archived, files.photo],
       owner: [files.current],
       admin: [files.current, files.archived, files.photo, files.other],
@@ -170,16 +178,19 @@ describe("issuing links", () => {
     );
   });
 
-  it("refuses board members, whose view lists no files", async () => {
+  it("refuses a retired board group's only member as it refuses a member with no group", async () => {
     const { files, as } = await fixture();
-    const board = await as("board").query(api.operations.snapshot, {});
-    expect(board?.aircraftFiles ?? []).toEqual([]);
-    await expect(
-      as("board").mutation(links, {
-        programUuid: PROGRAM,
-        files: refs([files.current]),
-      }),
-    ).rejects.toThrow("Files are not available in the board view.");
+    for (const role of ["board", "nobody"] as const) {
+      const view = await as(role).query(api.operations.snapshot, {});
+      expect(view?.aircraftFiles ?? [], role).toEqual([]);
+      await expect(
+        as(role).mutation(links, {
+          programUuid: PROGRAM,
+          files: refs([files.current]),
+        }),
+        role,
+      ).rejects.toThrow(WRONG_PROGRAM);
+    }
   });
 
   it("refuses callers without a session, in another program, or asking for too many", async () => {

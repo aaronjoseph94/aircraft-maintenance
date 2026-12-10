@@ -2,8 +2,8 @@
  * Responsibility: Flight Program access: the programs a user belongs to, the
  *   active one, their permissions in it, and the snapshot they may read.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: src/domain/model.ts, management.ts and expiringItems.ts
- *   (types), adOwnership.ts, boardView.ts, reducedViews.ts,
+ * Dependencies: src/domain/model.ts (types and `readsProgram`), management.ts
+ *   and expiringItems.ts (types), adOwnership.ts, boardView.ts, reducedViews.ts,
  *   partsRequests.ts, requiredParts.ts, rejection.ts, trackingAccess.ts.
  *
  * The snapshot query and the demo adapter both send scopedSnapshot(), so what
@@ -12,13 +12,14 @@
 import { requestPurchases } from "./partsRequests";
 import { adAircraftUuid } from "./adOwnership";
 import { partsInventory } from "./requiredParts";
-import type {
-  Aircraft,
-  AuditEntry,
-  Snapshot,
-  Member,
-  Group,
-  Permission,
+import {
+  readsProgram,
+  type Aircraft,
+  type AuditEntry,
+  type Snapshot,
+  type Member,
+  type Group,
+  type Permission,
 } from "./model";
 import type { ManagedRecord } from "./management";
 import type { ExpiringItem } from "./expiringItems";
@@ -110,9 +111,7 @@ export function programIds(user: Member, groups: Group[]) {
       groups
         .filter(
           (g) =>
-            user.groupIds.includes(g.id) &&
-            g.permissions.includes("read") &&
-            g.programUuid,
+            user.groupIds.includes(g.id) && readsProgram(g) && g.programUuid,
         )
         .map((g) => g.programUuid!),
     ),
@@ -121,7 +120,8 @@ export function programIds(user: Member, groups: Group[]) {
 
 /**
  * The user's groups with read access in the active Flight Program: the groups
- * that decide whether they get a reduced view (owner portal, board view).
+ * that decide whether they get a reduced view (owner portal, board view). A
+ * retired board group never reads (`readsProgram`), so it is not among them.
  *
  * @param s - The user, the groups and the programs.
  * @returns Those groups, in group order; none for an inactive user or a
@@ -136,7 +136,7 @@ function readGroupsInActiveProgram(
     (g) =>
       s.user.groupIds.includes(g.id) &&
       g.programUuid === program &&
-      g.permissions.includes("read"),
+      readsProgram(g),
   );
 }
 
@@ -234,7 +234,7 @@ export function programPermission(
     (g) =>
       s.user.groupIds.includes(g.id) &&
       g.programUuid === program &&
-      g.permissions.includes("read") &&
+      readsProgram(g) &&
       (g.programAdmin ||
         (permission !== "admin" && g.permissions.includes(permission))),
   );
@@ -382,7 +382,7 @@ function canReadAircraft(
       (g) =>
         s.user.groupIds.includes(g.id) &&
         g.programUuid === active &&
-        g.permissions.includes("read") &&
+        readsProgram(g) &&
         groupCoversAircraft(g, a.uuid),
     )
   );

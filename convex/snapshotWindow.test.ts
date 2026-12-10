@@ -54,7 +54,7 @@ const SEED_TIMEOUT_MS = 240_000;
 const ROLE_TIMEOUT_MS = 60_000;
 const PAGE = 100;
 const MAX_PAGES = 200;
-const ROLES = ["admin", "pilot", "mechanic", "owner", "board"] as const;
+const ROLES = ["admin", "pilot", "mechanic", "owner"] as const;
 const LISTS = {
   flights: ["flights"],
   discrepancies: ["discrepancies"],
@@ -234,7 +234,7 @@ describe("a kept work order with two cost records", () => {
             ),
           ),
         );
-        if (role === "owner" || role === "board") continue;
+        if (role === "owner") continue;
         const costs = new Set(served!.costs!.map((c) => c.uuid));
         expect(
           pairs[1].filter((uuid) => costs.has(uuid)),

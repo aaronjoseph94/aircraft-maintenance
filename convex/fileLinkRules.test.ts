@@ -30,7 +30,20 @@ const SAMPLE_PDFS = 4;
 // with their features (manuals, purchase orders, certifications).
 type Kind = Exclude<FileRef["kind"], "manual" | "poFile" | "certificationFile">;
 type Role =
-  "reader" | "owner" | "ownerAndBoard" | "board" | "programAdmin" | "admin";
+  | "reader"
+  | "owner"
+  | "ownerAndBoard"
+  | "board"
+  | "boardAdmin"
+  | "boardOwner"
+  | "nobody"
+  | "programAdmin"
+  | "admin";
+// Roles whose groups give no program, so every file request is refused as a
+// member with no group's is.
+const GIVEN_NOTHING: Role[] = ["board", "boardAdmin", "boardOwner", "nobody"];
+const WRONG_PROGRAM =
+  "Flight Program changed. Reopen the form in the correct program.";
 const links = FILE_LINKS;
 
 beforeEach(() => {
@@ -51,7 +64,7 @@ it("issues links for exactly the files each role's snapshot lists, of every kind
     for (const kind of Object.keys(refs) as Kind[]) {
       const listed = listedIds(snapshot, kind).sort();
       seen[role][kind] = listed.length;
-      if (role === "board") continue;
+      if (GIVEN_NOTHING.includes(role)) continue;
       const files = refs[kind].map((id) => ({ kind, id }));
       const issued = await as.mutation(links, { programUuid: program, files });
       const opened = refs[kind].filter((_, i) => issued[i] !== null).sort();
@@ -74,7 +87,7 @@ it("issues links for exactly the files each role's snapshot lists, of every kind
       none("owner", shop),
       some("ownerAndBoard", ["aircraftFile", "aircraftPhoto"]),
       none("ownerAndBoard", shop),
-      none("board", everyKind),
+      ...GIVEN_NOTHING.map((role) => none(role, everyKind)),
       some("programAdmin", everyKind),
       some("admin", everyKind),
     ]
@@ -84,16 +97,21 @@ it("issues links for exactly the files each role's snapshot lists, of every kind
   expect(seen.owner.aircraftFile).toBeLessThan(seen.reader.aircraftFile);
 });
 
-it("refuses a board member, whose view lists no file", async () => {
-  const { t, program, refs, subjects } = await fixture();
-  const board = t.withIdentity({ subject: subjects.board });
-  await expect(
-    board.mutation(links, {
-      programUuid: program,
-      files: [{ kind: "aircraftPhoto", id: refs.aircraftPhoto[0] }],
-    }),
-  ).rejects.toThrow("Files are not available in the board view.");
-});
+it.each(GIVEN_NOTHING)(
+  "refuses %s as it refuses a member with no group, for a file of every kind",
+  async (role) => {
+    const { t, program, refs, subjects } = await fixture();
+    const as = t.withIdentity({ subject: subjects[role] });
+    for (const kind of Object.keys(refs) as Kind[])
+      await expect(
+        as.mutation(links, {
+          programUuid: program,
+          files: refs[kind].map((id) => ({ kind, id })),
+        }),
+        `${role} ${kind}`,
+      ).rejects.toThrow(WRONG_PROGRAM);
+  },
+);
 
 // The ids a snapshot gives each kind of file it lists.
 function listedIds(s: Snapshot, kind: Kind): string[] {
@@ -238,6 +256,13 @@ async function addMembers(
     });
   const owners = await group({ owner: true, aircraftIds: [first] });
   const board = await group({ board: true });
+  // The stored board shapes that try to grant by more than a read flag.
+  const boardAdmin = await group({ board: true, programAdmin: true });
+  const boardOwner = await group({
+    board: true,
+    owner: true,
+    aircraftIds: [first],
+  });
   const member = async (
     groupIds: Awaited<ReturnType<typeof group>>[],
     isAdmin = false,
@@ -258,8 +283,11 @@ async function addMembers(
   return {
     reader: await member([await group({ aircraftIds: [first] })]),
     owner: await member([owners]),
-    ownerAndBoard: await member([owners, board]),
+    ownerAndBoard: await member([owners, boardAdmin]),
     board: await member([board]),
+    boardAdmin: await member([boardAdmin]),
+    boardOwner: await member([boardOwner]),
+    nobody: await member([]),
     programAdmin: await member([await group({ programAdmin: true })]),
     admin: await member([], true),
   };

@@ -55,7 +55,7 @@ describe("the Flight tracking entry", () => {
     ...s,
     tracking,
   });
-  const tracker = (role: "readOnly" | "pilot" | "owner" | "board") => {
+  const tracker = (role: "readOnly" | "pilot" | "owner" | "retiredBoard") => {
     const s = roleSnapshot(role);
     const groups = s.groups.map((g) =>
       s.user.groupIds.includes(g.id)
@@ -83,9 +83,12 @@ describe("the Flight tracking entry", () => {
     }
   });
 
-  it("never shows in an owner's or board member's view", () => {
+  it("never shows in an owner's view, nor for a retired board group", () => {
     expect(menuPaths(tracker("owner"))).toEqual(REACHABLE_SCREENS.owner);
-    expect(menuPaths(tracker("board"))).toEqual(REACHABLE_SCREENS.board);
+    expect(menuPaths(tracker("retiredBoard"))).toEqual(
+      REACHABLE_SCREENS.retiredBoard,
+    );
+    expect(REACHABLE_SCREENS.retiredBoard).not.toContain(TRACKING_PATH);
   });
 
   it("shows a system administrator the screen while tracking is off", () => {
@@ -119,7 +122,7 @@ describe("menu layout", () => {
   });
 
   it("drops empty columns and groups, keeping group and column order", () => {
-    const groups = menuGroups(["/board", "/glossary"]);
+    const groups = menuGroups(["/aircraft", "/glossary"]);
     expect(groups.map((g) => g.label)).toEqual(["Manage"]);
     expect(groups[0].columns.map((c) => c.title)).toEqual([
       "Fleet and people",

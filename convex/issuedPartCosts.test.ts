@@ -63,7 +63,6 @@ it("records each issue's price once on the work order's cost record and shows it
       }),
     );
     const order = await openOrder(manager);
-    const boardBefore = await boardYearCents(roles);
     await issue(manager, 1);
     await correctCost(manager, CORRECTED_DOLLARS);
     await issue(manager, 1);
@@ -92,9 +91,6 @@ it("records each issue's price once on the work order's cost record and shows it
     const saved = managerView.workOrders!.find((w) => w.uuid === order.uuid)!;
     expect(workOrderCosts(managerView, saved).partsCents).toBe(
       ISSUED_CENTS + CORRECTED_CENTS,
-    );
-    expect(await boardYearCents(roles)).toBe(
-      boardBefore + ISSUED_CENTS + CORRECTED_CENTS,
     );
     for (const role of [
       "observer",
@@ -188,10 +184,4 @@ async function request(manager: Client, command: object) {
 async function requestVersion(manager: Client) {
   const view = (await manager.query(api.operations.snapshot, {}))!;
   return view.partsRequests!.find((r) => r.uuid === "d13-request")!.version;
-}
-
-async function boardYearCents({ board }: SampleRoles) {
-  const view = (await board.query(api.operations.snapshot, {}))!;
-  return view.boardCosts!.find((c) => c.aircraftUuid === OWNED_AIRCRAFT)!
-    .yearCents;
 }

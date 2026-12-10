@@ -47,7 +47,11 @@ import {
   type ProgramName,
   type ToolWorld,
 } from "../tests/fixtures/toolWorld";
-import { PROGRAM, restoreWorld } from "../tests/fixtures/trackingWorld";
+import {
+  PROGRAM,
+  addNoGroupMember,
+  restoreWorld,
+} from "../tests/fixtures/trackingWorld";
 
 type Role = keyof ToolWorld["ids"];
 
@@ -60,7 +64,7 @@ interface Ask {
 const PROGRAM_NAMES: ProgramName[] = ["A", "B"];
 const OTHER: Record<ProgramName, ProgramName> = { A: "B", B: "A" };
 const MANAGER = { A: "managerA", B: "managerB" } as const;
-const RESTRICTED_ROLES: Role[] = ["pilot", "untracked", "owner", "board"];
+const RESTRICTED_ROLES: Role[] = ["pilot", "untracked", "owner"];
 // The wording the tools answer with, written out so a change fails a test.
 const SIGNED_OUT = '{"error":"The person asking is no longer signed in."}';
 const TOO_MANY = '{"error":"Only 8 tool calls run per turn; ask for fewer."}';
@@ -257,12 +261,20 @@ describe("the tools, over a seeded world", () => {
       expect(await contentOf(world, "managerA", ask)).not.toBe(NO_WORK_ORDER);
     });
 
-    it("does not give the board a problem report's text", async () => {
-      const content = await contentOf(world, "board", {
-        name: "get_aircraft_status",
-        input: { registration: registrationOf("A") },
+    it("answers a retired board group's only member as it answers a member with no group, from no record", async () => {
+      const asks = [...everyTool("A"), ...everyTool("B")];
+      const calls = asks.map(({ name, input = {} }, i) => ({
+        id: `call-${i}`,
+        name,
+        input: typeof input === "string" ? input : JSON.stringify(input),
+      }));
+      const nobody = await addNoGroupMember(world);
+      const none = await nobody.query(internal.assistantTools.runToolCalls, {
+        calls,
       });
-      expect(content).not.toContain("grounding report");
+      const retired = await runAs(world, "board", asks);
+      expect(retired).toEqual(none);
+      expect(retired.flatMap(({ content }) => markersIn(content))).toEqual([]);
     });
   });
 

@@ -62,9 +62,10 @@ const ADMIN_WORKSPACE = [
 const ADMIN_IN_OWNER_VIEW = ["/", "/admin", "/costs", "/board", "/glossary"];
 
 /**
- * The screens each role reaches from the menus, in menu order. Characterizes
- * the sidebar shell: a system administrator holding only owner and board
- * groups had Board view listed twice; it is listed once here.
+ * The screens each role reaches from the menus, in menu order. A retired
+ * board group (ADR-0026) grants nothing, so every role that holds only
+ * retired board groups reaches what a member with no group reaches, and one
+ * that also holds an owner group reaches the owner view alone.
  */
 export const REACHABLE_SCREENS = {
   systemAdmin: ADMIN_WORKSPACE,
@@ -84,13 +85,14 @@ export const REACHABLE_SCREENS = {
     "/settings",
   ],
   owner: ["/", "/glossary"],
-  board: ["/board", "/glossary"],
-  ownerAndBoard: ["/", "/board", "/glossary"],
+  retiredBoard: MEMBER_WORKSPACE,
+  retiredBoardOwner: MEMBER_WORKSPACE,
+  ownerAndRetiredBoard: ["/", "/glossary"],
   // A system administrator never gets a reduced view.
   systemAdminInOwnerGroup: ADMIN_WORKSPACE,
   adminOwnerGroup: ADMIN_IN_OWNER_VIEW,
-  adminOwnerAndBoardGroups: ADMIN_IN_OWNER_VIEW,
-  adminBoardGroup: ["/board", "/glossary"],
+  adminOwnerAndRetiredBoardGroups: ADMIN_IN_OWNER_VIEW,
+  adminRetiredBoardGroup: MEMBER_WORKSPACE,
 } satisfies Record<string, string[]>;
 
 /** Every role {@link REACHABLE_SCREENS} pins, in table order. */
@@ -104,18 +106,21 @@ const ROLE_GROUPS: Record<MenuRole, Partial<Group>[]> = {
   noGroup: [],
   pilot: [{ permissions: ["read", "flight", "discrepancy"] }],
   owner: [{ permissions: ["read"], owner: true }],
-  board: [{ permissions: ["read"], board: true }],
-  ownerAndBoard: [
+  retiredBoard: [{ permissions: ["read"], board: true }],
+  retiredBoardOwner: [{ permissions: ["read"], board: true, owner: true }],
+  ownerAndRetiredBoard: [
     { permissions: ["read"], owner: true },
     { permissions: ["read"], board: true },
   ],
   systemAdminInOwnerGroup: [{ permissions: ["read"], owner: true }],
   adminOwnerGroup: [{ permissions: ["read"], owner: true, programAdmin: true }],
-  adminOwnerAndBoardGroups: [
+  adminOwnerAndRetiredBoardGroups: [
     { permissions: ["read"], owner: true, programAdmin: true },
     { permissions: ["read"], board: true },
   ],
-  adminBoardGroup: [{ permissions: ["read"], board: true, programAdmin: true }],
+  adminRetiredBoardGroup: [
+    { permissions: ["read"], board: true, programAdmin: true },
+  ],
 };
 
 /**

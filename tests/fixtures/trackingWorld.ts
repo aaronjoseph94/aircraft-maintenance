@@ -112,6 +112,33 @@ export async function seedTrackingWorld() {
 /** The seeded world, as {@link seedTrackingWorld} returns it. */
 export type TrackingWorld = Awaited<ReturnType<typeof seedTrackingWorld>>;
 
+/**
+ * Adds a signed-in member of the demo program who holds no group: what a
+ * retired board group's only member must be indistinguishable from
+ * (ADR-0026).
+ *
+ * @param world - The seeded world, or any world built on it.
+ * @returns A client signed in as that member.
+ */
+export async function addNoGroupMember(world: Pick<TrackingWorld, "t">) {
+  const subject = await world.t.run(async (ctx) => {
+    const userId = await ctx.db.insert("users", {
+      active: true,
+      isAdmin: false,
+      name: "no group",
+      email: "no-group@example.test",
+      groupIds: [],
+      activeProgramUuid: PROGRAM,
+    });
+    const session = await ctx.db.insert("authSessions", {
+      userId,
+      expirationTime: Date.now() + DAY_MS,
+    });
+    return `${userId}|${session}`;
+  });
+  return world.t.withIdentity({ subject });
+}
+
 /** Undoes the fixture's fake clock, environment and fetch stub. */
 export function restoreWorld() {
   vi.useRealTimers();

@@ -227,7 +227,7 @@ describe("the cost report", () => {
       "Flight Program administrator required.",
     );
     await expect(board.query(api.history.costReport, ask)).rejects.toThrow(
-      "Board access is read-only.",
+      "Flight Program permission denied.",
     );
     await expect(
       manager.query(api.history.costReport, {

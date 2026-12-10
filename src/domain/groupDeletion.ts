@@ -4,7 +4,7 @@
  * Layer: Domain. Pure review function and a snapshot applier; no I/O.
  * Dependencies: ./model (types), ./programs, ./accountRules, ./rejection.
  */
-import type { Snapshot } from "./model";
+import { readsProgram, type Snapshot } from "./model";
 import { activeProgram, programPermission } from "./programs";
 import { assertKeepsOwnAdministration } from "./accountRules";
 import { Rejection } from "./rejection";
@@ -51,7 +51,7 @@ export function groupDeletionPlan(s: Snapshot, id: string) {
             g.id !== id &&
             g.programUuid === group.programUuid &&
             m.groupIds.includes(g.id) &&
-            g.permissions.includes("read"),
+            readsProgram(g),
         ),
     }));
   return {

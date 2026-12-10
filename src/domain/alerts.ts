@@ -34,6 +34,7 @@ import { inspectionDueDate } from "./maintenance";
 import { needsReorder, type Stock } from "./management";
 import {
   can,
+  readsProgram,
   type Aircraft,
   type Flight,
   type Group,
@@ -219,7 +220,7 @@ export function wantsAlertEmails(
       (g) =>
         g.programAdmin &&
         g.programUuid === programUuid &&
-        g.permissions.includes("read") &&
+        readsProgram(g) &&
         user.groupIds.includes(g.id),
     )
   );
@@ -245,7 +246,7 @@ export function wantsUrgentAlertEmails(
     groups.some(
       (g) =>
         g.programUuid === programUuid &&
-        g.permissions.includes("read") &&
+        readsProgram(g) &&
         user.groupIds.includes(g.id) &&
         (g.programAdmin || g.permissions.includes("maintenance")),
     )
