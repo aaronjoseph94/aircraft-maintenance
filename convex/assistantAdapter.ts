@@ -1,20 +1,23 @@
 /**
  * Responsibility: The one small interface Ask AI talks to a model provider
  *   through, the limits on what a call may take and what a provider may write
- *   back, the token counts a call is metered by, and the user-facing failures
- *   shared by both adapters.
+ *   back, the token counts a call is metered by, the messages a chat opens
+ *   with, and the user-facing failures shared by both adapters.
  * Layer: Server. Plain helpers for convex/assistant.ts; no Convex functions,
  *   no network.
- * Dependencies: convex/values, src/domain/assistantCap.ts and
- *   src/domain/assistantTools.ts (types).
+ * Dependencies: convex/values, src/domain/assistantCap.ts,
+ *   src/domain/assistantChat.ts and src/domain/assistantTools.ts (types).
  *
  * Each adapter keeps its own provider-typed message history behind
  * AssistantConversation, so provider details (thinking blocks, tool call ids,
  * argument strings) never leak into the tool loop. A provider's own words
- * never reach a person: every failure becomes one of three fixed texts.
+ * never reach a person: every failure becomes one of three fixed texts. The
+ * chat's earlier turns are the caller's own text, so they enter a request
+ * only through openingMessages, as plain user and assistant strings.
  */
 import { ConvexError } from "convex/values";
 import type { TokenUsage } from "../src/domain/assistantCap";
+import type { AssistantExchange } from "../src/domain/assistantChat";
 import {
   MAX_TOOL_RESULT_CHARS,
   type AssistantToolSpec,
@@ -45,8 +48,10 @@ export const MAX_ECHOED_TURN_CHARS = 2 * MAX_TOOL_RESULT_CHARS;
 export const MAX_REPORTED_TOKENS = 10_000_000;
 // Errs high on purpose: English averages about four characters a token, and
 // JSON, ids and tool results take more tokens per character, so a call whose
-// usage cannot be trusted is rarely undercounted.
-const ESTIMATE_CHARS_PER_TOKEN = 3;
+// usage cannot be trusted is rarely undercounted. It counts UTF-8 bytes, not
+// characters: dense scripts take more tokens a character than English, and
+// they take more bytes (three for a CJK character, four for an emoji).
+const ESTIMATE_BYTES_PER_TOKEN = 3;
 
 // UTF-16 code units 0xD800 to 0xDBFF open a two-unit character.
 const HIGH_SURROGATE_MIN = 0xd800;
@@ -64,6 +69,8 @@ export interface ConversationStart {
   apiKey: string;
   model: string;
   system: string;
+  /** Earlier turns of the chat, oldest first, sent before the question. */
+  history: readonly AssistantExchange[];
   question: string;
   tools: readonly AssistantToolSpec[];
 }
@@ -116,6 +123,31 @@ export interface AssistantConversation {
   addResults(results: readonly ToolOutcome[]): void;
 }
 
+/** A plain-text message as both providers take it. */
+export interface TextMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/**
+ * The chat a conversation opens with: each earlier question and answer as a
+ * user and an assistant message, then the new question.
+ *
+ * @param start - The earlier turns and the question.
+ * @returns Alternating messages, oldest first, ending with the question.
+ *   Every one is a role and a string: an earlier answer is never a system
+ *   message, a tool call or a tool result, whatever it says.
+ */
+export function openingMessages(
+  start: Pick<ConversationStart, "history" | "question">,
+): TextMessage[] {
+  const earlier = start.history.flatMap((turn): TextMessage[] => [
+    { role: "user", content: turn.question },
+    { role: "assistant", content: turn.answer },
+  ]);
+  return [...earlier, { role: "user", content: start.question }];
+}
+
 /**
  * The user-facing error for a failed provider call. The provider's own text
  * is never shown: it can echo the request, and so the key.
@@ -162,13 +194,13 @@ export function isTokenCount(value: unknown): value is number {
  *
  * @param input - The reported input tokens, as the answer held them.
  * @param output - The reported output tokens, as the answer held them.
- * @param requestChars - The length of the request body, for the estimate.
+ * @param requestBody - The request body as sent, for the estimate.
  * @returns The usage, and whether it is the provider's own.
  */
 export function meteredUsage(
   input: unknown,
   output: unknown,
-  requestChars: number,
+  requestBody: string,
 ): { usage: TokenUsage; reported: boolean } {
   if (isTokenCount(input) && isTokenCount(output))
     return {
@@ -176,7 +208,7 @@ export function meteredUsage(
       reported: true,
     };
   return {
-    usage: estimatedUsage(requestChars),
+    usage: estimatedUsage(requestBody),
     reported: false,
   };
 }
@@ -220,9 +252,10 @@ export function unusableTurn(usage: TokenUsage): AssistantTurn {
   return { text: "", toolCalls: [], stop: "unusable", usage };
 }
 
-function estimatedUsage(requestChars: number): TokenUsage {
+function estimatedUsage(requestBody: string): TokenUsage {
+  const bytes = new TextEncoder().encode(requestBody).length;
   return {
-    inputTokens: Math.ceil(requestChars / ESTIMATE_CHARS_PER_TOKEN),
+    inputTokens: Math.ceil(bytes / ESTIMATE_BYTES_PER_TOKEN),
     outputTokens: ASSISTANT_MAX_OUTPUT_TOKENS,
   };
 }

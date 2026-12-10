@@ -8,8 +8,9 @@
  *   shelfLife, componentInventory, partsPlanning, ata, programs, addresses,
  *   costs, inventoryAttachments, remainingMeters, rejection, fieldDiff,
  *   keepMineRules), sibling screens' parts (Components, PartsRequests,
- *   InspectionRowCells, Manuals, RequiredParts, Inventory*, TaskCsvImport),
- *   ./RemainingMeter, ./ui, ./design, ./statusTone and ./DataTable.
+ *   InspectionRowCells, Manuals, RequiredParts, StockCostFields, Inventory*,
+ *   TaskCsvImport), ./RemainingMeter, ./ui, ./design, ./statusTone and
+ *   ./DataTable.
  *
  * Record lists keep real <table> markup restyled as CSS-grid cards, with
  * explicit table roles because some browsers drop table semantics when display
@@ -47,6 +48,7 @@ import {
   plannedNeedsFor,
 } from "../domain/partsPlanning";
 import { PartsAvailability, requiredPartsFromForm } from "./RequiredParts";
+import { StockCostFields } from "./StockCostFields";
 import { TaskCsvImportButton } from "./TaskCsvImport";
 import { ManualReferenceFields, manualReferenceFromForm } from "./Manuals";
 import {
@@ -2732,26 +2734,20 @@ const PURCHASE_FIELDS = [
 
 function PurchaseFields({ item }: { item: Stock | undefined }) {
   return (
-    <div className="form-grid">
-      {PURCHASE_FIELDS.map(([name, label, maxLength]) => (
-        <Field key={name} label={label}>
-          <input
-            name={name}
-            maxLength={maxLength}
-            defaultValue={item ? item[name] : undefined}
-          />
-        </Field>
-      ))}
-      <Field label="Cost">
-        <input
-          name="cost"
-          type="number"
-          min="0"
-          step="0.01"
-          defaultValue={item ? item.cost : undefined}
-        />
-      </Field>
-    </div>
+    <>
+      <div className="form-grid">
+        {PURCHASE_FIELDS.map(([name, label, maxLength]) => (
+          <Field key={name} label={label}>
+            <input
+              name={name}
+              maxLength={maxLength}
+              defaultValue={item ? item[name] : undefined}
+            />
+          </Field>
+        ))}
+      </div>
+      <StockCostFields item={item} />
+    </>
   );
 }
 
