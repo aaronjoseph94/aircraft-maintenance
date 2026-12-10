@@ -171,7 +171,7 @@ it("takes the server's zone state over the built one, keeping the changes", () =
   expect(built.records.timeZone.zone).toBe("America/Chicago");
 });
 
-// Owner and board views read the profile, so the organization's contact
+// The owner portal reads the profile, so the organization's contact
 // person stays with the administrators' read.
 it("carries the organization's identity, never its contact person", () => {
   const organization = organizationSchema.parse({

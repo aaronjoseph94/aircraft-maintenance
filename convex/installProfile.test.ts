@@ -1,6 +1,6 @@
 /**
  * Responsibility: Pins what installProfile.get serves: the same profile to
- *   every role, owner and board views and an account in no group included,
+ *   every role, the owner portal and an account in no group included,
  *   with exactly the listed fields and nothing of who saved a setting or
  *   why outside the records time zone's change list, nor of the
  *   organization's contact person or a legal text's text;

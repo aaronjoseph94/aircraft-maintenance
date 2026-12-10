@@ -361,7 +361,7 @@ describe("a restricted role", () => {
     }
   });
 
-  it("is not given the board's problem report text, nor an open work order the owner view omits", async () => {
+  it("is given no grounding report text, and the owner view no open work order", async () => {
     const status = {
       name: "get_aircraft_status",
       input: { registration: registrationOf("A") },

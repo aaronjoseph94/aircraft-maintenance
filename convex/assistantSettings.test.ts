@@ -5,8 +5,8 @@
  *   provider and API root, and never appears in a response, a table or the
  *   change log, the stale-form, cap and API-root refusals, and what a member
  *   admission would let through may read (whether Ask AI is on and its
- *   provider, and nothing else), while an owner or board account is told it
- *   is off.
+ *   provider, and nothing else), while an owner account, or a member whose
+ *   only group is a retired board group, is told it is off.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/assistantSettings.ts, convex/assistantStore.ts,
  *   convex/_generated, src/domain (assistantSettings, rejection),
@@ -52,9 +52,10 @@ const NON_ADMINS: Role[] = [
   "outsider",
 ];
 const ALL_ROLES: Role[] = ["admin", ...NON_ADMINS];
-// Admission refuses an aircraft owner and a board member whatever they ask
-// (convex/assistantUsage.test.ts pins that it agrees), so they are told it is
-// off even when it is on for everyone else.
+// Admission refuses an aircraft owner and a member whose only group is a
+// retired board group whatever they ask (convex/assistantUsage.test.ts pins
+// that it agrees), so they are told it is off even when it is on for everyone
+// else.
 const WHEN_SWITCHED_ON: Record<Role, AssistantAvailability> = {
   admin: { on: true, provider: "anthropic" },
   pilot: { on: true, provider: "anthropic" },

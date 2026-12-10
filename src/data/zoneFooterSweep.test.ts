@@ -12,9 +12,8 @@
  *
  * The date and the widest accepted zone words take most of the narrowest
  * footer, so the name must yield its room to the reason (R80 addendum 2,
- * third amendment). The purchase order, parts request and board summary
- * share the paragraph footer; their own suites pin that they pass it these
- * notes.
+ * third amendment). The purchase order and parts request share the
+ * paragraph footer; their own suites pin that they pass it these notes.
  */
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,7 +73,7 @@ const REASONS = [
 ];
 
 const FOOTERS: Record<string, (records: RecordsSettings) => Promise<jsPDF>> = {
-  "paragraph (purchase order, parts request, board summary)": async (records) =>
+  "paragraph (purchase order, parts request)": async (records) =>
     paragraphPdf([{ text: "Order" }], dejaVuFont(), {
       footer: (fit) => pageFooterNoteLines(records, PAGE_FOOTER_CHANGES, fit),
     }),
