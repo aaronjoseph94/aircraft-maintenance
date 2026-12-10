@@ -895,8 +895,6 @@ export function Dialog({
   );
 }
 
-/** The Dialog frame without `open`: mount it only while it is shown. */
-export const DialogFrame = DialogInner;
 function DialogInner({
   size = "default",
   dismissOnScrim = true,

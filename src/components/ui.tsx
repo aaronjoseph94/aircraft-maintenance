@@ -19,7 +19,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { CircleNotch } from "@phosphor-icons/react";
-import { DialogFrame, PageHeader } from "./design";
+import { Dialog, PageHeader } from "./design";
 import { useWorkspace } from "../data/store";
 import { errorText } from "../data/errors";
 import { toCsv } from "../domain/csv";
@@ -39,7 +39,10 @@ const DOWNLOAD_URL_LIFETIME_MS = 1000;
  * @param props.wide - Uses the wide dialog size.
  * @param props.className - Added after the `modal` class.
  * @param props.confirmDiscard - False for a form that asks by itself.
- * @returns The design system's DialogFrame.
+ * @param props.open - False plays the closing animation, then renders
+ *   nothing; defaults to true. A modal its caller unmounts closes without
+ *   one.
+ * @returns The design system's Dialog.
  */
 export function Modal({
   title,
@@ -48,6 +51,7 @@ export function Modal({
   wide = false,
   className = "",
   confirmDiscard,
+  open,
 }: {
   title: string;
   wide?: boolean;
@@ -55,9 +59,11 @@ export function Modal({
   children: ReactNode;
   onClose: () => void;
   confirmDiscard?: boolean;
+  open?: boolean;
 }) {
   return (
-    <DialogFrame
+    <Dialog
+      open={open}
       title={title}
       onClose={onClose}
       size={wide ? "wide" : "default"}
@@ -66,7 +72,7 @@ export function Modal({
       className={["modal", className].filter(Boolean).join(" ")}
     >
       {children}
-    </DialogFrame>
+    </Dialog>
   );
 }
 
