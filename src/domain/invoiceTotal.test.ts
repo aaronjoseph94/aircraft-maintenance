@@ -301,6 +301,28 @@ describe("fields the number-entry guard marked", () => {
     expect(after(entry, ["quantity", "1.5"]).cost).toBe("66.67");
   });
 
+  // Save is blocked while Qty is marked and the cost shown was worked out from
+  // a valid total and the last valid Qty, so it stays; only a marked total
+  // takes the form's cost back.
+  it("keeps a filled cost and the earlier one while the quantity is marked", () => {
+    const filled = typed(
+      ["cost", "9"],
+      ["quantity", "3"],
+      ["total", "100"],
+      ["quantity", "35", QUANTITY],
+    );
+    expect(filled).toMatchObject({
+      cost: "33.33",
+      earlierCost: "9",
+      line: QUANTITY_NEEDED,
+      rewritten: [],
+    });
+    expect(after(filled, ["quantity", "4"])).toMatchObject({
+      cost: "25.00",
+      earlierCost: "9",
+    });
+  });
+
   // The guard marks a refused comma with no event and lifts its mark at a
   // typed point with none, so each edit brings the marks of every field.
   it("reads the total's mark at an edit of the quantity", () => {
