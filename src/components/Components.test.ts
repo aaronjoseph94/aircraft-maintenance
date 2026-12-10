@@ -1,9 +1,10 @@
 /**
  * Responsibility: Pins how the Components screen groups, searches and flags
  *   components, that a row's Add Service/Inspections button is outlined,
- *   how a limit it cannot compute fails it, what the component, requirement
- *   and service forms save and refuse, and the classes that space the
- *   component form's attachments and tag fold.
+ *   how a limit it cannot compute fails it, what the component, requirement,
+ *   baseline and service forms save and refuse, the caution the baseline form
+ *   shows, the service date an overhaul or repair is saved with, and the
+ *   classes that space the component form's attachments and tag fold.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Components.tsx, src/data/demo.ts,
  *   src/domain (components, model), convex/values, react-dom/server.
@@ -17,6 +18,7 @@ import { demoSnapshot } from "../data/demo";
 import { componentSchema, requirementSchema } from "../domain/components";
 import { localDate, totalSeconds, type Snapshot } from "../domain/model";
 import {
+  BaselineForm,
   ComponentForm,
   Components,
   RequirementForm,
@@ -463,6 +465,145 @@ describe("ServiceForm", () => {
       operation: "overhaul",
       reason: "Overhauled",
       date: localDate(),
+    });
+  });
+});
+
+describe("ServiceForm's service date", () => {
+  const render = (...seeds: unknown[]) => {
+    hooks.seeds = ["overhaul", ...seeds];
+    return renderToStaticMarkup(
+      createElement(ServiceForm, { c: SPARE, onDone: () => {} }),
+    );
+  };
+  const dateField = (html: string) =>
+    /<input[^>]*name="date"[^>]*>/.exec(html)![0];
+
+  it("offers a date field that defaults to today and cannot pass it", () => {
+    const field = dateField(render());
+    expect(field).toContain('type="date"');
+    expect(field).toContain(`value="${localDate()}"`);
+    expect(field).toContain(`max="${localDate()}"`);
+    expect(field).toContain("required");
+    expect(render()).toContain("Service date");
+  });
+  it("says later compliance is left alone only for an earlier date", () => {
+    const hint =
+      "Requirements with compliance after this date are left as they are.";
+    expect(render(localDate())).not.toContain(hint);
+    expect(render("2026-01-10")).toContain(hint);
+  });
+  it("follows the date typed, falling back to today when it is cleared", () => {
+    render(localDate());
+    form("Save service event").onChange!(fields({ date: "2026-01-10" }));
+    form("Save service event").onChange!(fields({ date: "" }));
+    expect(hooks.updates[1]).toEqual(["2026-01-10", localDate()]);
+  });
+  it.each(["overhaul", "repair"] as const)(
+    "saves the %s on the date chosen",
+    async (operation) => {
+      hooks.seeds = [operation];
+      renderToStaticMarkup(
+        createElement(ServiceForm, { c: SPARE, onDone: () => {} }),
+      );
+      await form("Save service event").onSubmit(
+        fields({ reason: "Shop visit", date: "2026-01-10" }),
+      );
+      expect(manage.mock.calls[0][0]).toMatchObject({
+        action: "component.service",
+        operation,
+        date: "2026-01-10",
+      });
+    },
+  );
+  it("has no date field to change when planning an installation or removal", () => {
+    for (const c of [SPARE, ENGINE]) {
+      const html = renderToStaticMarkup(
+        createElement(ServiceForm, { c, onDone: () => {} }),
+      );
+      expect(html).toContain("Movement plan");
+      expect(html).not.toContain('name="date"');
+    }
+  });
+});
+
+describe("BaselineForm's review", () => {
+  const ABOVE_NAME = "Limit above";
+  const withRequirement = (extra: object) => {
+    workspace.snapshot = {
+      ...base,
+      management: [
+        SPARE,
+        requirement("above", "spare", { description: ABOVE_NAME, ...extra }),
+      ],
+    };
+  };
+  const reading = (hours: string) =>
+    fields({
+      timeSinceNew: hours,
+      timeSinceOverhaul: "",
+      timeSinceRepair: "",
+      cyclesSinceNew: "20",
+    });
+  const typed = (entries: FormData) => {
+    hooks.seeds = [[]];
+    renderToStaticMarkup(
+      createElement(BaselineForm, { c: SPARE, onDone: () => {} }),
+    );
+    form("Save verified baseline").onChange!(entries);
+    return hooks.updates[0].at(-1);
+  };
+
+  it("lists recorded compliance above the typed readings", () => {
+    withRequirement({ intervalSeconds: 200 * HOUR, lastSeconds: 50 * HOUR });
+    expect(typed(reading("10"))).toEqual([
+      {
+        kind: "requirement",
+        uuid: "above",
+        name: ABOVE_NAME,
+        measure: "hours",
+      },
+    ]);
+  });
+  it("lists nothing at or above the recorded compliance", () => {
+    withRequirement({ intervalSeconds: 200 * HOUR, lastSeconds: 50 * HOUR });
+    expect(typed(reading("50"))).toEqual([]);
+  });
+  it("lists nothing while a reading is still being typed", () => {
+    withRequirement({ intervalSeconds: 200 * HOUR, lastSeconds: 50 * HOUR });
+    expect(typed(reading("1.23"))).toEqual([]);
+  });
+  it("shows the caution for what the review found, and nothing for none", () => {
+    const render = (above: unknown[]) => {
+      hooks.seeds = [above];
+      return renderToStaticMarkup(
+        createElement(BaselineForm, { c: SPARE, onDone: () => {} }),
+      );
+    };
+    const found = [
+      {
+        kind: "requirement",
+        uuid: "above",
+        name: ABOVE_NAME,
+        measure: "hours",
+      },
+    ];
+    expect(render(found)).toContain(
+      `Recorded compliance is above this baseline on: ${ABOVE_NAME}.`,
+    );
+    expect(render([])).not.toContain("Recorded compliance is above");
+  });
+  it("still saves a baseline below recorded compliance", async () => {
+    withRequirement({ intervalSeconds: 200 * HOUR, lastSeconds: 50 * HOUR });
+    hooks.seeds = [[]];
+    renderToStaticMarkup(
+      createElement(BaselineForm, { c: SPARE, onDone: () => {} }),
+    );
+    await form("Save verified baseline").onSubmit(reading("10"));
+    expect(manage.mock.calls[0][0]).toMatchObject({
+      action: "component.baseline",
+      uuid: "spare",
+      timeSinceNew: 10 * HOUR,
     });
   });
 });
