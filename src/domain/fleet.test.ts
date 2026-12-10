@@ -1000,7 +1000,10 @@ describe("aircraft saves that would leave an inspection unreadable", () => {
     expect(s).toEqual(before);
   });
 
-  it("refuses clearing the collective hourmeter reading the same way", () => {
+  // Characterizes current behaviour: the demo refuses it too, but JSON drops a
+  // reading that is left out, so the server keeps the stored one and saves
+  // (convex/fleet.test.ts). The edit form cannot send it.
+  it("refuses a command with the collective hourmeter reading cleared, the same way", () => {
     const s = demoSnapshot();
     collectiveInspection(s);
     expect(save(s, { currentCyclicHobbs: undefined })).toEqual([

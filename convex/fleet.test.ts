@@ -406,3 +406,19 @@ it("refuses unticking Helicopter under an inspection on the collective hourmeter
     "aircraft.updated",
   );
 });
+
+// Characterizes current behaviour: JSON drops a reading that is left out, so
+// the server keeps the stored one where the domain and the demo read it as
+// cleared and refuse. The edit form cannot send it: every reading is required.
+it("keeps the stored collective hourmeter reading when the command leaves it out", async () => {
+  const { t, aircraft, save } = await fixture();
+  await recordCollectiveInspection(t, aircraft);
+  const input = aircraftInputSchema.parse(await aircraftRow(t, aircraft.uuid));
+  const landings = input.landings + 1;
+  await save({ ...input, currentCyclicHobbs: undefined, landings });
+  expect(await aircraftRow(t, aircraft.uuid)).toMatchObject({
+    helicopter: true,
+    currentCyclicHobbs: 100 * HOUR_SECONDS,
+    landings,
+  });
+});
