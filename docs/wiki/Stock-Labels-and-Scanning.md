@@ -18,7 +18,16 @@ ordered into it.
    and its address and contact. Choose **Save**.
 2. To add a part you already have, choose **New stock item**. Enter the part
    number and alternate, description, condition, location, quantity and
-   **Reorder at or below**. Vendor, invoice, PO and cost are optional.
+   **Reorder at or below**. Vendor, invoice, PO and **Unit cost** are optional.
+   **Unit cost** is the cost of one unit. If the invoice gives only a total,
+   type it in **Invoice total** and the app works out the unit cost from it
+   and the quantity; the total itself is not saved. Clearing the total puts
+   the unit cost back to what it was before you typed the total, and the line
+   under the fields says so ("Unit cost put back to 12.00." or "Unit cost
+   cleared."). A total the field refuses (a comma, for example) does the same
+   as soon as you type the next character or change the quantity, and so does
+   a total too large to work out. Typing in **Unit cost** clears the total,
+   and the app does not change your number until you type a new total.
 3. For a part with a serial number, choose **Category → Trackable Aircraft
    Component**. It then also appears under [Components](Components.md).
 4. On oil, tick **Engine oil**, so pilots can draw it down when they log oil.

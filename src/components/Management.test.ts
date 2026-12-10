@@ -522,6 +522,130 @@ describe("inventory", () => {
     expect(html).toContain("part · Alternates: BARE-2</span>");
   });
 
+  describe("the stock form's cost fields", () => {
+    type Attributes = Record<string, string>;
+    const inputs = (html: string): Attributes[] =>
+      [...html.matchAll(/<input\s([^>]*)>/g)].map((tag) =>
+        Object.fromEntries(
+          [...tag[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]]),
+        ),
+      );
+    // The input a field's label points at, as its attributes.
+    const field = (html: string, label: string) => {
+      const id = html.match(
+        new RegExp(`<label for="([^"]+)">${label}</label>`),
+      );
+      return inputs(html).find((input) => input.id === id?.[1]);
+    };
+    const described = (input: Attributes | undefined) =>
+      (input?.["aria-describedby"] ?? "").split(" ");
+
+    it("labels the cost as one unit's, described by its hint and the working", () => {
+      const html = act(inventory, "New stock item");
+      const unit = field(html, "Unit cost");
+      expect(unit).toMatchObject({
+        name: "cost",
+        type: "number",
+        min: "0",
+        step: "0.01",
+        value: "",
+      });
+      const [hint, line] = described(unit);
+      expect(html).toContain(
+        `<small id="${hint}">Cost of one unit, not the invoice total.</small>`,
+      );
+      // The live region is on the page before any text arrives in it.
+      expect(html).toContain(
+        `<p id="${line}" class="muted form-hint" aria-live="polite"></p>`,
+      );
+      expect(html).not.toContain(">Cost</label>");
+    });
+
+    it("offers an invoice total that has no name, so the save never reads it", () => {
+      const html = act(inventory, "New stock item");
+      const total = field(html, "Invoice total");
+      expect(total).toMatchObject({ type: "number", min: "0", step: "any" });
+      expect(total).not.toHaveProperty("name");
+      expect(html.match(/name="cost"/g)).toHaveLength(1);
+      expect(html).toContain(
+        `<small id="${described(total)[0]}">Fills unit cost from the total and the quantity.</small>`,
+      );
+    });
+
+    it("keeps the Purchase section title and puts the pair after the references", () => {
+      const html = act(inventory, "New stock item");
+      expect(html).toContain("<h3>Purchase</h3>");
+      const order = [
+        "Vendor",
+        "Invoice #",
+        "PO Ref",
+        "Unit cost",
+        "Invoice total",
+      ];
+      const places = order.map((label) => html.indexOf(`>${label}</label>`));
+      expect(places.every((at) => at > 0)).toBe(true);
+      expect(places).toEqual([...places].sort((a, b) => a - b));
+    });
+
+    it("shows a saved item's unit cost, with the invoice total empty", () => {
+      const html = act(inventory, "Details");
+      expect(field(html, "Unit cost")?.value).toBe("10");
+      expect(field(html, "Invoice total")?.value).toBe("");
+    });
+
+    it("saves the unit cost as `cost`, or leaves it out when blank", async () => {
+      act(inventory, "New stock item");
+      const item: [string, string][] = [
+        ["partNumber", "NEW-1"],
+        ["description", "New part"],
+        ["category", "part"],
+        ["condition", "new"],
+        ["location", "loc-1"],
+        ["quantity", "3"],
+      ];
+      await ui.forms.get("Save")!(formData([...item, ["cost", "33.33"]]));
+      await ui.forms.get("Save")!(formData([...item, ["cost", ""]]));
+      const saved = backend.manage.mock.calls.map((c) => c[0].record.cost);
+      expect(saved).toEqual([33.33, undefined]);
+    });
+
+    it("saves a saved item's unchanged form with the cost it had", async () => {
+      act(inventory, "Details");
+      const [oil] = s.management!.filter((r) => r.kind === "stock");
+      await ui.forms.get("Save")!(
+        formData([
+          ["partNumber", "OIL-1"],
+          ["description", "Filter"],
+          ["alternates", ""],
+          ["category", "part"],
+          ["condition", "new"],
+          ["quantity", "2"],
+          ["minimum", "2"],
+          ["vendor", ""],
+          ["invoiceNumber", ""],
+          ["poRef", ""],
+          ["cost", "10"],
+          ["expirationDate", "2000-01-01"],
+        ]),
+      );
+      expect(backend.manage.mock.calls[0][0].record).toEqual({
+        kind: "stock",
+        uuid: oil.uuid,
+        version: 0,
+        partNumber: "OIL-1",
+        description: "Filter",
+        alternates: "",
+        category: "part",
+        condition: "new",
+        locationUuid: "loc-1",
+        quantity: 2,
+        minimum: 2,
+        cost: 10,
+        expirationDate: "2000-01-01",
+      });
+    });
+  });
+
   it("keeps a new item open on the files left when an upload fails", async () => {
     act(inventory, "New stock item");
     const files = [

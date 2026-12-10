@@ -2,16 +2,18 @@
  * Responsibility: Pins the core maintenance screens: a recurring inspection
  *   completed with history kept, component install, removal and overhaul,
  *   stock balances and over-issue, the stock item editor's titled parts
- *   and top row, component baselines and service requirements, and
- *   inspection tracking choices.
+ *   and top row, its unit cost worked out from an invoice total (and not from
+ *   one whose comma was refused), component baselines and service
+ *   requirements, and inspection tracking choices.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, src/domain/model (localDate),
  *   tests/fixtures/workOrderTasks.
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { localDate } from "../../src/domain/model";
 import { openMovementOrder } from "../fixtures/workOrderTasks";
 import { openScreen } from "../fixtures/shell";
+import { resizeTo } from "../fixtures/viewport";
 
 const DAY_MS = 86400000;
 // Service age counts average months (365.25 / 12 days), not calendar months.
@@ -155,7 +157,7 @@ test("manages stock balances, rejects over-issue, and disables offline writes", 
   await page.getByLabel("Vendor", { exact: true }).fill("Aircraft Supply Co");
   await page.getByLabel("Invoice #", { exact: true }).fill("INV-100");
   await page.getByLabel("PO Ref", { exact: true }).fill("PO-200");
-  await page.getByLabel("Cost", { exact: true }).fill("123.45");
+  await page.getByLabel("Unit cost", { exact: true }).fill("123.45");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   const row = page.getByRole("row").filter({ hasText: "FILTER-1" });
@@ -165,7 +167,9 @@ test("manages stock balances, rejects over-issue, and disables offline writes", 
   await expect(row).toContainText("PO-200");
   await expect(row).toContainText("123.45");
   await row.getByRole("button", { name: "Details", exact: true }).click();
-  await expect(page.getByLabel("Cost", { exact: true })).toHaveValue("123.45");
+  await expect(page.getByLabel("Unit cost", { exact: true })).toHaveValue(
+    "123.45",
+  );
   await expect(page.getByLabel("Qty", { exact: true })).toHaveValue("7");
   // The record's history names each change in words, not by its stored key.
   await page.getByText("Record history", { exact: true }).click();
@@ -174,7 +178,7 @@ test("manages stock balances, rejects over-issue, and disables offline writes", 
   await expect(history.getByText("record.save")).toHaveCount(0);
   await page.getByLabel("Qty", { exact: true }).fill("0");
   await page.getByLabel("Invoice #", { exact: true }).fill("");
-  await page.getByLabel("Cost", { exact: true }).fill("0");
+  await page.getByLabel("Unit cost", { exact: true }).fill("0");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await expect(row).not.toContainText("INV-100");
@@ -224,6 +228,289 @@ test("the stock item editor reads in titled parts, with the oil checkbox on its 
   const oil = dialog.locator("label.mx-check", { hasText: "Engine oil" });
   await expect(oil).toHaveCSS("grid-column-end", "-1");
   await expect(oil).toHaveCSS("min-height", "44px");
+});
+
+test("the stock item editor works the unit cost out from an invoice total", async ({
+  page,
+}) => {
+  await openScreen(page, "Inventory");
+  await addLocation(page);
+  await page.getByRole("button", { name: "New stock item" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Part number", { exact: true }).fill("TOTAL-1");
+  await dialog.getByLabel("Description", { exact: true }).fill("Invoiced lot");
+  const unit = dialog.getByLabel("Unit cost", { exact: true });
+  const total = dialog.getByLabel("Invoice total", { exact: true });
+  const quantity = dialog.getByLabel("Qty", { exact: true });
+  const hint = "Cost of one unit, not the invoice total.";
+  await expect(unit).toHaveAccessibleDescription(hint);
+  await expect(total).toHaveAccessibleDescription(
+    "Fills unit cost from the total and the quantity.",
+  );
+
+  // A new item starts at Qty 0, so a total alone cannot be divided yet.
+  await total.fill("100");
+  await expect(unit).toHaveValue("");
+  await expect(unit).toHaveAccessibleDescription(
+    `${hint} Enter the quantity to work out the unit cost.`,
+  );
+  await quantity.fill("3");
+  await expect(unit).toHaveValue("33.33");
+  const line = "Unit cost 33.33 × 3 = 99.99 (1 cent rounding)";
+  await expect(dialog.getByText(line, { exact: true })).toBeVisible();
+  await expect(unit).toHaveAccessibleDescription(`${hint} ${line}`);
+  await quantity.fill("4");
+  await expect(unit).toHaveValue("25.00");
+  await expect(
+    dialog.getByText("Unit cost 25.00 × 4 = 100.00", { exact: true }),
+  ).toBeVisible();
+
+  // The person's own unit cost wins: the total clears, and Qty leaves it be.
+  await unit.fill("30");
+  await expect(total).toHaveValue("");
+  await expect(unit).toHaveAccessibleDescription(hint);
+  await quantity.fill("5");
+  await expect(unit).toHaveValue("30");
+  await quantity.fill("3");
+  await total.fill("100");
+  await expect(unit).toHaveValue("33.33");
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "TOTAL-1" });
+  await expect(row).toContainText("$33.33");
+  await row.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(unit).toHaveValue("33.33");
+  await expect(total).toHaveValue("");
+  await expect(quantity).toHaveValue("3");
+  // Saving without touching either field stores the same unit cost.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(row).toContainText("$33.33");
+});
+
+test("an invoice total whose comma was refused leaves no cost the person did not type", async ({
+  page,
+}) => {
+  const { dialog, unit, total, quantity, save } = await openStockForm(page);
+  await quantity.fill("3");
+  // The browser keeps the digits typed after the refused comma, as 995.
+  await total.pressSequentially("99,5");
+  await expect(total).toHaveValue("995");
+  await expect(total).toHaveAttribute("aria-invalid", "true");
+  // "99" had worked out 33.00; the refused total takes it back and says so, as
+  // the line a screen reader last heard was the working of that 33.00.
+  await expect(unit).toHaveValue("");
+  await expect(
+    dialog.getByText("Unit cost cleared.", { exact: true }),
+  ).toBeVisible();
+  await expect(unit).toHaveAccessibleDescription(
+    "Cost of one unit, not the invoice total. Unit cost cleared.",
+  );
+  // Nothing is worked out from 9950, which would be 3316.67.
+  await total.pressSequentially("0");
+  await expect(total).toHaveValue("9950");
+  await expect(unit).toHaveValue("");
+  await expect(unit).toHaveAccessibleDescription(
+    "Cost of one unit, not the invoice total.",
+  );
+  await save.click();
+  await expect(dialog).toBeVisible();
+  expect(await validity(total)).toBe(false);
+  // Emptying the total lifts the mark; Save then stores the cost there was
+  // before the total (none), not the 33.00 of the digits before the comma.
+  await total.fill("");
+  await expect(total).not.toHaveAttribute("aria-invalid");
+  await expect(unit).toHaveValue("");
+  await save.click();
+  await expect(dialog).not.toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "REFUSE-1" });
+  await expect(row).not.toContainText("$33.00");
+  await row.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(unit).toHaveValue("");
+});
+
+test("a unit cost typed earlier comes back when the invoice total is emptied", async ({
+  page,
+}) => {
+  const { dialog, unit, total, quantity, save } = await openStockForm(page);
+  await unit.fill("12.00");
+  await quantity.fill("3");
+  await total.fill("100");
+  await expect(unit).toHaveValue("33.33");
+  await total.fill("");
+  await expect(unit).toHaveValue("12.00");
+  // The line that read out the working says the field went back, too.
+  await expect(
+    dialog.getByText("Unit cost put back to 12.00.", { exact: true }),
+  ).toBeVisible();
+  await expect(unit).toHaveAccessibleDescription(
+    "Cost of one unit, not the invoice total. Unit cost put back to 12.00.",
+  );
+  // Typing the total again fills from the same earlier cost.
+  await total.fill("99.5");
+  await expect(unit).toHaveValue("33.17");
+  await total.fill("");
+  await expect(unit).toHaveValue("12.00");
+  await save.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "REFUSE-1" }),
+  ).toContainText("$12.00");
+});
+
+// The guard marks a refused comma, and lifts its mark at a typed point, with
+// no event for the form to hear, so the form reads the marks at each edit.
+test("a total marked by a lone comma is not worked out when Qty changes", async ({
+  page,
+}) => {
+  const { unit, total, quantity } = await openStockForm(page);
+  await quantity.fill("3");
+  await total.pressSequentially("99,");
+  await expect(total).toHaveAttribute("aria-invalid", "true");
+  await expect(unit).toHaveValue("33.00");
+  await quantity.fill("4");
+  // Not 24.75: nothing is worked out from a marked total, and the 33.00 it
+  // had worked out from "99" is taken back.
+  await expect(unit).toHaveValue("");
+  await expect(unit).toHaveAccessibleDescription(
+    "Cost of one unit, not the invoice total. Unit cost cleared.",
+  );
+  await expect(total).toHaveAttribute("aria-invalid", "true");
+});
+
+test("a Qty marked by a lone comma fills nothing when the total is typed", async ({
+  page,
+}) => {
+  const { unit, total, quantity } = await openStockForm(page);
+  await quantity.fill("");
+  await quantity.pressSequentially("2,");
+  await expect(quantity).toHaveAttribute("aria-invalid", "true");
+  await total.fill("100");
+  // Not 50.00: Qty holds a mark, so there is no quantity to divide by.
+  await expect(unit).toHaveValue("");
+  await expect(unit).toHaveAccessibleDescription(
+    "Cost of one unit, not the invoice total. Enter the quantity to work out the unit cost.",
+  );
+  await expect(quantity).toHaveAttribute("aria-invalid", "true");
+});
+
+test("the form follows the guard when a typed point lifts the total's mark", async ({
+  page,
+}) => {
+  const { dialog, unit, total, quantity, save } = await openStockForm(page);
+  await quantity.fill("3");
+  await total.pressSequentially("99,50");
+  await expect(total).toHaveAttribute("aria-invalid", "true");
+  await expect(unit).toHaveValue("");
+  await total.pressSequentially(".");
+  await expect(total).not.toHaveAttribute("aria-invalid");
+  await quantity.fill("5");
+  // The total is no longer marked, so it is worked out like any other: 9950
+  // over 5 units, with the working shown and Save no longer blocked.
+  await expect(unit).toHaveValue("1990.00");
+  await expect(
+    dialog.getByText("Unit cost 1990.00 × 5 = 9950.00", { exact: true }),
+  ).toBeVisible();
+  expect(await validity(total)).toBe(true);
+  await save.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "REFUSE-1" }),
+  ).toContainText("1,990.00");
+});
+
+test("a unit cost typed after a refused comma leaves no mark on the cleared total", async ({
+  page,
+}) => {
+  const { dialog, unit, total, quantity, save } = await openStockForm(page);
+  await quantity.fill("3");
+  await total.pressSequentially("1,000");
+  await expect(total).toHaveAttribute("aria-invalid", "true");
+  // Typing a unit cost empties the total from code, with no input event, so
+  // the form lifts the guard's mark itself; the total is never saved.
+  await unit.fill("40");
+  await expect(total).toHaveValue("");
+  await expect(total).not.toHaveAttribute("aria-invalid");
+  expect(await validity(total)).toBe(true);
+  await save.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "REFUSE-1" }),
+  ).toContainText("$40.00");
+});
+
+test("a unit cost worked out over a refused one lifts its mark", async ({
+  page,
+}) => {
+  const { dialog, unit, total, quantity, save } = await openStockForm(page);
+  await unit.pressSequentially("1,5");
+  await expect(unit).toHaveAttribute("aria-invalid", "true");
+  await quantity.fill("4");
+  await total.fill("100");
+  await expect(unit).toHaveValue("25.00");
+  await expect(unit).not.toHaveAttribute("aria-invalid");
+  expect(await validity(unit)).toBe(true);
+  await save.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "REFUSE-1" }),
+  ).toContainText("$25.00");
+});
+
+test("an invoice total with a third decimal fills the unit cost and does not block Save", async ({
+  page,
+}) => {
+  const { dialog, unit, total, quantity, save } = await openStockForm(page);
+  await quantity.fill("1");
+  await total.fill("100.005");
+  // A half cent goes up (see unitCostFromTotal).
+  await expect(unit).toHaveValue("100.01");
+  expect(await validity(total)).toBe(true);
+  await save.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "REFUSE-1" }),
+  ).toContainText("$100.01");
+});
+
+test("the unit cost and invoice total share a row from 760px and stack on a phone", async ({
+  page,
+}) => {
+  await openScreen(page, "Inventory");
+  await addLocation(page);
+  await page.getByRole("button", { name: "New stock item" }).click();
+  const dialog = page.getByRole("dialog");
+  const unit = dialog.getByLabel("Unit cost", { exact: true });
+  const total = dialog.getByLabel("Invoice total", { exact: true });
+  // Where the total sits from the unit cost. Both boxes are read in one
+  // evaluation because the dialog keeps moving for a while after a resize, and
+  // two separate reads catch it at two positions: a total below the unit cost
+  // can read as above it. Unit cost comes first in the form. Each assertion is
+  // polled as well, since the layout may not have reached its new shape yet.
+  await expect(total).toBeVisible();
+  const offset = () =>
+    unit.or(total).evaluateAll((fields) => {
+      const [a, b] = fields.map((field) => field.getBoundingClientRect());
+      return { across: b.x - a.x, down: b.y - a.y, height: a.height };
+    });
+  await resizeTo(page, { width: 1280, height: 900 });
+  await expect.poll(async () => (await offset()).down).toBeCloseTo(0, 0);
+  await expect.poll(async () => (await offset()).across).toBeGreaterThan(0);
+  await resizeTo(page, { width: 390, height: 844 });
+  await expect.poll(async () => (await offset()).across).toBeCloseTo(0, 0);
+  await expect
+    .poll(async () => {
+      const o = await offset();
+      return o.down - o.height;
+    })
+    .toBeGreaterThan(0);
+  await expect
+    .poll(async () => (await offset()).height)
+    .toBeGreaterThanOrEqual(44);
+  await expect
+    .poll(() => dialog.evaluate((d) => d.scrollWidth - d.clientWidth))
+    .toBeLessThanOrEqual(0);
 });
 
 test("a saved stock item shares its top row between the Flight Program line and Print Label", async ({
@@ -509,3 +796,25 @@ async function moveComponent(page: Page, reason: string, part: string) {
   await expect(order).not.toBeVisible();
   await page.goto("/components");
 }
+
+// The New stock item dialog on a new location, with the fields the unit cost
+// cases use.
+async function openStockForm(page: Page) {
+  await openScreen(page, "Inventory");
+  await addLocation(page);
+  await page.getByRole("button", { name: "New stock item" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Part number", { exact: true }).fill("REFUSE-1");
+  await dialog.getByLabel("Description", { exact: true }).fill("Refused entry");
+  return {
+    dialog,
+    unit: dialog.getByLabel("Unit cost", { exact: true }),
+    total: dialog.getByLabel("Invoice total", { exact: true }),
+    quantity: dialog.getByLabel("Qty", { exact: true }),
+    save: page.getByRole("button", { name: "Save", exact: true }),
+  };
+}
+
+// Whether the browser would let the form submit past this field.
+const validity = (field: Locator) =>
+  field.evaluate((input: HTMLInputElement) => input.validity.valid);
