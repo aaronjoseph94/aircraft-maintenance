@@ -239,6 +239,18 @@ describe("admission", () => {
     ).rejects.toThrow(QUESTION_MESSAGE);
   });
 
+  it("counts a question's characters as the request is sent: two for an emoji", async () => {
+    await switchAssistantOn(world);
+    const emoji = "\u{1F600}";
+    await admit("pilot", { question: emoji.repeat(MAX_QUESTION_LENGTH / 2) });
+    await expect(
+      admit("pilot", { question: "q".repeat(MAX_QUESTION_LENGTH - 1) + emoji }),
+    ).rejects.toThrow(QUESTION_MESSAGE);
+    await expect(
+      admit("pilot", { question: emoji.repeat(MAX_QUESTION_LENGTH) }),
+    ).rejects.toThrow(QUESTION_MESSAGE);
+  });
+
   it("counts a system administrator with no program under no program", async () => {
     await switchAssistantOn(world);
     await world.t.run((ctx) =>

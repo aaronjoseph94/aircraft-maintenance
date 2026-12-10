@@ -268,3 +268,21 @@ it("takes a question of up to 2,000 characters", () => {
       assistantQuestionSchema.safeParse(question).error?.issues[0].message,
     ).toBe("Ask a question of up to 2,000 characters.");
 });
+
+describe("a question's length is counted in UTF-16 characters", () => {
+  const QUESTION_MESSAGE = "Ask a question of up to 2,000 characters.";
+  const EMOJI = "\u{1F600}";
+  const refusal = (question: string) =>
+    assistantQuestionSchema.safeParse(question).error?.issues[0].message;
+
+  it("takes exactly 2,000 characters when the last is an emoji", () => {
+    expect(refusal("q".repeat(1998) + EMOJI)).toBeUndefined();
+    expect(refusal(EMOJI.repeat(1000))).toBeUndefined();
+  });
+
+  it("refuses 2,001 characters, whatever they are", () => {
+    expect(refusal("q".repeat(1999) + EMOJI)).toBe(QUESTION_MESSAGE);
+    expect(refusal(EMOJI.repeat(1001))).toBe(QUESTION_MESSAGE);
+    expect(refusal(EMOJI.repeat(2000))).toBe(QUESTION_MESSAGE);
+  });
+});

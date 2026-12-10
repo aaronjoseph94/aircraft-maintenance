@@ -171,11 +171,31 @@ export const assistantKeySchema = z
  * @throws {z.ZodError} From `parse()`: "Ask a question of up to 2,000
  *   characters."
  */
-export const assistantQuestionSchema = z
-  .string()
-  .trim()
-  .min(1, QUESTION_MESSAGE)
-  .max(ASSISTANT_QUESTION_MAX_LENGTH, QUESTION_MESSAGE);
+export const assistantQuestionSchema = boundedText(
+  ASSISTANT_QUESTION_MAX_LENGTH,
+  QUESTION_MESSAGE,
+);
+
+/**
+ * Text a person typed, bounded the way it is sent to the provider: trimmed,
+ * not empty, and at most `max` UTF-16 characters, an emoji counting two.
+ *
+ * @param max - The most characters kept after trimming.
+ * @param message - The one text every fault is refused with.
+ * @returns A schema that parses to the trimmed text.
+ * @throws {z.ZodError} From `parse()`, with `message`, for text that is blank
+ *   or longer than `max`.
+ */
+export function boundedText(max: number, message: string) {
+  // zod's own `.max()` counts code points, so it would let through twice the
+  // limit in emoji; the request, the question box and the ADR's bounds all
+  // count UTF-16 units, as String.length does.
+  return z
+    .string()
+    .trim()
+    .min(1, message)
+    .refine((text) => text.length <= max, message);
+}
 
 /**
  * The settings a provider change leads to.
