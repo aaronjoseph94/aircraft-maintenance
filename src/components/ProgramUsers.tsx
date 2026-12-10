@@ -648,11 +648,17 @@ function GroupChoices({
             defaultChecked={checked?.includes(g.id)}
           />
           {g.name}
-          {g.programAdmin ? " (Flight Program administrator)" : ""}
-          {g.owner ? " (Aircraft owner, read-only)" : ""}
-          {g.board ? " (Board, read-only)" : ""}
+          {groupNote(g)}
         </label>
       ))}
     </>
   );
+}
+
+// A retired board group grants nothing whatever else it stores (ADR-0026), so
+// its note stands alone and never names a role it does not give.
+function groupNote(g: Group): string {
+  if (g.board) return " (Retired board group: no access)";
+  const admin = g.programAdmin ? " (Flight Program administrator)" : "";
+  return admin + (g.owner ? " (Aircraft owner, read-only)" : "");
 }

@@ -17,6 +17,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot, withDemoRole } from "../data/demo";
 import type { Group, Member, Snapshot } from "../domain/model";
 import { roleSnapshot, type MenuRole } from "../../tests/fixtures/menuRoles";
+import {
+  RETIRED_BOARD_KINDS,
+  retiredBoardGroup,
+} from "../../tests/fixtures/retiredBoardGroups";
 import { CsvExportCard, MemberAvatar, ProgramUsers } from "./ProgramUsers";
 
 type Props = Record<string, unknown>;
@@ -246,6 +250,24 @@ describe("Delete group", () => {
 });
 
 describe("dialogs", () => {
+  it.each(RETIRED_BOARD_KINDS)(
+    "labels the retired board group %s as granting no access, and no other role",
+    (kind) => {
+      const retired = retiredBoardGroup(
+        kind,
+        s.activeProgramUuid!,
+        s.aircraft[0].uuid,
+      );
+      s.groups.push(retired);
+      for (const html of [click("Add user"), click("Edit program access")]) {
+        const choice = html.match(
+          new RegExp(`value="${retired.id}"[^>]*/>([^]*?)</label>`),
+        )![1];
+        expect(choice).toBe(`${retired.name} (Retired board group: no access)`);
+      }
+    },
+  );
+
   it("creates an account in the program with the chosen groups, then closes", async () => {
     expect(click("Add user")).toContain("Create account");
     await ui.forms.get("Create account")!(
