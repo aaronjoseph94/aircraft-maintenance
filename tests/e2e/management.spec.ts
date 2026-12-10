@@ -3,8 +3,9 @@
  *   completed with history kept, component install, removal and overhaul,
  *   stock balances and over-issue, the stock item editor's titled parts
  *   and top row, its unit cost worked out from an invoice total (and not from
- *   one whose comma was refused), component baselines and service
- *   requirements, and inspection tracking choices.
+ *   one whose comma was refused), component baselines (saved below recorded
+ *   compliance after a caution) and service requirements, an overhaul with a
+ *   past service date, and inspection tracking choices.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, src/domain/model (localDate),
  *   tests/fixtures/workOrderTasks.
@@ -681,6 +682,102 @@ test("records legacy component fields, verified baselines, and separate service 
   ).toContainText("Component baseline updated.");
 });
 
+test("saves a component baseline below recorded compliance after a caution, leaving the requirement as recorded", async ({
+  page,
+}) => {
+  await openScreen(page, "Components");
+  const row = await addStoredPump(page, "PUMP-610");
+  await row.getByRole("button", { name: "Details", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Add service requirement", exact: true })
+    .click();
+  await page
+    .getByLabel("Requirement type")
+    .selectOption("Inspection Requirement");
+  await page.getByLabel("Description", { exact: true }).fill("Pump inspection");
+  await page.getByLabel("Hour limit / interval", { exact: true }).fill("50");
+  await page
+    .getByLabel("Hour limit basis", { exact: true })
+    .selectOption("FROM_LAST_COMPLIED");
+  await page
+    .getByLabel("Last complied component hours", { exact: true })
+    .fill("80");
+  await page
+    .getByLabel("Last complied date", { exact: true })
+    .fill("2026-01-15");
+  await page.getByLabel("Cycle limit / interval", { exact: true }).fill("500");
+  await page.getByLabel("Calendar interval", { exact: true }).fill("1");
+  await page
+    .getByRole("button", { name: "Calculate and save", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  await row.getByRole("button", { name: "Details", exact: true }).click();
+  const requirement = page
+    .getByRole("row")
+    .filter({ hasText: "Pump inspection" });
+  await expect(requirement).toContainText("130.0 TSN");
+  await page.getByRole("button", { name: "Set baseline", exact: true }).click();
+  const tsn = page.getByLabel("Time Since New (TSN) at install (hours)", {
+    exact: true,
+  });
+  const caution = page.getByText(
+    "Recorded compliance is above this baseline on: Pump inspection. Saving does not change those records. Review them afterwards.",
+    { exact: true },
+  );
+  await tsn.fill("90");
+  await expect(caution).toBeHidden();
+  await tsn.fill("40");
+  await expect(caution).toBeVisible();
+  await page
+    .getByRole("button", { name: "Save verified baseline", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  await page.reload();
+  await expect(row).toContainText("40.0 h");
+  await row.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(requirement).toContainText("130.0 TSN");
+  await expect(
+    page.getByRole("row").filter({ hasText: "BASELINE" }).last(),
+  ).toContainText("Component baseline updated.");
+});
+
+test("records an overhaul of a stored component on a past service date", async ({
+  page,
+}) => {
+  await openScreen(page, "Components");
+  const row = await addStoredPump(page, "PUMP-620");
+  await row
+    .getByRole("button", { name: "Add Service/Inspections", exact: true })
+    .click();
+  await page.getByLabel("Service action").selectOption("overhaul");
+  const serviceDate = page.getByLabel("Service date", { exact: true });
+  await expect(serviceDate).toHaveValue(localDate());
+  await expect(serviceDate).toHaveAttribute("max", localDate());
+  await expect(
+    page.getByText(
+      "Requirements with compliance after this date are left as they are.",
+    ),
+  ).toBeHidden();
+  await serviceDate.fill("2026-01-10");
+  await expect(
+    page.getByText(
+      "Requirements with compliance after this date are left as they are.",
+    ),
+  ).toBeVisible();
+  await page.getByLabel("Work performed / reason").fill("Shop overhaul, 8130");
+  await page
+    .getByRole("button", { name: "Save service event", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  await row.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(
+    page.getByRole("row").filter({ hasText: "OVERHAUL" }).last(),
+  ).toContainText("2026-01-10");
+});
+
 test("inspection tracking toggles and saves before opening linked requests", async ({
   page,
 }) => {
@@ -762,6 +859,44 @@ async function addLocation(page: Page) {
 }
 
 /** Records a workshop overhaul as a service event on the open component. */
+// A stored pump with 100 hours since new, 20 since overhaul and 10 since
+// repair, tracked on time, cycles and calendar; returns its list row.
+async function addStoredPump(page: Page, partNumber: string) {
+  await page.getByRole("button", { name: "New component" }).click();
+  await page
+    .getByLabel("Component type", { exact: true })
+    .selectOption("Appliance");
+  await page
+    .getByLabel("Component Name", { exact: true })
+    .fill("Hydraulic pump");
+  await page.getByLabel("Part number", { exact: true }).fill(partNumber);
+  await page
+    .getByLabel("Serial number", { exact: true })
+    .fill("SER-" + partNumber);
+  await page.getByLabel("Manufacturer", { exact: true }).fill("Workshop");
+  await page.getByLabel("Parts location", { exact: true }).fill("Shelf C");
+  await page
+    .getByLabel("Time Since New (TSN) at install (hours)", { exact: true })
+    .fill("100");
+  await page
+    .getByLabel("Time Since Overhaul (TSO) at install (hours)", { exact: true })
+    .fill("20");
+  await page
+    .getByLabel("Time Since Repair (TSR) at install (hours)", { exact: true })
+    .fill("10");
+  await page
+    .getByLabel("Component cycles at install", { exact: true })
+    .fill("50");
+  await page
+    .getByLabel("Calendar time since new (months)", { exact: true })
+    .fill("6");
+  await page
+    .getByRole("button", { name: "Save component", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  return page.getByRole("row").filter({ hasText: partNumber });
+}
+
 async function recordOverhaul(page: Page) {
   await page.getByLabel("Service action").selectOption("overhaul");
   await page.getByLabel("Work performed / reason").fill("Workshop overhaul");
