@@ -4,7 +4,7 @@
  *   grounded during a flight, and the dispatch gate's refusals and overrides.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/aircraftStatus.ts, ./airworthiness, ./components,
- *   ./deferrals, ./model, ./rejection, ./boardView, ./ownerView,
+ *   ./deferrals, ./model, ./rejection, ./ownerView,
  *   src/data/demo.ts (seed), tests/fixtures/dueFleet.ts.
  */
 import { describe, expect, it } from "vitest";
@@ -27,7 +27,6 @@ import { blankAD, blankADTask } from "./airworthiness";
 import { componentSchema, requirementSchema } from "./components";
 import { deferDiscrepancy } from "./deferrals";
 import { localDate, totalSeconds, type Snapshot } from "./model";
-import { boardSnapshot } from "./boardView";
 import { ownerSnapshot } from "./ownerView";
 import { Rejection } from "./rejection";
 
@@ -429,15 +428,15 @@ describe("shown aircraft status", () => {
       reasons: [],
     });
   });
-  it("reads the same through the owner portal's and board's reduced records", () => {
+  it("reads the same through the owner portal's reduced records", () => {
     const s = setUpN206();
-    for (const reduced of [ownerSnapshot(s), boardSnapshot(s, today)])
-      expect(shownAircraftStatus(reduced, N206, today).level).toBe("airworthy");
+    expect(shownAircraftStatus(ownerSnapshot(s), N206, today).level).toBe(
+      "airworthy",
+    );
     s.management = [];
-    for (const reduced of [ownerSnapshot(s), boardSnapshot(s, today)])
-      expect(shownAircraftStatus(reduced, N206, today).level).toBe(
-        "setup-incomplete",
-      );
+    expect(shownAircraftStatus(ownerSnapshot(s), N206, today).level).toBe(
+      "setup-incomplete",
+    );
   });
   it("counts an AD still needing review as a gap", () => {
     const s = setUpN206();

@@ -414,10 +414,6 @@ export interface Snapshot {
   audit: AuditEntry[];
   management?: import("./management").ManagedRecord[];
   costs?: import("./costs").CostRecord[];
-  /** Board view only: cost totals in place of the cost records. */
-  boardCosts?: import("./boardView").BoardAircraftCosts[];
-  /** When the newest off-site backup finished; set for the board view. */
-  offsiteBackupAt?: number;
   /** The install profile, kept on the device with the snapshot. Optional:
    * the server's snapshot never carries it, and a copy cached by an older
    * release lacks it or some of its fields. Read it through its readers. */
