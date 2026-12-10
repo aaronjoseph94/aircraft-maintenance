@@ -1,6 +1,7 @@
 /**
- * Responsibility: The caller's Flight Program context, its checks, and the
- *   program-scoped loaders every server read goes through.
+ * Responsibility: The caller's Flight Program context, the role refusals and
+ *   checks made on it, and the program-scoped loaders every server read goes
+ *   through.
  * Layer: Server. Convex reads only; the permission rules come from src/domain.
  * Dependencies: convex/values, ./_generated, ./access, ./collections,
  *   src/domain (programs, model, ownerView, boardView).
@@ -37,23 +38,13 @@ const AIRCRAFT_AUDIT_LIMIT = 50;
  */
 export async function context(ctx: Ctx, known?: Doc<"users">) {
   const user = known ?? (await currentUser(ctx));
-  const caller = member(user);
-  const programs = await ctx.db.query("programs").collect();
-  const own = await ownGroups(ctx, user);
-  const program = activeProgram({
-    user: caller,
-    groups: own.map(group),
-    programs,
-  });
-  const groups = await withProgramGroups(ctx, user, program, own);
+  const role = await roleContext(ctx, user);
   const aircraft = await ctx.db
     .query("aircraft")
-    .withIndex("program", (q) => q.eq("programUuid", program))
+    .withIndex("program", (q) => q.eq("programUuid", activeProgram(role)))
     .collect();
   return {
-    user: caller,
-    groups,
-    programs,
+    ...role,
     aircraft,
     manuals: await snapshotManuals(ctx, aircraft),
     members: [],
@@ -67,16 +58,56 @@ export async function context(ctx: Ctx, known?: Doc<"users">) {
 }
 
 /**
+ * What the role and permission checks judge a caller on: who they are, their
+ * groups and the program list, without any program's records.
+ */
+export type RoleContext = Pick<Snapshot, "user" | "groups" | "programs">;
+
+/**
+ * The caller's {@link RoleContext}, for a check that needs no aircraft or
+ * manuals (as {@link context} loads them).
+ *
+ * @param user - The caller, already loaded.
+ */
+export async function roleContext(ctx: Ctx, user: Doc<"users">) {
+  const caller = member(user);
+  const programs = await ctx.db.query("programs").collect();
+  const own = await ownGroups(ctx, user);
+  const program = activeProgram({
+    user: caller,
+    groups: own.map(group),
+    programs,
+  });
+  const groups = await withProgramGroups(ctx, user, program, own);
+  return { user: caller, groups, programs } satisfies RoleContext;
+}
+
+/**
+ * Why a program-scoped command or query always refuses this caller for their
+ * role, whatever the program: the one rule admission and Ask AI's
+ * availability share. Administrators pass the read check.
+ *
+ * @returns In this order: "Flight Program permission denied." without read
+ *   permission; "Aircraft owner access is read-only." for an aircraft owner;
+ *   "Board access is read-only." for a board member; undefined otherwise.
+ */
+export function roleRefusal(state: RoleContext): string | undefined {
+  if (!state.user.isAdmin && !programPermission(state, "read"))
+    return "Flight Program permission denied.";
+  if (isOwnerView(state)) return "Aircraft owner access is read-only.";
+  if (isBoardView(state)) return "Board access is read-only.";
+  return undefined;
+}
+
+/**
  * The caller's context, checked before any program-scoped command or
  * auxiliary query reads further. Administrators pass the read check.
  *
  * @param expected - The Flight Program the client acted in.
  * @throws {Error} The session refusal of currentUser.
- * @throws {ConvexError} In this order: "Flight Program permission denied."
- *   without read permission; "Aircraft owner access is read-only." for an
- *   aircraft owner; "Board access is read-only." for a board member; "Flight
- *   Program changed. Reopen the form in the correct program." when `expected`
- *   is not the active program.
+ * @throws {ConvexError} In this order: the {@link roleRefusal} messages;
+ *   "Flight Program changed. Reopen the form in the correct program." when
+ *   `expected` is not the active program.
  */
 export async function checkContext(
   ctx: Ctx,
@@ -84,11 +115,8 @@ export async function checkContext(
   known?: Doc<"users">,
 ) {
   const state = await context(ctx, known);
-  if (!state.user.isAdmin && !programPermission(state, "read"))
-    throw new ConvexError("Flight Program permission denied.");
-  if (isOwnerView(state))
-    throw new ConvexError("Aircraft owner access is read-only.");
-  if (isBoardView(state)) throw new ConvexError("Board access is read-only.");
+  const refusal = roleRefusal(state);
+  if (refusal) throw new ConvexError(refusal);
   if (activeProgram(state) !== expected)
     throw new ConvexError(
       "Flight Program changed. Reopen the form in the correct program.",

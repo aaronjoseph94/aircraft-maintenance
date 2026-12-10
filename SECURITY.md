@@ -38,14 +38,26 @@ and the record text needed to answer it, to the provider the organisation
 chose, with a key the organisation owns. How the app seals that key, where it
 sends it and what it sends are in scope; the provider's own service is not.
 
+When a system administrator switches on AI tool connections, the backend also
+answers `POST /mcp` on its HTTP actions address, read only, to an AI tool that
+presents a personal access token (`amr_pat_`) a person made in Settings. The
+route and its controls are in scope: the token check (only a hash is stored),
+the refusal of browser requests, the size and rate limits, the revocation when
+an account is disabled, reset or changes its password, the switch, and what a
+token may read, which must be no more than its owner sees in the Flight
+Program they have selected. A token that works after it is revoked or while
+the switch is off, one that reads another Flight Program's records or writes
+anything, or one that reaches a log or an error is a vulnerability. What an
+AI tool or its provider does with the answers is not in scope.
+
 Out of scope:
 
 - denial of service;
 - social engineering of our members, staff or providers;
 - physical attacks;
 - automated scanning that degrades the service;
-- third-party services, such as Convex, Cloudflare, GitHub, Resend or an Ask
-  AI provider: report those to the provider.
+- third-party services, such as Convex, Cloudflare, GitHub, Resend, an Ask AI
+  provider or an AI tool someone connects: report those to the provider.
 
 ## Testing rules
 

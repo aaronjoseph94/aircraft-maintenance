@@ -42,7 +42,9 @@ flowchart LR
 | Manuals kept on the device                            | Switching Flight Program                                          |
 | Alerts under the bell                                 | **Load older**, Change history in full, Costs, the Weekly summary |
 
-The pill in the top bar says **Connected** or **Offline**.
+The pill in the top bar says **Connected** or **Offline**. On a phone the
+**Connected** pill is not drawn, to leave room for the Ask AI button; a screen
+reader still reads it. **Offline** keeps its chip on every screen.
 
 ## Pending entries and the Sync center
 
@@ -152,8 +154,9 @@ waits until you are online and your entries have synced. See
 Install the app ([Home](Home.md#install-it-on-a-phone)) and open it online once
 so it can save itself for offline use. The notice "App installed for offline
 use." confirms it, and the cloud icon in the top bar then reads "Connected ·
-Ready offline" (point at it, or a screen reader reads it). Offline, the icon
-becomes an **Offline** chip.
+Ready offline" (point at it, or a screen reader reads it). On a phone the icon
+is not drawn while connected, to leave room for the Ask AI button, but a screen
+reader still reads it. Offline, it becomes an **Offline** chip on every screen.
 
 The first time the app opens on a device, it needs a connection to get your
 organization's settings. Without one it shows **Time to connect.**: connect,

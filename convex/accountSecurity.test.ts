@@ -565,3 +565,126 @@ it("program account creation refuses short and common passwords before reserving
     })),
   ).toEqual({ users: 2, limits: [] });
 });
+
+// AI tool tokens carry no session, so ending sessions does not end them: each
+// path that ends an account's sessions revokes its tokens too (ADR-0025).
+const REVOKED_EARLIER = 1_234;
+const tokenRows = (f: Fixture) =>
+  f.t.run((ctx) => ctx.db.query("mcpTokens").collect());
+const addToken = (
+  f: Fixture,
+  userId: Id<"users">,
+  name: string,
+  fields: { revokedAt?: number } = {},
+) =>
+  f.t.run((ctx) =>
+    ctx.db.insert("mcpTokens", {
+      userId,
+      name,
+      hash: name.padEnd(64, "0"),
+      expiresAt: Date.now() + DAY_MS,
+      ...fields,
+    }),
+  );
+const auditAfter = async (f: Fixture, action: string, entity: string) => {
+  const rows = await f.t.run((ctx) => ctx.db.query("audit").collect());
+  return rows
+    .filter((a) => a.action === action && a.entityUuid === entity)
+    .map((a) => JSON.parse(a.after!));
+};
+// Two live tokens, one revoked earlier, and a live one of the administrator.
+async function seedTokens(f: Fixture, target: Id<"users">) {
+  await addToken(f, target, "live-one");
+  await addToken(f, target, "live-two");
+  await addToken(f, target, "earlier", { revokedAt: REVOKED_EARLIER });
+  await addToken(f, f.ids.system.user, "theirs");
+}
+const revokedAtOf = async (f: Fixture) =>
+  Object.fromEntries(
+    (await tokenRows(f)).map((row) => [row.name, row.revokedAt]),
+  );
+
+it("revokes an account's AI tool tokens when it is disabled, counts them in the audit row, and re-enabling revives none", async () => {
+  const f = await fixture();
+  const target = await provision(f, "pilot@example.test");
+  await seedTokens(f, target);
+  const disable = (active: boolean) =>
+    f.system.mutation(api.admin.updateUser, {
+      id: target,
+      active,
+      isAdmin: false,
+      groupIds: [f.ids.own],
+    });
+
+  await disable(false);
+
+  const revoked = await revokedAtOf(f);
+  expect(revoked["live-one"]).toEqual(expect.any(Number));
+  expect(revoked["live-two"]).toEqual(expect.any(Number));
+  expect(revoked.earlier).toBe(REVOKED_EARLIER);
+  expect(revoked.theirs).toBeUndefined();
+  expect(await auditAfter(f, "user.sessions_ended", target)).toEqual([
+    { sessions: 0, mcpTokensRevoked: 2 },
+  ]);
+  await disable(true);
+  expect(await revokedAtOf(f)).toEqual(revoked);
+});
+
+it("records the tokens revoked when an account that was already disabled is saved disabled again", async () => {
+  const f = await fixture();
+  const target = await provision(f, "pilot@example.test");
+  const save = () =>
+    f.system.mutation(api.admin.updateUser, {
+      id: target,
+      active: false,
+      isAdmin: false,
+      groupIds: [f.ids.own],
+    });
+  await save();
+  await save();
+  expect(await auditAfter(f, "user.sessions_ended", target)).toHaveLength(1);
+  await addToken(f, target, "late");
+
+  await save();
+
+  expect(await auditAfter(f, "user.sessions_ended", target)).toEqual([
+    { sessions: 0, mcpTokensRevoked: 0 },
+    { sessions: 0, mcpTokensRevoked: 1 },
+  ]);
+  expect((await revokedAtOf(f)).late).toEqual(expect.any(Number));
+});
+
+it("revokes an account's AI tool tokens when an administrator resets its password, and counts them in the audit row", async () => {
+  const f = await fixture();
+  const target = await provision(f, "pilot@example.test");
+  await seedTokens(f, target);
+
+  await f.system.action(api.admin.resetPassword, {
+    id: target,
+    password: "a-brand-new-password-1",
+  });
+
+  const revoked = await revokedAtOf(f);
+  expect(revoked["live-one"]).toEqual(expect.any(Number));
+  expect(revoked["live-two"]).toEqual(expect.any(Number));
+  expect(revoked.earlier).toBe(REVOKED_EARLIER);
+  expect(revoked.theirs).toBeUndefined();
+  expect(await auditAfter(f, "user.password_reset", target)).toEqual([
+    { signInLockoutCleared: false, mcpTokensRevoked: 2 },
+  ]);
+});
+
+it("leaves a tool token live when a refused caller tries to disable its owner", async () => {
+  const f = await fixture();
+  const target = await provision(f, "pilot@example.test");
+  await addToken(f, target, "live-one");
+  await expect(
+    f.program.mutation(api.admin.updateUser, {
+      id: target,
+      active: false,
+      isAdmin: false,
+      groupIds: [],
+    }),
+  ).rejects.toThrow();
+  expect((await revokedAtOf(f))["live-one"]).toBeUndefined();
+});

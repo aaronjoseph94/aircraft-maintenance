@@ -199,6 +199,8 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
     "Says whether the install is open for its first administrator, the same for everyone; the caller has no session yet.",
   "setupCode:claim":
     "Creates the first administrator with the one-time setup code, and answers closed once any account exists, so no Flight Program record can exist yet.",
+  "assistantSettings:availability":
+    "Whether Ask AI is on and its provider's id, off for accounts admission refuses by role; takes no program, reads no Flight Program record (only the caller's groups and the program list, for that role check), and returns no address, model, price, cap, spend or key.",
   "organization:save": "Install-wide setting; system administrators only.",
   "organization:get":
     "The install's one organization, contact included; system administrators only.",
@@ -230,6 +232,14 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
     "Install-wide setup progress, system administrators only.",
   "passwordChange:changeMyPassword":
     "Changes the caller's own password; it takes no user id (passwordChange.test.ts).",
+  "mcp:serve":
+    "Serves one MCP message to the holder of a personal access token, over exactly that owner's scoped snapshot; what it reads is pinned in mcp.test.ts.",
+  "mcp:refuseMethod": "Answers GET and DELETE with 405; it reads nothing.",
+  "mcpTokens:list": "Lists the caller's own MCP tokens, never a token or hash.",
+  "mcpTokens:create":
+    "Creates a token for the caller's own account; what it reads is pinned in mcp.test.ts.",
+  "mcpTokens:revoke":
+    "Revokes only the caller's own token; anyone else's reads as not found (mcpTokens.test.ts).",
 };
 const HISTORY_LISTS = [
   api.history.flights,
@@ -961,6 +971,13 @@ const CASES: Case[] = [
     "the install's branding images",
     () => ({}),
   ).refuses(ADMIN),
+  callQuery(api.mcpSettings.status, "the MCP switch", () => ({})).refuses(
+    ADMIN,
+  ),
+  callMutation(api.mcpSettings.save, "the MCP switch", () => ({
+    enabled: true,
+    version: 0,
+  })).refuses(ADMIN),
 ];
 
 const ATTACKERS = [

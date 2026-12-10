@@ -1,6 +1,7 @@
 /**
  * Responsibility: Reads the stored Ask AI row and the monthly ledger, and
- *   decides whether the saved key may be used.
+ *   decides whether the saved key may be used and what of that a member who
+ *   is no administrator may learn.
  * Layer: Server. Convex reads only; checks no access.
  * Dependencies: convex/_generated, convex/secrets (types),
  *   src/domain/assistantSettings.
@@ -15,6 +16,8 @@ import type { SecretContext } from "./secrets";
 import {
   DEFAULT_ASSISTANT_SETTINGS,
   assistantBaseUrl,
+  isApiRoot,
+  type AssistantAvailability,
   type AssistantSettings,
 } from "../src/domain/assistantSettings";
 
@@ -67,6 +70,25 @@ export function keyMatches(
     row.keyProvider === settings.provider &&
     row.keyBaseUrl === assistantBaseUrl(settings),
   );
+}
+
+/**
+ * What a member who is no administrator may learn: that questions would be
+ * admitted (switched on, a key saved for the provider and API root in force,
+ * and that root a public https address, as admission checks) and the
+ * provider's id.
+ *
+ * @param stored - The row and settings from {@link readAssistant}.
+ * @returns On with the provider's id, or off; never the address, model,
+ *   prices, cap, spend or any part of the key.
+ */
+export function availabilityOf(stored: StoredAssistant): AssistantAvailability {
+  const { settings } = stored;
+  const usable =
+    settings.enabled &&
+    keyMatches(stored) &&
+    isApiRoot(assistantBaseUrl(settings));
+  return usable ? { on: true, provider: settings.provider } : { on: false };
 }
 
 /**

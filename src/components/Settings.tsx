@@ -9,10 +9,10 @@
  *   costs, emailSettings, memberRole, model, programs, recordsDay,
  *   recordsSettings, recordsTimeZone, settingsAnchors), the
  *   panels it embeds (./AddressVerificationSettings, ./AircraftSpruce,
- *   ./ChangePassword, ./DemoBackup, ./DeviceAlerts, ./EmailSendingSettings,
- *   ./ExpiringDates, ./FaaKeySettings, ./Fleet, ./LargeText,
- *   ./SettingsExtracts, ./SettingsOrganization, ./SettingsSystem,
- *   ./TrackingSettings, ./UserProfile),
+ *   ./AssistantSettings, ./ChangePassword, ./DemoBackup, ./DeviceAlerts,
+ *   ./EmailSendingSettings, ./ExpiringDates, ./FaaKeySettings, ./Fleet,
+ *   ./LargeText, ./McpConnections, ./SettingsExtracts, ./SettingsOrganization,
+ *   ./SettingsSystem, ./TrackingSettings, ./UserProfile),
  *   ./SettingsBlock, ./useDeploymentFeatures, ./design, ./ui,
  *   src/styles/screens/settings.css.
  *
@@ -98,6 +98,8 @@ import { AircraftSpruceAccount } from "./AircraftSpruce";
 import { FaaKeySettings } from "./FaaKeySettings";
 import { AddressVerificationSettings } from "./AddressVerificationSettings";
 import { TrackingSettings } from "./TrackingSettings";
+import { AssistantSettings } from "./AssistantSettings";
+import { McpConnectionsBlock, McpSwitchBlock } from "./McpConnections";
 import { DemoBackup } from "./DemoBackup";
 import { DeviceAlertsBlock } from "./DeviceAlerts";
 import { LargeTextBlock } from "./LargeText";
@@ -284,6 +286,7 @@ function AccountSection({
       <Group>
         <PasswordBlock onChanged={onPasswordChanged} />
         <CertificationsBlock s={s} />
+        <McpConnectionsBlock />
         <HelpBlock />
       </Group>
     </Section>
@@ -845,6 +848,9 @@ function SystemSection({ features }: { features: DeploymentFeatures }) {
       </Group>
       <OutsideServicesGroup email={email} />
       <Group>
+        <McpSwitchBlock />
+      </Group>
+      <Group>
         <ExpiringDates scope="system" />
       </Group>
       <Group>
@@ -857,8 +863,8 @@ function SystemSection({ features }: { features: DeploymentFeatures }) {
   );
 }
 
-// The outside services this install uses, one row each in one card, so the
-// four read as the same kind of setting.
+// The outside services this install uses, one row each in one card, so they
+// read as the same kind of setting.
 function OutsideServicesGroup({
   email,
 }: {
@@ -875,6 +881,9 @@ function OutsideServicesGroup({
       <EmailSendingSettings email={email} />
       <Embed>
         <TrackingSettings />
+      </Embed>
+      <Embed>
+        <AssistantSettings />
       </Embed>
     </Group>
   );

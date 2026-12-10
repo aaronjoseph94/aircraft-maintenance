@@ -18,6 +18,7 @@ import {
   ASSISTANT_UNAVAILABLE_MESSAGE,
   DEFAULT_ASSISTANT_SETTINGS,
 } from "../domain/assistantSettings";
+import { MCP_NEEDS_LIVE_ACCOUNT } from "../domain/mcpTokens";
 import { PRIVACY_TEMPLATE, TERMS_TEMPLATE } from "../domain/legalTemplates";
 import { LEGAL_PUBLISH_NEEDS_SERVER } from "../domain/legalTexts";
 import {
@@ -1334,6 +1335,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       nearCap: false,
       month: capMonth(Date.now()),
     }),
+    assistantAvailability: async () => ({ on: false }),
     askAssistant: async () => {
       throw Error(ASSISTANT_UNAVAILABLE_MESSAGE);
     },
@@ -1343,6 +1345,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
     updateAssistantKey: async () => {
       throw Error("Connect to the live app to set up Ask AI.");
     },
+    ...demoMcpCalls(),
     changeMyPassword: () => Promise.reject(new Error(DEMO_HAS_NO_PASSWORDS)),
     ...demoBrandingCalls(modify, readFull),
     // The demo log is small, so the whole period is always covered.
@@ -1487,6 +1490,28 @@ function refuseEmailSettings(): Promise<never> {
     ),
   );
 }
+
+function refuseMcp(): Promise<never> {
+  return Promise.reject(new Error(MCP_NEEDS_LIVE_ACCOUNT));
+}
+
+// AI tool connections need an endpoint and a real account, so the demo says
+// they are off and makes no token: its records cannot leave the browser this
+// way, and nothing is queued for later.
+function demoMcpCalls() {
+  return {
+    mcpConnections: async () => ({
+      enabled: false,
+      endpoint: null,
+      tokens: [],
+    }),
+    createMcpToken: refuseMcp,
+    revokeMcpToken: refuseMcp,
+    mcpSettings: async () => ({ enabled: false, version: 0 }),
+    saveMcpSettings: refuseMcp,
+  } satisfies Partial<Backend>;
+}
+
 // Stands in for the server's per-user, per-program alertReads table.
 const ENGINE_TREND_ACTIONS = {
   import: "engineTrend.imported",

@@ -121,9 +121,15 @@ import type {
 } from "../domain/trackingTypes";
 import type {
   AssistantAnswer,
+  AssistantAvailability,
   AssistantSettings,
   AssistantStatus,
 } from "../domain/assistantSettings";
+import type {
+  CreatedMcpToken,
+  McpConnections,
+  McpSettings,
+} from "../domain/mcpTokens";
 
 /**
  * Every server read and write the screens make beyond the snapshot. Two
@@ -394,6 +400,17 @@ export interface Backend {
    */
   assistantStatus(): Promise<AssistantStatus>;
   /**
+   * Whether Ask AI can answer a question now and, only then, which provider
+   * receives it. Any signed-in member may ask: the answer is "off" (always,
+   * for an owner or board account), or "on" with the provider's id, and holds
+   * no address, model, price, cap, spend or key state. The demo is always
+   * off.
+   *
+   * @returns The answer. Needs a connection: offline it rejects, and a caller
+   *   that has no answer offers no Ask AI.
+   */
+  assistantAvailability(): Promise<AssistantAvailability>;
+  /**
    * System administrators: switches Ask AI on or off and sets the provider,
    * model, monthly cap and prices. Writes an `assistant.settings.updated`
    * row. The demo refuses.
@@ -408,6 +425,51 @@ export interface Backend {
    * @param input - The key and the settings version.
    */
   updateAssistantKey(input: { key: string; version: number }): Promise<unknown>;
+  /**
+   * The signed-in person's AI tool connections (MCP): whether a system
+   * administrator allows them, the endpoint URL and the person's unrevoked
+   * tokens, never a token itself. The demo has none and says they are off.
+   */
+  mcpConnections(): Promise<McpConnections>;
+  /**
+   * Creates an AI tool token for the signed-in person and writes a
+   * `user.mcp_token_created` row without the token. Online only and called
+   * directly, never queued, so a token is never kept on the device; refused
+   * in the demo.
+   *
+   * @param name - What the person calls the tool it connects, 1 to 60
+   *   characters.
+   * @returns The token, the only time it is ever returned.
+   * @throws ConvexError "AI tool connections (MCP) are turned off for this
+   *   deployment."; "Name the connection in 1–60 characters."; "Too many
+   *   tokens created. Try again in an hour."; "You can have 5 active tokens.
+   *   Revoke one first."; in the demo, "AI tool connections need a real
+   *   account on a live deployment; the demo has none."
+   */
+  createMcpToken(name: string): Promise<CreatedMcpToken>;
+  /**
+   * Revokes one of the signed-in person's AI tool tokens and writes a
+   * `user.mcp_token_revoked` row. Online only; refused in the demo.
+   *
+   * @param id - The token's id, as {@link Backend.mcpConnections} gives it.
+   * @throws ConvexError "Token not found." for an id that is not the
+   *   person's, not a token or already revoked.
+   */
+  revokeMcpToken(id: string): Promise<null>;
+  /**
+   * What a system administrator sees as the AI tool connections switch.
+   * Off, at version 0, until it is first saved; the demo always answers so.
+   */
+  mcpSettings(): Promise<McpSettings>;
+  /**
+   * System administrators: turns AI tool connections on or off and writes an
+   * `mcp.settings.updated` row. Online only; refused in the demo.
+   *
+   * @param input - The switch, with the version it was loaded with.
+   * @throws ConvexError "Administrator permission required."; the stale
+   *   record message for an old version.
+   */
+  saveMcpSettings(input: McpSettings): Promise<null>;
   /**
    * Changes the signed-in user's own password. Keeps this session, ends the
    * user's other sessions and forgets every device alerted for them. Online
@@ -1228,6 +1290,7 @@ export function convexBackend(client: ConvexReactClient): Backend {
     ...bindProgramCalls(client),
     ...bindTrackingCalls(client),
     ...bindAssistantCalls(client),
+    ...bindMcpCalls(client),
     ...bindPasswordCalls(client),
     ...bindAccountCalls(client),
     ...bindCredentialCalls(client),
@@ -1497,10 +1560,22 @@ function bindAssistantCalls(client: ConvexReactClient) {
     askAssistant: (question) =>
       client.action(api.assistant.ask, inProgram({ question })),
     assistantStatus: () => client.query(api.assistantSettings.status, {}),
+    assistantAvailability: () =>
+      client.query(api.assistantSettings.availability, {}),
     saveAssistantSettings: (settings) =>
       client.mutation(api.assistantSettings.saveSettings, { settings }),
     updateAssistantKey: (input) =>
       client.action(api.assistantSettings.replaceKey, input),
+  } satisfies Partial<Backend>;
+}
+
+function bindMcpCalls(client: ConvexReactClient) {
+  return {
+    mcpConnections: () => client.query(api.mcpTokens.list, {}),
+    createMcpToken: (name) => client.action(api.mcpTokens.create, { name }),
+    revokeMcpToken: (id) => client.mutation(api.mcpTokens.revoke, { id }),
+    mcpSettings: () => client.query(api.mcpSettings.status, {}),
+    saveMcpSettings: (input) => client.mutation(api.mcpSettings.save, input),
   } satisfies Partial<Backend>;
 }
 

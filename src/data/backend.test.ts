@@ -1179,6 +1179,13 @@ const CASES: Case[] = [
     args: {},
   },
   {
+    method: "assistantAvailability",
+    call: (b) => b.assistantAvailability(),
+    kind: "query",
+    name: "assistantSettings:availability",
+    args: {},
+  },
+  {
     method: "saveAssistantSettings",
     call: (b) => b.saveAssistantSettings(DEFAULT_ASSISTANT_SETTINGS),
     kind: "mutation",
@@ -1191,6 +1198,41 @@ const CASES: Case[] = [
     kind: "action",
     name: "assistantSettings:replaceKey",
     args: { key: "key", version: 2 },
+  },
+  {
+    method: "mcpConnections",
+    call: (b) => b.mcpConnections(),
+    kind: "query",
+    name: "mcpTokens:list",
+    args: {},
+  },
+  {
+    method: "createMcpToken",
+    call: (b) => b.createMcpToken("Desk assistant"),
+    kind: "action",
+    name: "mcpTokens:create",
+    args: { name: "Desk assistant" },
+  },
+  {
+    method: "revokeMcpToken",
+    call: (b) => b.revokeMcpToken("token-1"),
+    kind: "mutation",
+    name: "mcpTokens:revoke",
+    args: { id: "token-1" },
+  },
+  {
+    method: "mcpSettings",
+    call: (b) => b.mcpSettings(),
+    kind: "query",
+    name: "mcpSettings:status",
+    args: {},
+  },
+  {
+    method: "saveMcpSettings",
+    call: (b) => b.saveMcpSettings({ enabled: true, version: 2 }),
+    kind: "mutation",
+    name: "mcpSettings:save",
+    args: { enabled: true, version: 2 },
   },
 ];
 

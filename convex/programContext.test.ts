@@ -1,7 +1,9 @@
 /**
- * Responsibility: Pins the Flight Program context check and what the scoped
- *   loaders read beyond their index: unassigned, removed-component and
- *   settings rows, and the History list's limit and order.
+ * Responsibility: Pins the Flight Program context check, who its role refusal
+ *   refuses (each rule on its own, by role), which groups and aircraft the
+ *   context holds, and what the scoped loaders read beyond their index:
+ *   unassigned, removed-component and settings rows, and the History list's
+ *   limit and order.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/programContext.ts, convex/schema.ts, src/data/demo.ts
  *   (fixture).
@@ -13,14 +15,19 @@ import { convexTest } from "convex-test";
 import { it, expect } from "vitest";
 import { ConvexError } from "convex/values";
 import schema from "./schema";
+import type { Doc } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
 import { demoSnapshot } from "../src/data/demo";
 import {
   AUDIT_LIMIT,
   auditDocs,
   checkContext,
+  context,
   costDocs,
   inspectionDocs,
   managementDocs,
+  roleContext,
+  roleRefusal,
 } from "./programContext";
 
 const modules = import.meta.glob([
@@ -235,4 +242,129 @@ it("keeps the History list to the newest AUDIT_LIMIT rows, each once", async () 
   expect(at[0]).toBe(AUDIT_LIMIT + 9);
   expect(new Set(at).size).toBe(AUDIT_LIMIT);
   expect(at).toEqual([...at].sort((a, b) => b - a));
+});
+
+const OTHER_PROGRAM = "another-program";
+const NO_READ = "Flight Program permission denied.";
+const OWNER_READ_ONLY = "Aircraft owner access is read-only.";
+const BOARD_READ_ONLY = "Board access is read-only.";
+
+// Two programs. PROGRAM holds five groups (the member holds one), the other
+// one group. Each account's stored program is PROGRAM, except `stale`, whose
+// stored program is one it holds no group in.
+async function roleFixture() {
+  const t = convexTest(schema, modules);
+  const s = demoSnapshot();
+  const ids = await t.run(async (ctx) => {
+    await ctx.db.insert("programs", s.programs![0]);
+    await ctx.db.insert("programs", {
+      ...s.programs![0],
+      uuid: OTHER_PROGRAM,
+      name: "Another program",
+    });
+    for (const a of s.aircraft) await ctx.db.insert("aircraft", a);
+    await ctx.db.insert("aircraft", {
+      ...s.aircraft[0],
+      uuid: "elsewhere-aircraft",
+      programUuid: OTHER_PROGRAM,
+    });
+    const group = (
+      name: string,
+      permissions: ("read" | "tracking")[],
+      extra: { owner?: boolean; board?: boolean; programUuid?: string } = {},
+    ) =>
+      ctx.db.insert("groups", {
+        programUuid: PROGRAM,
+        name,
+        aircraftIds: [],
+        permissions,
+        ...extra,
+      });
+    const maintenance = await group("Maintenance", ["read", "tracking"]);
+    const owners = await group("Owners", ["read"], { owner: true });
+    const board = await group("Board", ["read"], { board: true });
+    const trackingOnly = await group("Tracking only", ["tracking"]);
+    await group("Colleagues", ["read"]);
+    await group("Elsewhere", ["read"], { programUuid: OTHER_PROGRAM });
+    const user = (
+      groupIds: (typeof maintenance)[],
+      fields: { isAdmin?: boolean; active?: boolean; program?: string } = {},
+    ) =>
+      ctx.db.insert("users", {
+        name: "User",
+        active: fields.active ?? true,
+        isAdmin: fields.isAdmin ?? false,
+        activeProgramUuid: fields.program ?? PROGRAM,
+        groupIds,
+      });
+    return {
+      member: await user([maintenance]),
+      owner: await user([owners]),
+      board: await user([board]),
+      readless: await user([trackingOnly]),
+      unassigned: await user([]),
+      admin: await user([], { isAdmin: true }),
+      deactivatedAdmin: await user([], { isAdmin: true, active: false }),
+      stale: await user([maintenance], { program: OTHER_PROGRAM }),
+    };
+  });
+  type Who = keyof typeof ids;
+  const as = <T>(who: Who, read: (ctx: QueryCtx, user: Doc<"users">) => T) =>
+    t.run(async (ctx) => read(ctx, (await ctx.db.get(ids[who]))!));
+  // Null for no refusal: a run's result is stored, and undefined is not.
+  const refusalOf = (who: Who) =>
+    as(
+      who,
+      async (ctx, user) => roleRefusal(await roleContext(ctx, user)) ?? null,
+    );
+  return { as, refusalOf };
+}
+
+it.each([
+  ["a member of the program", "member", null],
+  ["a system administrator who holds no read group", "admin", null],
+  ["an aircraft owner", "owner", OWNER_READ_ONLY],
+  ["a board member", "board", BOARD_READ_ONLY],
+  ["a member whose groups give no read permission", "readless", NO_READ],
+  ["an account with no group", "unassigned", NO_READ],
+] as const)("roleRefusal judges %s", async (_who, who, expected) => {
+  const f = await roleFixture();
+  expect(await f.refusalOf(who)).toBe(expected);
+});
+
+// Characterizes current behaviour: the administrator's exemption is redundant
+// for an active account, since programPermission already passes one. Only a
+// deactivated administrator tells it apart, whom the session check stops
+// before the refusal is asked, so this pins the exemption as written.
+it("leaves an administrator to the session check, not the read check", async () => {
+  const f = await roleFixture();
+  expect(await f.refusalOf("deactivatedAdmin")).toBeNull();
+});
+
+it("lists a member's own groups and the active program's others, never another program's", async () => {
+  const f = await roleFixture();
+  const names = (who: "member" | "admin") =>
+    f.as(who, async (ctx, user) =>
+      (await roleContext(ctx, user)).groups.map((g) => g.name).sort(),
+    );
+  expect(await names("member")).toEqual([
+    "Board",
+    "Colleagues",
+    "Maintenance",
+    "Owners",
+    "Tracking only",
+  ]);
+  expect(await names("admin")).toContain("Elsewhere");
+});
+
+it("loads the aircraft of the program the account works in, not the one stored", async () => {
+  const f = await roleFixture();
+  const uuids = await f.as("stale", async (ctx, user) =>
+    (await context(ctx, user)).aircraft.map((a) => a.uuid).sort(),
+  );
+  expect(uuids).toEqual(
+    demoSnapshot()
+      .aircraft.map((a) => a.uuid)
+      .sort(),
+  );
 });

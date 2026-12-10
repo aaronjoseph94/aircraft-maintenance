@@ -181,5 +181,6 @@ Each standing decision has a record in [`adr/`](adr/):
 | [0022](adr/0022-maintenance-may-override-a-grounded-aircraft.md)        | Maintenance may override a grounded aircraft, and the program is told    |
 | [0023](adr/0023-flight-tracking-cap-set-in-settings.md)                 | The flight tracking cap is set in Settings, up to $200                   |
 | [0024](adr/0024-ask-ai-sends-questions-to-an-outside-provider.md)       | Ask AI sends questions to an outside provider, under a cap               |
+| [0025](adr/0025-read-only-mcp-server-with-personal-access-tokens.md)    | A read-only AI tool endpoint, opened with personal access tokens         |
 
 There is no ADR-0010.

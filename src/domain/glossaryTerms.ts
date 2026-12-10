@@ -79,6 +79,12 @@ const ENTRIES = {
     definition:
       "The aircraft cannot fly until a part arrives. A parts request marked AOG is the most urgent kind.",
   },
+  "ask-ai": {
+    term: "Ask AI",
+    topic: "app",
+    definition:
+      "A sidebar in the top bar that searches your records as you type and, once a system administrator switches it on, answers a typed question from the user guide and your own records. It only reads, and an answer can be wrong, so check the record.",
+  },
   ata: {
     term: "ATA chapter",
     topic: "records",
@@ -255,6 +261,13 @@ const ENTRIES = {
     definition:
       "The written record of maintenance work in the aircraft's paper logbook, signed by the mechanic. The app prepares the wording; the signed logbook is the official record.",
   },
+  mcp: {
+    term: "MCP",
+    topic: "app",
+    longForm: "Model Context Protocol",
+    definition:
+      "A standard way for an AI tool on your computer to read your records, and only read them, with a [personal access token](personal-access-token). A system administrator has to turn it on first.",
+  },
   mel: {
     term: "MEL",
     topic: "limits",
@@ -297,6 +310,12 @@ const ENTRIES = {
     topic: "people",
     definition:
       "A named set of things people may do, such as log flights or sign off maintenance, on some or all aircraft of a [Flight Program](flight-program).",
+  },
+  "personal-access-token": {
+    term: "Personal access token",
+    topic: "app",
+    definition:
+      "A secret that lets one AI tool read your records as you, shown once when you make it. It stops after 90 days, when you revoke it, or when you change your password.",
   },
   placard: {
     term: "Placard",

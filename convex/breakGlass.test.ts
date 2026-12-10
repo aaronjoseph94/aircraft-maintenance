@@ -85,6 +85,7 @@ it("resets an active administrator's password and records it as the deploy, with
   expect(JSON.parse(resets[0].after!)).toEqual({
     signInLockoutCleared: true,
     sessionsEnded: 0,
+    mcpTokensRevoked: 0,
   });
   const written = JSON.stringify(rows);
   expect(written).not.toContain(NEW_PASSWORD);
@@ -115,6 +116,38 @@ it("signs the administrator out everywhere and no one else", async () => {
       .unique(),
   );
   expect(JSON.parse(row!.after!)).toMatchObject({ sessionsEnded: 2 });
+});
+
+// AI tool tokens carry no session, so signing the administrator out does not
+// end them (ADR-0025).
+it("revokes the administrator's AI tool tokens and no one else's, and records the count", async () => {
+  const t = convexTest(schema, modules);
+  const root = await createAccountFor(t, ROOT, { isAdmin: true });
+  const other = await createAccountFor(t, "other@example.test", {});
+  await addToken(t, root, "live-one");
+  await addToken(t, root, "live-two");
+  await addToken(t, root, "earlier", REVOKED_EARLIER);
+  await addToken(t, other, "theirs");
+
+  await reset(t, ROOT);
+
+  const revoked = await revokedAtByName(t);
+  expect(revoked["live-one"]).toEqual(expect.any(Number));
+  expect(revoked["live-two"]).toEqual(expect.any(Number));
+  expect(revoked.earlier).toBe(REVOKED_EARLIER);
+  expect(revoked.theirs).toBeUndefined();
+  const [row] = await t.run((ctx) => ctx.db.query("audit").collect());
+  expect(JSON.parse(row.after!)).toMatchObject({ mcpTokensRevoked: 2 });
+});
+
+it("leaves the tokens live when the reset is refused", async () => {
+  const t = convexTest(schema, modules);
+  const root = await createAccountFor(t, ROOT, { isAdmin: true });
+  await addToken(t, root, "live-one");
+
+  await refusal(reset(t, ROOT, "short"));
+
+  expect((await revokedAtByName(t))["live-one"]).toBeUndefined();
 });
 
 it("refuses an unknown email, a non-administrator, an inactive administrator and a weak password, changing nothing", async () => {
@@ -191,6 +224,30 @@ it("sets a password past the store's guard only in breakGlass.ts and passwordCha
     "./passwordChange.ts",
   ]);
 });
+
+const REVOKED_EARLIER = 1_234;
+
+function addToken(
+  t: Deployment,
+  userId: Id<"users">,
+  name: string,
+  revokedAt?: number,
+) {
+  return t.run((ctx) =>
+    ctx.db.insert("mcpTokens", {
+      userId,
+      name,
+      hash: name.padEnd(64, "0"),
+      expiresAt: Date.now() + 86_400_000,
+      ...(revokedAt === undefined ? {} : { revokedAt }),
+    }),
+  );
+}
+
+async function revokedAtByName(t: Deployment) {
+  const rows = await t.run((ctx) => ctx.db.query("mcpTokens").collect());
+  return Object.fromEntries(rows.map((row) => [row.name, row.revokedAt]));
+}
 
 async function createAccountFor(
   t: Deployment,

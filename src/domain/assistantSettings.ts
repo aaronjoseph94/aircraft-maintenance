@@ -1,6 +1,7 @@
 /**
  * Responsibility: Ask AI's deployment-wide settings: their shape and limits,
- *   the defaults, the key's format, and what the change log records.
+ *   the defaults, the key's format, what the change log records, and what a
+ *   member who is no administrator may learn of them.
  * Layer: Domain. Pure rules shared by Settings and Convex; no I/O.
  * Dependencies: zod, ./assistantCap, ./assistantProviders.
  *
@@ -86,6 +87,15 @@ export interface AssistantStatus {
   /** The cap month, YYYY-MM. */
   month: string;
 }
+
+/**
+ * What a member Ask AI would answer may learn about it: whether a question
+ * can be answered now and, only then, which provider receives it. The
+ * provider is named by id; no address, model, price, cap, spend or key state
+ * is part of it, so the whole answer is "on and where", or "off".
+ */
+export type AssistantAvailability =
+  { on: false } | { on: true; provider: AssistantProvider };
 
 /** What Ask AI answers a question with. */
 export interface AssistantAnswer {

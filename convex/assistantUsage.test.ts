@@ -4,7 +4,8 @@
  *   per-person hourly and daily limits, the monthly cap (below, at, over,
  *   and $0), and the metering of each call into a row per month, Flight
  *   Program and person at its model's prices, rounded up, and the signal
- *   that a question must stop.
+ *   that a question must stop, and that what members may read about Ask AI
+ *   being on agrees with what admission lets through.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/assistantUsage.ts, convex/_generated, src/domain
  *   (assistantCap, assistantSettings), tests/fixtures (assistantWorld,
@@ -14,7 +15,7 @@
  * also failing, so a reordered check changes the message and fails a test.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import {
   admit as admitFunction,
   record as recordFunction,
@@ -54,6 +55,15 @@ const WRONG_PROGRAM =
   "Flight Program changed. Reopen the form in the correct program.";
 const OWNER_READ_ONLY = "Aircraft owner access is read-only.";
 const BOARD_READ_ONLY = "Board access is read-only.";
+const ROLE_REFUSALS = [NO_PROGRAM, OWNER_READ_ONLY, BOARD_READ_ONLY];
+const ALL_ROLES: Role[] = [
+  "admin",
+  "pilot",
+  "untracked",
+  "owner",
+  "board",
+  "outsider",
+];
 // The limits written out, so changing one fails a test.
 const HOURLY_LIMIT = 20;
 const DAILY_LIMIT = 100;
@@ -146,30 +156,37 @@ async function seedUnsafeRoot() {
 }
 
 // A person with no group, or with one group in `programUuid` that gives only
-// `permissions`.
+// `permissions`, and, with `ownerIn`, also an aircraft-owner group there. They
+// work in `activeProgramUuid`, which is `programUuid` unless given.
 async function newPerson(fields: {
   isAdmin?: boolean;
   programUuid?: string;
   permissions?: Permission[];
+  ownerIn?: string;
+  activeProgramUuid?: string;
 }) {
   const ids = await world.t.run(async (ctx) => {
-    const groupIds = fields.permissions
-      ? [
-          await ctx.db.insert("groups", {
-            programUuid: fields.programUuid ?? PROGRAM,
-            name: "newcomer group",
-            aircraftIds: [],
-            permissions: fields.permissions,
-          }),
-        ]
-      : [];
+    const group = (programUuid: string, extra: { owner?: boolean }) =>
+      ctx.db.insert("groups", {
+        programUuid,
+        name: "newcomer group",
+        aircraftIds: [],
+        permissions: extra.owner ? ["read"] : (fields.permissions ?? []),
+        ...extra,
+      });
+    const groupIds = [
+      ...(fields.permissions
+        ? [await group(fields.programUuid ?? PROGRAM, {})]
+        : []),
+      ...(fields.ownerIn ? [await group(fields.ownerIn, { owner: true })] : []),
+    ];
     const userId = await ctx.db.insert("users", {
       active: true,
       isAdmin: fields.isAdmin === true,
       name: "newcomer",
       email: "newcomer@example.test",
       groupIds,
-      activeProgramUuid: fields.programUuid,
+      activeProgramUuid: fields.activeProgramUuid ?? fields.programUuid,
     });
     const session = await ctx.db.insert("authSessions", {
       userId,
@@ -377,6 +394,107 @@ describe("the order of the admission checks", () => {
     await setRate("pilot", "hour", HOURLY_LIMIT);
     await setRate("pilot", "day", DAILY_LIMIT);
     await expectRefusedWithoutSpendingAUse(() => admit("pilot"), HOUR_MESSAGE);
+  });
+});
+
+describe("availability beside admission", () => {
+  const available = async () =>
+    (await world.as("pilot").query(api.assistantSettings.availability, {})).on;
+
+  it("is on exactly when a question gets past the off checks", async () => {
+    expect(await available()).toBe(false);
+    await expect(admit("pilot")).rejects.toThrow(ASSISTANT_OFF_MESSAGE);
+    await saveAssistantSettings(world, { enabled: true });
+    expect(await available()).toBe(false);
+    await expect(admit("pilot")).rejects.toThrow(ASSISTANT_OFF_MESSAGE);
+    await saveAssistantKey(world);
+    expect(await available()).toBe(true);
+    await expect(admit("pilot")).resolves.toBeDefined();
+    await saveAssistantSettings(world, { enabled: false });
+    expect(await available()).toBe(false);
+    await expect(admit("pilot")).rejects.toThrow(ASSISTANT_OFF_MESSAGE);
+  });
+
+  it("is off for a root that is no public https address, as admission is", async () => {
+    await seedUnsafeRoot();
+    expect(await available()).toBe(false);
+    await expect(admit("pilot")).rejects.toThrow(ASSISTANT_BASE_URL_MESSAGE);
+  });
+
+  // With Ask AI on for everyone, an account is told it is off exactly when
+  // admission refuses it for its role, whichever refusal that is.
+  it("is off for every account admission refuses for its role, and for no other", async () => {
+    await switchAssistantOn(world);
+    const accounts = [
+      ...ALL_ROLES.map((role) => ({
+        who: role,
+        caller: world.as(role),
+        programUuid: role === "outsider" ? OTHER_PROGRAM : PROGRAM,
+      })),
+      {
+        who: "read permission missing",
+        caller: await newPerson({
+          programUuid: PROGRAM,
+          permissions: ["tracking"],
+        }),
+        programUuid: PROGRAM,
+      },
+      { who: "no group", caller: await newPerson({}), programUuid: undefined },
+    ];
+    const verdicts: Record<string, { refused: boolean; on: boolean }> = {};
+    for (const { who, caller, programUuid } of accounts) {
+      const refused = await caller
+        .mutation(internal.assistantUsage.admit, {
+          programUuid,
+          question: QUESTION,
+        })
+        .then(
+          () => false,
+          (e: Error) => ROLE_REFUSALS.some((m) => e.message.includes(m)),
+        );
+      const answer = await caller.query(api.assistantSettings.availability, {});
+      verdicts[who] = { refused, on: answer.on };
+    }
+    expect(
+      Object.entries(verdicts).filter(([, v]) => v.refused === v.on),
+    ).toEqual([]);
+    expect(
+      Object.entries(verdicts)
+        .filter(([, v]) => v.refused)
+        .map(([who]) => who)
+        .sort(),
+    ).toEqual(["board", "no group", "owner", "read permission missing"]);
+  });
+
+  // The answer turns on the account's role in the program it works in, not on
+  // a program the caller names: an owner in one program and an ordinary
+  // member in another is told off in the first and on in the second, and
+  // admission refuses and admits them the same way.
+  it("follows the program an account works in, for an owner in one and a member in another", async () => {
+    await switchAssistantOn(world);
+    const workingIn = (activeProgramUuid: string) =>
+      newPerson({
+        programUuid: OTHER_PROGRAM,
+        permissions: ["read", "tracking"],
+        ownerIn: PROGRAM,
+        activeProgramUuid,
+      });
+    const owner = await workingIn(PROGRAM);
+    const member = await workingIn(OTHER_PROGRAM);
+    const answer = (caller: typeof owner) =>
+      caller.query(api.assistantSettings.availability, {});
+    const admitIn = (caller: typeof owner, programUuid: string) =>
+      caller.mutation(internal.assistantUsage.admit, {
+        programUuid,
+        question: QUESTION,
+      });
+    expect(await answer(owner)).toStrictEqual({ on: false });
+    await expect(admitIn(owner, PROGRAM)).rejects.toThrow(OWNER_READ_ONLY);
+    expect(await answer(member)).toStrictEqual({
+      on: true,
+      provider: "anthropic",
+    });
+    await expect(admitIn(member, OTHER_PROGRAM)).resolves.toBeDefined();
   });
 });
 

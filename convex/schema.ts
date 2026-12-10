@@ -1019,6 +1019,30 @@ export default defineSchema({
     outputTokens: v.number(),
     costMicros: v.number(),
   }).index("month", ["month", "programUuid", "userId"]),
+  // The one MCP row (convex/mcpSettings.ts): whether a system administrator
+  // allows AI tool connections. No row means off.
+  mcpSettings: defineTable({
+    enabled: v.boolean(),
+    version: v.number(),
+    updatedAt: v.number(),
+  }),
+  // Personal access tokens for AI tool connections (convex/mcpTokens.ts).
+  // Only each token's SHA-256 (hex) is kept, never the token. Revoked rows
+  // stay, with the time, as the record of what could read and until when.
+  mcpTokens: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    hash: v.string(),
+    expiresAt: v.number(),
+    lastUsedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("hash", ["hash"])
+    // Both read only unrevoked rows (revokedAt equal to undefined), which a
+    // person's expired-but-unrevoked tokens keep few, so no revocation path
+    // scans the revoked history that grows with every create and revoke.
+    .index("user", ["userId", "revokedAt"])
+    .index("revoked", ["revokedAt"]),
 });
 
 /** A table of one setting's versions, read newest first by `version`. */

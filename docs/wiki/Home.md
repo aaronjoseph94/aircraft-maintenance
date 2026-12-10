@@ -41,6 +41,7 @@ Every page is listed in [All pages](_Sidebar.md).
 | Do the work and sign it                | [Work orders](Work-Orders.md), [costs](Work-Order-Costs.md), [Job cards](Job-Cards.md), [signoff rules](Job-Card-Signoff-Rules.md), [logbook entries](Logbook-Entries.md)               |
 | Manage stock and buy parts             | [Inventory](Inventory-and-Parts-Requests.md), [labels and scanning](Stock-Labels-and-Scanning.md), [Receive parts](Receive-Parts.md), [Purchase orders](Purchase-Orders-and-Vendors.md) |
 | Export records, see history            | [Records package](Records-Package-and-Exports.md), [Change history](Change-History.md), [Weekly summary](Weekly-Summary.md), [Reference library](Reference-Library.md)                  |
+| Search the records, or ask a question  | [Ask AI](Ask-AI.md)                                                                                                                                                                     |
 | Add people and aircraft                | [Administration](Administration.md), [Aircraft setup and transfers](Administration-Aircraft-and-Transfers.md), [Settings](Settings.md)                                                  |
 | Work with no signal                    | [Offline](Offline.md), [What the device keeps](Offline-Device-Data.md), [When the settings change](Install-Settings-Changes.md), [Alerts](Alerts.md)                                    |
 | Fix a problem                          | [Troubleshooting](Troubleshooting.md), [Files and photos](Troubleshooting-Files.md), [FAQ](FAQ.md)                                                                                      |
@@ -125,7 +126,8 @@ back to the program they were made in.
 Most lists have a search box above them, such as **Search flights** or
 **Search alerts**. Type part of a registration or title, and the list
 narrows as you type. The Overview and the Aircraft page have no search box;
-they show 10 aircraft a page.
+they show 10 aircraft a page. To search every kind of record at once, choose
+**Ask AI**, the speech bubble in the top bar ([Ask AI](Ask-AI.md)).
 
 ![Searching alerts for N206DF](images/home-search.png)
 
