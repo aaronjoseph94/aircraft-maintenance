@@ -628,9 +628,13 @@ describe("ask: who may ask", () => {
 
   it.each<[string, Role, string]>([
     ["an aircraft owner", "owner", OWNER_READ_ONLY],
-    ["a board member", "board", BOARD_READ_ONLY],
+    [
+      "a member whose only group is a retired board group",
+      "retiredBoard",
+      NO_READ,
+    ],
   ])(
-    "refuses %s with the read-only text when earlier turns come with the question",
+    "refuses %s with its own text when earlier turns come with the question",
     async (_who, role, message) => {
       const stub = stubModel([{ text: "x" }]);
       await expectRefused(ask(role, QUESTION, PROGRAM, EARLIER), message);

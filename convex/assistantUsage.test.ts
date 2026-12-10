@@ -493,7 +493,7 @@ describe("the order of the admission checks", () => {
     });
     const attempts: [() => Promise<unknown>, string][] = [
       [() => admit("owner", { history: FOUR_TURNS }), OWNER_READ_ONLY],
-      [() => admit("board", { history: FOUR_TURNS }), BOARD_READ_ONLY],
+      [() => admit("retiredBoard", { history: FOUR_TURNS }), NO_PROGRAM],
       [
         () =>
           withoutRead.mutation(internal.assistantUsage.admit, {
