@@ -10,7 +10,7 @@
  *   ./recordsZone, ./costLedger, ./workingSet, ./historyWindow,
  *   ./windowedPurchasing, ./settingVersions, ./trackingSnapshot, src/domain
  *   (model, programs, retention, flightSubmission, flightReview, flightTypes,
- *   installProfile, ownerView, boardView, costs, deferrals, requiredParts,
+ *   installProfile, ownerView, costs, deferrals, requiredParts,
  *   rejection, aircraftStatus).
  */
 import { v } from "convex/values";
@@ -54,7 +54,6 @@ import { aircraftFileList } from "./aircraftFiles";
 import { evidenceByCard, inventoryFilesByItem } from "./fileColumns";
 import { faaCredentialStatus } from "./faaCredentials";
 import { scheduleUrgentAlerts } from "./urgentAlerts";
-import { recordsDate } from "./recordsZone";
 import { latestVersion } from "./settingVersions";
 import { programUsers } from "./memberships";
 import { flightFields, operationValidator } from "./validators";
@@ -82,16 +81,7 @@ import {
   ownerPortalAircraft,
   ownerPortalFiles,
 } from "../src/domain/ownerView";
-import {
-  boardCostPeriods,
-  boardCostTotals,
-  isBoardView,
-} from "../src/domain/boardView";
-import { ledgerTotals } from "../src/domain/costs/ledger";
-import type { Period } from "../src/domain/costs/period";
-import { ledgerRowsOf } from "./costLedger";
-import { budgetAndSettingsDocs, reviewReplayDocs } from "./workingSet";
-import { latestCopy } from "./backups";
+import { reviewReplayDocs } from "./workingSet";
 import { earliestLocalDate } from "../src/domain/aircraftStatus";
 import {
   deferCommandSchema,
@@ -120,10 +110,10 @@ type Ctx = QueryCtx | MutationCtx;
  *
  * @returns null without an active account and session. An aircraft owner
  *   gets the owner whitelist, with file links only for their aircraft's
- *   photo and documents; a board member the board whitelist, with the newest
- *   off-site backup's time; a user who is both, the two side by side.
- *   The view is known from the groups before any record is read, so a
- *   reduced view reads only what its whitelists are built from.
+ *   photo and documents. The view is known from the groups before any record
+ *   is read, so the owner view reads only what its whitelist is built from.
+ *   A member whose only groups are retired board groups gets what a member
+ *   with no group gets (ADR-0026).
  * @throws {z.ZodError} When a stored payload no longer parses.
  */
 export const snapshot = query({
@@ -167,13 +157,9 @@ export async function identitySnapshot(
 ): Promise<Snapshot> {
   const state = await context(ctx, identity.user);
   const now = Date.now();
-  if (!isOwnerView(state) && !isBoardView(state))
-    return workspaceSnapshot(ctx, identity, state, now);
-  // The board's "this year" and "this quarter" turn over at the program's
-  // midnight, not the server's UTC one.
-  const today = await recordsDate(ctx, now);
-  const records = await reducedViewRecords(ctx, identity, state, now, today);
-  return addReducedViewExtras(ctx, workspaceWindow(records, now, today));
+  if (!isOwnerView(state)) return workspaceSnapshot(ctx, identity, state, now);
+  const records = await ownerViewRecords(ctx, identity, state, now);
+  return addOwnerViewExtras(ctx, workspaceWindow(records, now));
 }
 
 /**
@@ -397,14 +383,10 @@ export const saveDiscrepancyParts = mutation({
     }),
 });
 
-// A reduced view is already its whitelist, so only what is named here is
-// added: the backup time for the board, and for an owner the photo flag and
-// the documents of the aircraft their owner groups name. No file carries a
-// link (convex/fileLinks.ts issues them on request).
-async function addReducedViewExtras(ctx: QueryCtx, snapshot: Snapshot) {
-  if (isBoardView(snapshot))
-    snapshot.offsiteBackupAt = (await latestCopy(ctx))?.completedAt;
-  if (!isOwnerView(snapshot)) return snapshot;
+// The owner view is already its whitelist, so only what is named here is
+// added: the photo flag and the documents of the aircraft their owner groups
+// name. No file carries a link (convex/fileLinks.ts issues them on request).
+async function addOwnerViewExtras(ctx: QueryCtx, snapshot: Snapshot) {
   const owned = ownerPortalAircraft(snapshot);
   const withPhotos = await withPhotoFlags(ctx, owned);
   snapshot.aircraft = snapshot.aircraft.map(
@@ -452,17 +434,15 @@ async function workspaceSnapshot(
   return snapshot;
 }
 
-// What the owner and board whitelists are built from. They show aircraft
-// status only (no flights, change log, plans, templates, purchasing, files or
-// other people), so none of that is read, and of problem reports and work
-// orders only what the window can keep. The board's cost totals come from
-// the cost ledger and the budgets.
-async function reducedViewRecords(
+// What the owner whitelist is built from. It shows aircraft status only (no
+// flights, change log, plans, templates, purchasing, files or other people),
+// so none of that is read, and of problem reports and work orders only what
+// the window can keep.
+async function ownerViewRecords(
   ctx: QueryCtx,
   { user, session }: Identity,
   state: ProgramState,
   now: number,
-  today: string,
 ): Promise<Snapshot> {
   const program = activeProgram(state);
   const aircraft = state.aircraft;
@@ -479,42 +459,9 @@ async function reducedViewRecords(
       await airworthinessDocs(ctx, aircraft),
     ),
     workOrders: decode("workOrders", history.workOrders),
-    ...(isBoardView(state) && program
-      ? await boardCosts(ctx, state, program, today)
-      : {}),
     inspections: await inspectionDocs(ctx, aircraft, management),
     management: decode("management", management),
     aircraft: withProgramNames(state),
-  };
-}
-
-// Each aircraft's spend this quarter and year, summed from its cost ledger
-// rows of the year (one range per aircraft, ADR-0013), against the budgets:
-// the board reads no job card, parts request or work-order cost record.
-async function boardCosts(
-  ctx: QueryCtx,
-  state: ProgramState,
-  program: string,
-  today: string,
-): Promise<Pick<Snapshot, "costs" | "boardCosts">> {
-  const { wholeYear } = boardCostPeriods(today);
-  const rows = new Map(
-    await Promise.all(
-      state.aircraft.map(
-        async (a) =>
-          [
-            a.uuid,
-            await ledgerRowsOf(ctx, program, a.uuid, wholeYear),
-          ] as const,
-      ),
-    ),
-  );
-  const costs = decode("costs", await budgetAndSettingsDocs(ctx, program));
-  const spend = (aircraftUuid: string, period: Period) =>
-    ledgerTotals(rows.get(aircraftUuid) ?? [], period).totalCents;
-  return {
-    costs,
-    boardCosts: boardCostTotals({ ...state, costs }, today, spend),
   };
 }
 

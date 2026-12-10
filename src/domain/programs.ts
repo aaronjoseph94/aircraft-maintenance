@@ -3,7 +3,7 @@
  *   active one, their permissions in it, and the snapshot they may read.
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: src/domain/model.ts (types and `readsProgram`), management.ts
- *   and expiringItems.ts (types), adOwnership.ts, boardView.ts, reducedViews.ts,
+ *   and expiringItems.ts (types), adOwnership.ts, ownerView.ts,
  *   partsRequests.ts, requiredParts.ts, rejection.ts, trackingAccess.ts.
  *
  * The snapshot query and the demo adapter both send scopedSnapshot(), so what
@@ -23,8 +23,7 @@ import {
 } from "./model";
 import type { ManagedRecord } from "./management";
 import type { ExpiringItem } from "./expiringItems";
-import { isBoardView } from "./boardView";
-import { reducedSnapshot } from "./reducedViews";
+import { isOwnerView, ownerSnapshot } from "./ownerView";
 import { Rejection } from "./rejection";
 import { scopeTracking } from "./trackingAccess";
 
@@ -50,12 +49,11 @@ const PROGRAM_ADMIN_AUDIT_ACTIONS: readonly string[] = [
 ];
 
 type CostRecord = NonNullable<Snapshot["costs"]>[number];
-// Who is reading: board members get money for their aircraft only.
+// Who is reading, and which aircraft they may read.
 interface CostScope {
   active: string | undefined;
   ids: Set<string>;
   admin: boolean;
-  money: boolean;
 }
 /** Finds a managed record by kind and uuid: the first, as `find` would. */
 type FindRecord = (kind: string, uuid: string) => ManagedRecord | undefined;
@@ -120,8 +118,8 @@ export function programIds(user: Member, groups: Group[]) {
 
 /**
  * The user's groups with read access in the active Flight Program: the groups
- * that decide whether they get a reduced view (owner portal, board view). A
- * retired board group never reads (`readsProgram`), so it is not among them.
+ * that decide whether they get the owner portal. A retired board group never
+ * reads (`readsProgram`), so it is not among them.
  *
  * @param s - The user, the groups and the programs.
  * @returns Those groups, in group order; none for an inactive user or a
@@ -142,8 +140,8 @@ function readGroupsInActiveProgram(
 
 /**
  * The user's read groups in the active Flight Program when every one of them
- * gives a reduced view (an aircraft owner group or a board group). One
- * ordinary group gives the workspace, so there are none then.
+ * is an aircraft owner group. One ordinary group gives the workspace, so there
+ * are none then.
  *
  * @param s - The user, the groups and the programs.
  * @returns Those groups, in group order; none for a user with an ordinary
@@ -153,7 +151,7 @@ export function reducedViewGroups(
   s: Pick<Snapshot, "user" | "groups" | "programs">,
 ): Group[] {
   const mine = readGroupsInActiveProgram(s);
-  return mine.every((g) => g.owner || g.board) ? mine : [];
+  return mine.every((g) => g.owner) ? mine : [];
 }
 
 /**
@@ -305,16 +303,13 @@ export const auditVisible = (s: Snapshot) => visibleScope(s).canSeeAudit;
  * Cuts a full snapshot down to what the user may read in the active program:
  * its aircraft and their records, inventory, purchasing and costs as their
  * permissions allow, and other members reduced to what working with them
- * needs. A user whose groups give only reduced views gets those instead
- * (reducedSnapshot): the owner portal, the board view, or both.
+ * needs. A user whose groups give only the owner portal gets that instead.
  *
  * @param s - The full snapshot; it is not changed.
- * @param today - The date the board view's year and quarter are taken from;
- *   this device's date by default. The server passes its records date.
  * @returns The scoped snapshot, with `activeProgramUuid` and
  *   `programScopeVersion` set.
  */
-export function scopedSnapshot(s: Snapshot, today?: string): Snapshot {
+export function scopedSnapshot(s: Snapshot): Snapshot {
   const scope = visibleScope(s);
   // The spread order sets the key order of fields the full snapshot lacks.
   const scoped: Snapshot = {
@@ -326,7 +321,7 @@ export function scopedSnapshot(s: Snapshot, today?: string): Snapshot {
     ...scopePeople(s, scope),
     tracking: scopeTracking(s),
   };
-  return reducedSnapshot(scoped, today) ?? scoped;
+  return isOwnerView(scoped) ? ownerSnapshot(scoped) : scoped;
 }
 
 // Shared by the snapshot and the paginated history so both apply the same
@@ -335,9 +330,6 @@ function visibleScope(s: Snapshot): VisibleScope {
   const active = activeProgram(s);
   const admin = programPermission(s, "admin");
   const findRecord = indexRecords(s.management);
-  // Board members get the cost records only so that boardSnapshot can total
-  // them; the whitelist then leaves the records themselves out.
-  const money = admin || isBoardView(s);
   const aircraft = s.aircraft.filter((a) => canReadAircraft(s, active, a));
   const ids = new Set(aircraft.map((a) => a.uuid));
   const scope = {
@@ -351,9 +343,7 @@ function visibleScope(s: Snapshot): VisibleScope {
     checklists: keepActiveProgram(s, s.checklists).filter(
       (c) => !c.aircraftUuid || ids.has(c.aircraftUuid),
     ),
-    costs: (s.costs ?? []).flatMap((r) =>
-      scopeCost(r, { active, ids, admin, money }),
-    ),
+    costs: (s.costs ?? []).flatMap((r) => scopeCost(r, { active, ids, admin })),
     componentTemplates: keepActiveProgram(s, s.componentTemplates),
     componentSetups: keepActiveProgram(s, s.componentSetups).filter((t) =>
       ids.has(t.aircraftUuid),
@@ -456,12 +446,10 @@ function canSeeRequest(
 // stays with the program that paid when its aircraft moves:
 // only that program reads it, and its administrators keep it.
 function scopeCost(r: CostRecord, scope: CostScope): CostRecord[] {
-  const { active, ids, admin, money } = scope;
+  const { active, ids, admin } = scope;
   if (r.programUuid !== active) return [];
-  if (r.kind === "settings") return money ? [r] : [];
   if (admin) return [r];
-  if (!ids.has(r.aircraftUuid)) return [];
-  if (money) return [r];
+  if (r.kind === "settings" || !ids.has(r.aircraftUuid)) return [];
   if (r.kind !== "workOrder") return [];
   // Issue prices are stock costs: left out, not emptied, so
   // records saved before them reach these readers unchanged.

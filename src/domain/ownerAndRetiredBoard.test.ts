@@ -3,8 +3,8 @@
  *   retired board group (ADR-0026) adds nothing to an aircraft owner group:
  *   the owner reads the owner portal alone, whatever the board row stores.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: ./reducedViews, ./ownerView, ./programs, ./model,
- *   src/data/demo.ts (seed), tests/fixtures/retiredBoardGroups.ts.
+ * Dependencies: ./ownerView, ./programs, ./model, src/data/demo.ts (seed),
+ *   tests/fixtures/retiredBoardGroups.ts.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -15,7 +15,6 @@ import { demoSnapshot, withDemoRole } from "../data/demo";
 import type { Snapshot } from "./model";
 import { reducedViewGroups, scopedSnapshot } from "./programs";
 import { isOwnerView, ownerPortalAircraft } from "./ownerView";
-import { reducedSnapshot } from "./reducedViews";
 
 const OWNED = "demo-206";
 const PROGRAM = "demo-program";
@@ -45,7 +44,7 @@ function withoutOwnGroups(s: Snapshot) {
   return { ...rest, user: person };
 }
 
-describe("which reduced views a user gets", () => {
+describe("which view a user gets", () => {
   it.each<[string, string[], boolean]>([
     ["an owner group only", ["demo-owners"], true],
     [
@@ -58,7 +57,7 @@ describe("which reduced views a user gets", () => {
     const s = memberOf(groupIds);
     expect(isOwnerView(s)).toBe(owner);
     expect(reducedViewGroups(s).length > 0).toBe(owner);
-    expect(reducedSnapshot(scopedSnapshot(s)) !== undefined).toBe(owner);
+    expect(isOwnerView(scopedSnapshot(s))).toBe(owner);
   });
 
   it.each(RETIRED_BOARD_KINDS)(
@@ -67,7 +66,7 @@ describe("which reduced views a user gets", () => {
       const s = memberOf([`retired-${kind}`]);
       expect(isOwnerView(s)).toBe(false);
       expect(reducedViewGroups(s)).toEqual([]);
-      expect(reducedSnapshot(scopedSnapshot(s))).toBeUndefined();
+      expect(isOwnerView(scopedSnapshot(s))).toBe(false);
     },
   );
 
@@ -85,7 +84,7 @@ describe("which reduced views a user gets", () => {
     (kind) => {
       const s = memberOf(["demo-pilots", `retired-${kind}`]);
       expect(isOwnerView(s)).toBe(false);
-      expect(reducedSnapshot(scopedSnapshot(s))).toBeUndefined();
+      expect(isOwnerView(scopedSnapshot(s))).toBe(false);
     },
   );
 });
@@ -98,7 +97,6 @@ describe("an aircraft owner who also holds a retired board group", () => {
       expect(ownerPortalAircraft(both).map((a) => a.uuid)).toEqual([OWNED]);
       const view = scopedSnapshot(both);
       expect(view.aircraft.map((a) => a.uuid)).toEqual([OWNED]);
-      expect(view.boardCosts).toBeUndefined();
       expect(withoutOwnGroups(view)).toEqual(
         withoutOwnGroups(scopedSnapshot(memberOf(["demo-owners"]))),
       );

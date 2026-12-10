@@ -4,9 +4,8 @@
  *   per aircraft, then narrowed by a view the test chooses.
  * Layer: Test. Fixture for convex-test suites; never shipped in the build.
  * Dependencies: convex (_generated, access, collections, programContext,
- *   aircraftFiles, faaCredentials, memberships, backups, costLedger,
- *   workingSet, recordsZone, trackingSnapshot), src/domain (programs,
- *   ownerView, boardView, costs, model).
+ *   aircraftFiles, faaCredentials, memberships, trackingSnapshot),
+ *   src/domain (programs, ownerView, model).
  *
  * The oracle for the windowed snapshot (ADR-0013, stage S7): the server's
  * result must equal this load narrowed by the window. Kept as it was, so a
@@ -41,10 +40,6 @@ import {
 import { aircraftFileList } from "../../convex/aircraftFiles";
 import { faaCredentialStatus } from "../../convex/faaCredentials";
 import { programUsers } from "../../convex/memberships";
-import { latestCopy } from "../../convex/backups";
-import { ledgerRowsOf } from "../../convex/costLedger";
-import { budgetAndSettingsDocs } from "../../convex/workingSet";
-import { recordsDate } from "../../convex/recordsZone";
 import { trackingSnapshot } from "../../convex/trackingSnapshot";
 import { activeProgram, programPermission } from "../../src/domain/programs";
 import {
@@ -52,25 +47,18 @@ import {
   ownerPortalAircraft,
   ownerPortalFiles,
 } from "../../src/domain/ownerView";
-import {
-  boardCostPeriods,
-  boardCostTotals,
-  isBoardView,
-} from "../../src/domain/boardView";
-import { ledgerTotals } from "../../src/domain/costs/ledger";
-import type { Period } from "../../src/domain/costs/period";
 import type { Aircraft, Flight, Snapshot } from "../../src/domain/model";
 
 /** Narrows a whole load: scopedSnapshot alone gives the old workspace. */
-export type LegacyView = (full: Snapshot, today: string) => Snapshot;
+export type LegacyView = (full: Snapshot) => Snapshot;
 
 type Identity = { user: Doc<"users">; session: Doc<"authSessions"> };
 type ProgramState = Awaited<ReturnType<typeof context>>;
 
 /**
  * The signed-in caller's snapshot from whole history: the workspace, or an
- * owner's or board member's records, passed through `view`, with the photo
- * flags and file lists added from per-aircraft reads.
+ * owner's records, passed through `view`, with the photo flags and file
+ * lists added from per-aircraft reads.
  *
  * @param view - What the server applies to the whole load.
  * @returns null without an active account and session.
@@ -82,14 +70,15 @@ export async function legacySnapshot(
   const identity = await activeIdentity(ctx);
   if (!identity) return null;
   const state = await context(ctx, identity.user);
-  const today = await recordsDate(ctx, Date.now());
-  if (!isOwnerView(state) && !isBoardView(state))
+  if (!isOwnerView(state))
     return addWorkspaceExtras(
       ctx,
-      view(await fullSnapshot(ctx, identity, state), today),
+      view(await fullSnapshot(ctx, identity, state)),
     );
-  const records = await reducedViewRecords(ctx, identity, state, today);
-  return addReducedViewExtras(ctx, view(records, today));
+  return addOwnerViewExtras(
+    ctx,
+    view(await ownerViewRecords(ctx, identity, state)),
+  );
 }
 
 async function addWorkspaceExtras(ctx: QueryCtx, snapshot: Snapshot) {
@@ -107,10 +96,7 @@ async function addWorkspaceExtras(ctx: QueryCtx, snapshot: Snapshot) {
   return snapshot;
 }
 
-async function addReducedViewExtras(ctx: QueryCtx, snapshot: Snapshot) {
-  if (isBoardView(snapshot))
-    snapshot.offsiteBackupAt = (await latestCopy(ctx))?.completedAt;
-  if (!isOwnerView(snapshot)) return snapshot;
+async function addOwnerViewExtras(ctx: QueryCtx, snapshot: Snapshot) {
   const owned = ownerPortalAircraft(snapshot);
   const withPhotos = await withPhotoFlags(ctx, owned);
   snapshot.aircraft = snapshot.aircraft.map(
@@ -123,11 +109,10 @@ async function addReducedViewExtras(ctx: QueryCtx, snapshot: Snapshot) {
   return snapshot;
 }
 
-async function reducedViewRecords(
+async function ownerViewRecords(
   ctx: QueryCtx,
   { user, session }: Identity,
   state: ProgramState,
-  today: string,
 ): Promise<Snapshot> {
   const program = activeProgram(state);
   const aircraft = state.aircraft;
@@ -143,39 +128,9 @@ async function reducedViewRecords(
       await airworthinessDocs(ctx, aircraft),
     ),
     workOrders: decode("workOrders", await workOrderDocs(ctx, aircraft)),
-    ...(isBoardView(state) && program
-      ? await boardCosts(ctx, state, program, today)
-      : {}),
     inspections: await inspectionDocs(ctx, aircraft, management),
     management: decode("management", management),
     aircraft: withProgramNames(state),
-  };
-}
-
-async function boardCosts(
-  ctx: QueryCtx,
-  state: ProgramState,
-  program: string,
-  today: string,
-): Promise<Pick<Snapshot, "costs" | "boardCosts">> {
-  const { wholeYear } = boardCostPeriods(today);
-  const rows = new Map(
-    await Promise.all(
-      state.aircraft.map(
-        async (a) =>
-          [
-            a.uuid,
-            await ledgerRowsOf(ctx, program, a.uuid, wholeYear),
-          ] as const,
-      ),
-    ),
-  );
-  const costs = decode("costs", await budgetAndSettingsDocs(ctx, program));
-  const spend = (aircraftUuid: string, period: Period) =>
-    ledgerTotals(rows.get(aircraftUuid) ?? [], period).totalCents;
-  return {
-    costs,
-    boardCosts: boardCostTotals({ ...state, costs }, today, spend),
   };
 }
 

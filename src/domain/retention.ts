@@ -6,7 +6,7 @@
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: ./model, ./workOrders, ./taskCards, ./costs, ./flightPlans
  *   (types), ./partsRequests, ./purchaseOrders (types), ./purchasingWindow,
- *   ./vendors, ./programs (scopedSnapshot), ./ownerView, ./boardView,
+ *   ./vendors, ./programs (scopedSnapshot), ./ownerView,
  *   ./auditHistory (the not-found message), ./rejection.
  *
  * ADR-0013: the workspace keeps open items, recent history and the records
@@ -39,7 +39,6 @@ import {
 import { vendorKey } from "./vendors";
 import { scopedSnapshot } from "./programs";
 import { isOwnerView } from "./ownerView";
-import { isBoardView } from "./boardView";
 import { HISTORY_NOT_FOUND } from "./auditHistory";
 import { Rejection } from "./rejection";
 
@@ -242,9 +241,9 @@ export function retainedSnapshot(s: Snapshot, now: number): Snapshot {
  * pages: a non-administrator's cost records carry no other costs, so an
  * order changed in the window only by one is older history for them. The
  * kept records are then scoped again, so members named only on older
- * flights leave with those flights. An owner's or board member's view holds
- * no job cards or cost entries to judge by, and its whitelist strips the
- * fields the window reads, so it is judged before scoping.
+ * flights leave with those flights. An owner's view holds no job cards or
+ * cost entries to judge by, and its whitelist strips the fields the window
+ * reads, so it is judged before scoping.
  *
  * Purchase orders are judged on the program's orders, not the caller's: a
  * non-administrator sees none, yet their requests' purchases and the parts
@@ -254,17 +253,11 @@ export function retainedSnapshot(s: Snapshot, now: number): Snapshot {
  * @param full - The caller's program, unscoped: a whole-history load, or one
  *   holding every record the window keeps and all that decides it.
  * @param now - The current time, in milliseconds.
- * @param today - The program's local date, for a board member's periods.
  * @returns The scoped snapshot with only kept records in the windowed
  *   collections, each in its original order.
  */
-export function workspaceWindow(
-  full: Snapshot,
-  now: number,
-  today?: string,
-): Snapshot {
-  if (isOwnerView(full) || isBoardView(full))
-    return scopedSnapshot(retainedSnapshot(full, now), today);
+export function workspaceWindow(full: Snapshot, now: number): Snapshot {
+  if (isOwnerView(full)) return scopedSnapshot(retainedSnapshot(full, now));
   const kept = retainedSnapshot(scopedSnapshot(full), now);
   const requests = new Set((kept.partsRequests ?? []).map((r) => r.uuid));
   const { closed } = windowCutoffs(now);

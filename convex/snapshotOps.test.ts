@@ -140,8 +140,8 @@ describe("what it returns at three fleet-years", () => {
       const client = oldest.withIdentity({ subject: subjects[role] });
       const served = await client.query(api.operations.snapshot, {});
       const windowed = await client.query((ctx) =>
-        legacySnapshot(ctx, (full, today) =>
-          scopedSnapshot(retainedSnapshot(full, SEEDED_AT), today),
+        legacySnapshot(ctx, (full) =>
+          scopedSnapshot(retainedSnapshot(full, SEEDED_AT)),
         ),
       );
       expect(served).toEqual(windowed);

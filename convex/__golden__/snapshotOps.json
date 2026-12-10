@@ -22,7 +22,7 @@
    "bytes": 1071307,
    "documents": 1736,
    "gets": 3,
-   "indexRanges": 67
+   "indexRanges": 66
   }
  },
  "3": {
@@ -48,7 +48,7 @@
    "bytes": 1071307,
    "documents": 1736,
    "gets": 3,
-   "indexRanges": 67
+   "indexRanges": 66
   }
  }
 }
