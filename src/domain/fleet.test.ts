@@ -1023,6 +1023,25 @@ describe("aircraft saves that would leave an inspection unreadable", () => {
     );
   });
 
+  it("saves unticking Helicopter when only another aircraft has an inspection on the collective hourmeter", () => {
+    const s = demoSnapshot();
+    collectiveInspection(s);
+    s.inspections[0].aircraftUuid = s.aircraft[1].uuid;
+    expect(save(s, { helicopter: false })).toEqual([false, "saved"]);
+  });
+
+  it("names only the saved aircraft's inspections, not another aircraft's", () => {
+    const s = demoSnapshot();
+    collectiveInspection(s);
+    s.inspections.push({
+      ...s.inspections[0],
+      uuid: "elsewhere",
+      reference: "Elsewhere 1",
+      aircraftUuid: s.aircraft[1].uuid,
+    });
+    expect(save(s, { helicopter: false })).toEqual([true, UNREADABLE]);
+  });
+
   it("still saves unticking Helicopter when no inspection is measured on the collective hourmeter", () => {
     const s = demoSnapshot();
     collectiveInspection(s, { usageMeter: "aircraft" });
