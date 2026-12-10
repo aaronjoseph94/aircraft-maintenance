@@ -1,0 +1,152 @@
+/*
+ * Responsibility: The look of formatted Markdown in an Ask AI answer:
+ *   paragraphs, headings, lists, tables, code and links.
+ * Layer: UI. Styles for the Markdown component, scoped under .md.
+ * Dependencies: src/styles/tokens.css (colours, spacing, type).
+ *
+ * Sized for a 420px sidebar: tight vertical rhythm, tables with light row
+ * rules and tabular figures so right-aligned numbers line up. Pixel sizes
+ * grow with Larger text because that setting zooms the page (largeText.css),
+ * so no size here needs a token of its own.
+ */
+.md {
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md p {
+  margin: 0 0 var(--space-3);
+}
+/* The answer as written, when it cannot be formatted. One element keeps its
+ * line breaks through this rule rather than a <br> per line, so a hostile
+ * answer of thousands of short lines adds one node to the page. */
+.md .md-plain {
+  white-space: pre-wrap;
+}
+.md h3,
+.md h4 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+}
+.md h3 {
+  font-size: var(--fs-body);
+}
+.md h4 {
+  font-size: 1em;
+  color: var(--muted);
+}
+.md strong {
+  font-weight: var(--fw-semibold);
+}
+.md ul,
+.md ol {
+  margin: 0 0 var(--space-3);
+  padding-left: 1.25em;
+}
+.md li {
+  margin: 0 0 var(--space-2);
+  padding-left: 2px;
+}
+.md li::marker {
+  color: var(--muted);
+}
+.md li > ul,
+.md li > ol,
+.md li > p {
+  margin: var(--space-2) 0 0;
+}
+/* The global focus ring (styles.css) draws on a link and on the scrolling
+ * table region; nothing here may remove it. */
+.md a {
+  color: var(--blue-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* The address an outside link goes to, after its words: muted, never hidden. */
+.md .md-host {
+  color: var(--muted);
+}
+.md code {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--neutral-bg);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.88em;
+}
+.md pre {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--space-3);
+  background: var(--neutral-bg);
+  overflow-x: auto;
+}
+.md pre code {
+  padding: 0;
+  background: none;
+}
+.md hr {
+  margin: var(--space-4) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+/* Only this wrapper scrolls sideways. It is also positioned: an outside link's
+ * hidden "opens in a new tab" words are absolutely positioned (.sr-only), and
+ * with no positioned ancestor they are placed against the page, so a link in a
+ * column scrolled out of view would leave them beyond the wrapper and widen
+ * the page itself. */
+.md .md-table {
+  position: relative;
+  margin: 0 0 var(--space-3);
+  max-width: 100%;
+  overflow-x: auto;
+}
+/* Text columns wrap at word ends to fit the card: the app's data tables keep
+ * one line (styles.css), and "anywhere" would let a registration split. */
+.md table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: normal;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
+}
+.md th,
+.md td {
+  padding: 7px var(--space-2);
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  text-align: left;
+  vertical-align: top;
+}
+.md th {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: var(--fw-medium);
+}
+.md th:first-child,
+.md td:first-child {
+  padding-left: 0;
+}
+.md th:last-child,
+.md td:last-child {
+  padding-right: 0;
+}
+.md tbody tr:last-child td {
+  border-bottom: 0;
+}
+.md .md-right {
+  text-align: right;
+}
+.md .md-center {
+  text-align: center;
+}
+.md .md-nowrap {
+  white-space: nowrap;
+}

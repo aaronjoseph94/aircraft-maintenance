@@ -64,6 +64,19 @@
       }
     },
     {
+      // The Markdown component's table wrapper scrolls sideways inside a
+      // narrow sidebar. A region that scrolls must take focus, or a keyboard
+      // user cannot reach the columns that are off screen (WCAG 2.1.1; axe's
+      // scrollable-region-focusable), so it is a named region with tabIndex
+      // 0, which this rule reads as an inert element with a tab stop. This
+      // one file only. CONSTRAINTS.md §7: rules change here, with a reason,
+      // never inline.
+      "files": ["src/components/Markdown.tsx"],
+      "rules": {
+        "jsx-a11y/no-noninteractive-tabindex": "off"
+      }
+    },
+    {
       // Vitest collects *.test.ts only, so these tests build elements with
       // createElement rather than JSX. Its types refuse children given as
       // extra arguments when a component requires a children prop, so the
