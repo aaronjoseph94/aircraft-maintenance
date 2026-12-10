@@ -18,7 +18,7 @@ export const OFFSITE_BACKUP_GRACE_MS = 2 * HOUR;
 
 /**
  * How old the newest copy may be before system administrators are warned,
- * in Settings → System, the board summary and the alert digest alike.
+ * in Settings → System and the alert digest alike.
  * Copies are made by hand, so the next is due a day after the last one
  * finished; with the grace, a missed day is reported at the first digest
  * after that, whatever the records time zone.

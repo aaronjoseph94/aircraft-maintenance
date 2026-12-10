@@ -43,6 +43,6 @@ export function settingsHref(
   return `/settings#${anchor}`;
 }
 
-/** The page every view, owner and board included, opens to learn how this
+/** The page every view, the owner portal included, opens to learn how this
  * install keeps its records. */
 export const ABOUT_PATH = "/about";

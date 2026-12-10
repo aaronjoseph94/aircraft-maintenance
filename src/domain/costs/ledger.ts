@@ -8,8 +8,7 @@
  * A part priced only by its stock item's current cost (an issue made before
  * issues recorded the stock unit cost, with no manual unit cost) counts
  * nothing: that cost changes without a cost write, so no stored total could
- * follow it. The board, which cannot read stock costs, has always totalled
- * parts this way.
+ * follow it.
  */
 import type { Snapshot } from "../model";
 import type { WorkOrder } from "../workOrders";

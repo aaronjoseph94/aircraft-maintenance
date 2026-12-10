@@ -7,7 +7,7 @@
  *   src/domain (costs, costs/costReport, model types).
  *
  * The report comes only from Backend.costReport, which sums the server's
- * cost ledger (ADR-0013, stage S4), so the Costs screen and the board agree.
+ * cost ledger (ADR-0013, stage S4), so the Costs screen follows the ledger.
  * It needs a connection; the device holds no ledger.
  */
 import { useEffect, useState } from "react";

@@ -410,7 +410,7 @@ export interface Backend {
   /**
    * Whether Ask AI can answer a question now and, only then, which provider
    * receives it. Any signed-in member may ask: the answer is "off" (always,
-   * for an owner or board account), or "on" with the provider's id, and holds
+   * for an owner account), or "on" with the provider's id, and holds
    * no address, model, price, cap, spend or key state. The demo is always
    * off.
    *
@@ -716,9 +716,9 @@ export interface Backend {
    * @param files - At most 50 files.
    * @returns One entry per file, in order: its link, or null when the member
    *   may not open it or it is gone.
-   * @throws {ConvexError} "Files are not available in the board view." for a
-   *   member who is only on a board; "Flight Program changed. Reopen the form
-   *   in the correct program."
+   * @throws {ConvexError} "Flight Program changed. Reopen the form in the
+   *   correct program." for a member with no group in the program, as for one
+   *   whose only group is a retired board group.
    */
   fileLinks(files: FileRef[]): Promise<(FileLink | null)[]>;
 

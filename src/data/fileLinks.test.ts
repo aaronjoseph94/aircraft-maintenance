@@ -71,11 +71,13 @@ it("remembers a file the member may not open as long as a link would last", asyn
 it("fails every request of a refused call, keeps nothing, and asks again next time", async () => {
   const { load, cache } = setup();
   load.mockRejectedValueOnce(
-    new Error("Files are not available in the board view."),
+    new Error(
+      "Flight Program changed. Reopen the form in the correct program.",
+    ),
   );
   const refused = [cache.link(photo("a")), cache.link(photo("b"))];
   for (const request of refused)
-    await expect(request).rejects.toThrow("Files are not available");
+    await expect(request).rejects.toThrow("Flight Program changed");
   expect((await cache.link(photo("a")))?.url).toBe(`link:a@${START}`);
   expect(load).toHaveBeenCalledTimes(2);
 });

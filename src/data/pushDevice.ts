@@ -141,7 +141,7 @@ export async function releasePushDevice(backend: Backend): Promise<void> {
   if (!subscription) return;
   await backend
     .unsubscribePush(subscription.endpoint)
-    // Offline, or refused for an owner or board view: the browser's
+    // Offline, or refused for an owner view: the browser's
     // unsubscribe below ends the endpoint, the push service then answers
     // 410, and the server drops the row at its next send.
     .catch(() => undefined);

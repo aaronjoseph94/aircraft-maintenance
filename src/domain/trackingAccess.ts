@@ -41,8 +41,8 @@ export const FLEET_REPORT_FIELDS = [
  * Whether the user may see an aircraft's position and routes: an active
  * system administrator, or a group of the active Flight Program covering the
  * aircraft with `read` and `tracking` (a program-administrator group holds
- * both). Works on workspace, owner and board snapshots alike, since each
- * keeps the user's own groups and the aircraft they cover.
+ * both). Works on workspace and owner snapshots alike, since each keeps the
+ * user's own groups and the aircraft they cover.
  *
  * @param s - The user's scoped snapshot.
  * @param aircraftUuid - The aircraft.
