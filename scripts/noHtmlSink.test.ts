@@ -6,9 +6,11 @@
  * Dependencies: vitest, node:fs, node:path.
  *
  * The Markdown renderer shows model-written text and builds elements only.
- * The check reads every file, tests and comments included: a sink named in a
+ * The check reads every shipped file, comments included: a sink named in a
  * comment is one search-and-replace away from being used. It lists every way
- * the browser turns a string into markup, not only React's and innerHTML.
+ * the browser turns a string into markup, not only React's and innerHTML. A
+ * test file is the one kind it skips, because a test file never ships: a test
+ * may name a sink word to forbid it, as a pattern or an expectation.
  *
  * @vitest-environment node
  */
@@ -89,12 +91,19 @@ const JSX_ATTRIBUTE_NAMES: Readonly<Record<string, string | null>> = {
 // One attribute of a JSX tag: a name alone, or with a quoted string or a braced
 // expression of one nesting level. The name is the first group.
 const ATTRIBUTE_PATTERN = String.raw`\s+([\w-]+)(?:=(?:"[^"]*"|\{(?:[^{}]|\{[^{}]*\})*\}))?`;
-const ANY_OPENING_TAG = /<[a-z][a-z0-9]*(?=[\s/>])/g;
+const ANY_OPENING_TAG = String.raw`<[a-z][a-z0-9]*(?=[\s/>])`;
+// The repository's test-file name (vitest's own default). A helper that tests
+// import is not one: it is scanned like any other file.
+const TEST_FILE = /\.test\.tsx?$/;
 
 function listComponentFiles(): string[] {
   return readdirSync(COMPONENTS_DIR, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => path.join(entry.parentPath, entry.name));
+}
+
+function listShippedFiles(): string[] {
+  return listComponentFiles().filter((file) => !TEST_FILE.test(file));
 }
 
 function sinksIn(text: string): string[] {
@@ -113,10 +122,34 @@ function unexpectedSinks(file: string): string[] {
   );
 }
 
-it("scans the component folder and the Markdown files in it", () => {
-  const scanned = listComponentFiles().map((file) => path.basename(file));
+it("scans the shipped files of the component folder and the Markdown files in it", () => {
+  const scanned = listShippedFiles().map((file) => path.basename(file));
   expect(scanned.length).toBeGreaterThanOrEqual(MIN_FILES_SCANNED);
   expect(scanned).toEqual(expect.arrayContaining(MARKDOWN_FILES));
+});
+
+it.each([
+  ["AskAI.test.ts", true],
+  ["Panel.test.tsx", true],
+  ["Panel.tsx", false],
+  ["test.ts", false],
+  ["testHelpers.ts", false],
+  ["Panel.test.ts.bak", false],
+  ["Panel.test.js", false],
+  ["Panel.tests.ts", false],
+])("reads the file name %s as a test file: %s", (name, isTest) => {
+  expect(TEST_FILE.test(name)).toBe(isTest);
+});
+
+it("skips test files and nothing else", () => {
+  const shipped = new Set(listShippedFiles());
+  const skipped = listComponentFiles().filter((file) => !shipped.has(file));
+  expect(skipped.length).toBeGreaterThan(0);
+  expect(skipped.map((file) => path.basename(file))).toContain(
+    "Markdown.test.ts",
+  );
+  expect(skipped.filter((file) => !TEST_FILE.test(file))).toEqual([]);
+  expect([...shipped].filter((file) => TEST_FILE.test(file))).toEqual([]);
 });
 
 it.each([
@@ -139,8 +172,8 @@ it("matches a sink in any letter case", () => {
   expect(sinksIn("NODE.OUTERhtml = x")).toContain("outerHTML");
 });
 
-it("finds no HTML string sink under src/components", () => {
-  const offenders = listComponentFiles().flatMap((file) =>
+it("finds no HTML string sink in a shipped file under src/components", () => {
+  const offenders = listShippedFiles().flatMap((file) =>
     unexpectedSinks(file).map((word) => `${repoPath(file)}: ${word}`),
   );
   expect(offenders).toEqual([]);
@@ -166,8 +199,9 @@ describe("Markdown.tsx writes only allowed elements and attributes", () => {
   const tags = [...source.matchAll(openingTag)];
 
   it("is read whole: every opening tag of a browser element parses", () => {
+    const anyOpeningTag = new RegExp(ANY_OPENING_TAG, "g");
     expect(tags.length).toBeGreaterThan(MARKDOWN_ELEMENTS.length);
-    expect(tags).toHaveLength(source.match(ANY_OPENING_TAG)?.length ?? 0);
+    expect(tags).toHaveLength(source.match(anyOpeningTag)?.length ?? 0);
   });
 
   it("writes only the elements on its allow-list", () => {
