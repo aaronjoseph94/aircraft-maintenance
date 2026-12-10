@@ -1,9 +1,12 @@
 /**
  * Responsibility: Pins copying task-card templates into job cards, which
- *   items get them, and the job-card checks on completing a work item.
+ *   items get them, the job-card checks on completing a work item (a
+ *   canceled card waits on nothing), and which cards of a closed work order
+ *   are open again.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/workOrderCards.ts, taskCards.ts, workOrders.ts,
- *   src/data/demo.ts and tests/fixtures (task cards, work orders).
+ *   work-order-closeout/logbookText.ts, src/data/demo.ts and tests/fixtures
+ *   (task cards, work orders).
  */
 import { describe, expect, it } from "vitest";
 import { demoSnapshot } from "../data/demo";
@@ -24,9 +27,11 @@ import { saveWorkOrder, newWorkTask, type WorkTask } from "./workOrders";
 import {
   copiesJobCardTemplates,
   copyWorkOrderTemplates,
+  reopenedCards,
   taskCardMatchesWorkItem,
   workItemCompletionIssue,
 } from "./workOrderCards";
+import { logbookPerformers } from "./work-order-closeout/logbookText";
 const now = Date.parse("2026-10-02T12:00:00Z");
 function setup() {
   const s = demoSnapshot(),
@@ -590,15 +595,156 @@ describe("a work item's job cards and completing it", () => {
       issue: () => workItemCompletionIssue(s, order.uuid, item),
     };
   }
-  const signed = { status: "completed", technicianSignoff: signature } as const;
+  const signed = {
+    status: "completed",
+    includeInLogbook: true,
+    technicianSignoff: signature,
+  } as const;
 
-  it("Characterizes current behaviour: a canceled card still blocks its item", () => {
-    expect(itemWith(signed, { status: "canceled" }).issue()).toBe(SIGN_OFF);
-    expect(itemWith({ status: "canceled" }).issue()).toBe(SIGN_OFF);
+  it("completes an item whose cards are signed off or canceled, with one signed off (K1)", () => {
+    expect(itemWith(signed, { status: "canceled" }).issue()).toBe("");
+    expect(
+      itemWith(signed, { status: "canceled" }, signed, {
+        status: "canceled",
+      }).issue(),
+    ).toBe("");
   });
 
-  it("completes an item whose cards are all signed off, and refuses one still open", () => {
-    expect(itemWith(signed, signed).issue()).toBe("");
-    expect(itemWith(signed, { status: "in-progress" }).issue()).toBe(SIGN_OFF);
+  it.each([
+    "draft",
+    "ready",
+    "in-progress",
+    "awaiting-parts",
+    "awaiting-inspection",
+  ] as const)(
+    "still refuses an item with a card that is %s, canceled cards beside it (K2)",
+    (status) => {
+      expect(itemWith(signed, { status }, { status: "canceled" }).issue()).toBe(
+        SIGN_OFF,
+      );
+      expect(itemWith({ status }).issue()).toBe(SIGN_OFF);
+    },
+  );
+
+  it("refuses a signed card that is not completed, and an unsigned completed one (K2)", () => {
+    expect(
+      itemWith({ status: "in-progress", technicianSignoff: signature }).issue(),
+    ).toBe(SIGN_OFF);
+    expect(itemWith({ status: "completed" }).issue()).toBe(SIGN_OFF);
+  });
+
+  it("judges an item whose cards are all canceled as an item with no card (K3)", () => {
+    // No template for the item: nothing to wait for, as with no card at all.
+    expect(itemWith({ status: "canceled" }).issue()).toBe("");
+    expect(
+      itemWith({ status: "canceled" }, { status: "canceled" }).issue(),
+    ).toBe(itemWith().issue());
+    // A template for the item: the answer an item with no card gets.
+    const { s, template } = setup();
+    const w = saveWorkOrder(s, workOrderCommand(), now);
+    const item = newWorkTask(
+      { kind: "inspection", uuid: template.inspectionUuid },
+      "Inspection",
+    );
+    copyWorkOrderTemplates(s, { ...w, tasks: [item] }, undefined, now);
+    const withoutCards = structuredClone(s);
+    withoutCards.taskCards = s.taskCards!.filter((t) => !t.workOrderUuid);
+    const add =
+      "Add the associated job card templates to this work order before completing this item.";
+    expect(workItemCompletionIssue(withoutCards, w.uuid, item)).toBe(add);
+    expect(workItemCompletionIssue(s, w.uuid, item)).toBe(SIGN_OFF);
+    s.taskCards = s.taskCards!.map((t) =>
+      t.workOrderUuid ? { ...t, status: "canceled" as const } : t,
+    );
+    expect(workItemCompletionIssue(s, w.uuid, item)).toBe(add);
+  });
+
+  it("never reads a canceled card's signoff as the item's or the logbook's (K4)", () => {
+    const { s, order } = itemWith(signed, {
+      status: "canceled",
+      includeInLogbook: true,
+      technicianSignoff: { ...signature, userId: "other", name: "Other" },
+    });
+    expect(logbookPerformers(s, order).map((p) => p.name)).toEqual(["Tech"]);
+    expect(logbookPerformers(s, order, true).map((p) => p.name)).toEqual([
+      "Tech",
+    ]);
+    const onlyCanceled = itemWith(
+      { status: "canceled", technicianSignoff: signature },
+      { status: "ready" },
+    );
+    expect(onlyCanceled.issue()).toBe(SIGN_OFF);
+  });
+});
+
+describe("the job cards of a closed work order that are open again", () => {
+  // A work order and the numbered cards given, each stored as given.
+  function orderWith(
+    status: "open" | "completed" | "cancelled",
+    ...cards: Partial<TaskCard>[]
+  ) {
+    const s = demoSnapshot();
+    const order = saveWorkOrder(s, workOrderCommand(), now);
+    s.workOrders = s.workOrders!.map((w) => ({ ...w, status }));
+    s.taskCards = cards.map((patch) =>
+      taskCardSchema.parse({
+        ...taskCardDefaults(order.aircraftUuid),
+        uuid: crypto.randomUUID(),
+        version: 1,
+        title: "Card",
+        workOrderUuid: order.uuid,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: "seed",
+        technicianSignoff: null,
+        inspectionSignoff: null,
+        stepSignoffs: {},
+        ...patch,
+      }),
+    );
+    return { s, uuid: order.uuid };
+  }
+  const numbers = (cards: TaskCard[]) => cards.map((t) => t.cardNumber);
+
+  it.each(["completed", "cancelled"] as const)(
+    "lists the cards of a %s order that are not completed or canceled, by number as digits read",
+    (status) => {
+      const { s, uuid } = orderWith(
+        status,
+        { cardNumber: "TC-2026-10", status: "ready" },
+        { cardNumber: "TC-2026-9", status: "in-progress" },
+        { cardNumber: "TC-2026-2", status: "completed" },
+        { cardNumber: "TC-2026-3", status: "canceled" },
+        { cardNumber: "TC-2026-0001", status: "draft" },
+      );
+      expect(numbers(reopenedCards(s, uuid))).toEqual([
+        "TC-2026-0001",
+        "TC-2026-9",
+        "TC-2026-10",
+      ]);
+    },
+  );
+
+  it("is empty for an open order, an order the snapshot lacks, and cards all closed", () => {
+    const open = orderWith("open", { cardNumber: "TC-1", status: "ready" });
+    expect(reopenedCards(open.s, open.uuid)).toEqual([]);
+    expect(reopenedCards(open.s, "missing")).toEqual([]);
+    const done = orderWith(
+      "completed",
+      { cardNumber: "TC-1", status: "completed" },
+      { cardNumber: "TC-2", status: "canceled" },
+    );
+    expect(reopenedCards(done.s, done.uuid)).toEqual([]);
+  });
+
+  it("leaves out another order's cards and an archived card", () => {
+    const { s, uuid } = orderWith(
+      "completed",
+      { cardNumber: "TC-1", status: "ready" },
+      { cardNumber: "TC-2", status: "ready" },
+      { cardNumber: "TC-3", status: "ready", workOrderUuid: "elsewhere" },
+    );
+    s.archivedTaskCards = [s.taskCards!.find((t) => t.cardNumber === "TC-2")!];
+    expect(numbers(reopenedCards(s, uuid))).toEqual(["TC-1"]);
   });
 });

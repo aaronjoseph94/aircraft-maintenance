@@ -739,6 +739,44 @@ describe("saveWorkOrder refusals", () => {
     );
   });
 
+  it("completes an item whose job cards are signed off or canceled, and refuses it with one still open", () => {
+    const s = demoSnapshot();
+    const card = taskCardCommand();
+    card.fields.inspectionUuid = s.inspections[0].uuid;
+    saveTaskCard(s, card, now);
+    const command = workOrderCommand();
+    const item = newWorkTask(
+      { kind: "inspection", uuid: s.inspections[0].uuid },
+      "Inspection",
+    );
+    command.tasks = [item];
+    const order = saveWorkOrder(s, command, now);
+    const done = {
+      ...command,
+      version: order.version,
+      tasks: [{ ...item, status: "completed" as const }],
+    };
+    const copy = s.taskCards!.find((t) => t.workOrderUuid === order.uuid)!;
+    const extra = {
+      ...copy,
+      uuid: crypto.randomUUID(),
+      cardNumber: "TC-EXTRA",
+    };
+    const signature = { userId: s.user.id, name: s.user.name, at: now };
+    s.taskCards = [
+      ...s.taskCards!.filter((t) => t.uuid !== copy.uuid),
+      { ...copy, status: "completed", technicianSignoff: signature },
+      { ...extra, status: "ready" },
+    ];
+    const SIGN_OFF =
+      "Complete and sign off every job card for this item on this work order before marking it completed.";
+    expect(refusal(s, done).message).toBe(SIGN_OFF);
+    s.taskCards = s.taskCards.map((t) =>
+      t.uuid === extra.uuid ? { ...t, status: "canceled" } : t,
+    );
+    expect(saveWorkOrder(s, done, now).tasks[0].status).toBe("completed");
+  });
+
   it("refuses a change to a closed order and an empty revision", () => {
     const { s, command, revision } = closed();
     expect(refusal(s, command).message).toBe("This work order is closed.");
