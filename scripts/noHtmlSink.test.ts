@@ -108,12 +108,9 @@ function listFiles(dir: string): string[] {
     .map((entry) => path.join(entry.parentPath, entry.name));
 }
 
-function isShipped(file: string): boolean {
-  return !TEST_FILE.test(file);
-}
-
-function listShippedFiles(): string[] {
-  return listFiles(COMPONENTS_DIR).filter(isShipped);
+// The one place a file is left out of a scan, so a test of it covers them all.
+function shippedAmong(files: string[]): string[] {
+  return files.filter((file) => !TEST_FILE.test(file));
 }
 
 function sinksIn(text: string): string[] {
@@ -133,7 +130,9 @@ function unexpectedSinks(file: string): string[] {
 }
 
 it("scans the shipped files of the component folder and the Markdown files in it", () => {
-  const scanned = listShippedFiles().map((file) => path.basename(file));
+  const scanned = shippedAmong(listFiles(COMPONENTS_DIR)).map((file) =>
+    path.basename(file),
+  );
   expect(scanned.length).toBeGreaterThanOrEqual(MIN_FILES_SCANNED);
   expect(scanned).toEqual(expect.arrayContaining(MARKDOWN_FILES));
 });
@@ -151,20 +150,26 @@ it.each([
   expect(TEST_FILE.test(name)).toBe(isTest);
 });
 
+// A folder named test is not a test file: only the name vitest runs is skipped.
 it.each([
   ["Panel.tsx", true],
   ["Panel.test.tsx", true],
   ["Panel.test.ts.bak", true],
+  ["test/Panel.ts", true],
+  ["tests/Panel.tsx", true],
+  ["__tests__/Panel.ts", true],
+  ["src/components/test/Panel.test.tsx", true],
   ["Panel.test.ts", false],
+  ["test/Panel.test.ts", false],
 ])("scans %s for a sink word: %s", (name, scanned) => {
-  const sinks = isShipped(name)
-    ? sinksIn("<div dangerouslySetInnerHTML />")
-    : [];
+  const sinks = shippedAmong([name]).flatMap(() =>
+    sinksIn("<div dangerouslySetInnerHTML />"),
+  );
   expect(sinks.length > 0).toBe(scanned);
 });
 
 it("skips test files and nothing else", () => {
-  const shipped = new Set(listShippedFiles());
+  const shipped = new Set(shippedAmong(listFiles(COMPONENTS_DIR)));
   const skipped = listFiles(COMPONENTS_DIR).filter(
     (file) => !shipped.has(file),
   );
@@ -196,8 +201,7 @@ it.each([
 });
 
 it("is imported by no shipped file, so a skipped test file never ships", () => {
-  const importers = listFiles(SRC_DIR)
-    .filter(isShipped)
+  const importers = shippedAmong(listFiles(SRC_DIR))
     .filter((file) => TEST_IMPORT.test(readFileSync(file, "utf8")))
     .map(repoPath);
   expect(importers).toEqual([]);
@@ -224,7 +228,7 @@ it("matches a sink in any letter case", () => {
 });
 
 it("finds no HTML string sink in a shipped file under src/components", () => {
-  const offenders = listShippedFiles().flatMap((file) =>
+  const offenders = shippedAmong(listFiles(COMPONENTS_DIR)).flatMap((file) =>
     unexpectedSinks(file).map((word) => `${repoPath(file)}: ${word}`),
   );
   expect(offenders).toEqual([]);
