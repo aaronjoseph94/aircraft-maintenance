@@ -1417,6 +1417,19 @@ it("uploadManual refuses a failed upload before finishing it", async () => {
   expect(calls.map((c) => c.name)).toEqual(["manuals:beginUpload"]);
 });
 
+it("sends a copy of the earlier turns, not the array the caller holds", async () => {
+  const { backend, calls } = recordingBackend();
+  // A chat kept in a store is readonly: what reaches the client must be a new
+  // array, so nothing done with the client's arguments can touch the store's.
+  const earlier = Object.freeze([
+    { question: "Which aircraft are due?", answer: "N206MA." },
+  ]);
+  await backend.askAssistant("And the next one?", earlier);
+  const sent = calls[0].args.history;
+  expect(sent).toEqual(earlier);
+  expect(sent).not.toBe(earlier);
+});
+
 function recordingBackend(replies: Record<string, unknown> = {}) {
   const calls: RecordedCall[] = [];
   const record =
