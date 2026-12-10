@@ -4,7 +4,7 @@
  *   through.
  * Layer: Server. Convex reads only; the permission rules come from src/domain.
  * Dependencies: convex/values, ./_generated, ./access, ./collections,
- *   src/domain (programs, model, ownerView, boardView).
+ *   src/domain (programs, model, ownerView).
  *
  * Loaders read one tenant, per program or per aircraft of the program, so
  * reads and reactive invalidation stay within it.
@@ -17,7 +17,6 @@ import { decodeFlight } from "./collections";
 import { activeProgram, programPermission } from "../src/domain/programs";
 import type { Snapshot } from "../src/domain/model";
 import { isOwnerView } from "../src/domain/ownerView";
-import { isBoardView } from "../src/domain/boardView";
 
 type Ctx = QueryCtx | MutationCtx;
 /** The aircraft a per-aircraft loader reads for. */
@@ -88,14 +87,14 @@ export async function roleContext(ctx: Ctx, user: Doc<"users">) {
  * availability share. Administrators pass the read check.
  *
  * @returns In this order: "Flight Program permission denied." without read
- *   permission; "Aircraft owner access is read-only." for an aircraft owner;
- *   "Board access is read-only." for a board member; undefined otherwise.
+ *   permission, which includes a member whose only groups are retired board
+ *   groups (ADR-0026); "Aircraft owner access is read-only." for an aircraft
+ *   owner; undefined otherwise.
  */
 export function roleRefusal(state: RoleContext): string | undefined {
   if (!state.user.isAdmin && !programPermission(state, "read"))
     return "Flight Program permission denied.";
   if (isOwnerView(state)) return "Aircraft owner access is read-only.";
-  if (isBoardView(state)) return "Board access is read-only.";
   return undefined;
 }
 
