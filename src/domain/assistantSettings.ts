@@ -3,7 +3,8 @@
  *   the defaults, the key's format, what the change log records, and what a
  *   member who is no administrator may learn of them.
  * Layer: Domain. Pure rules shared by Settings and Convex; no I/O.
- * Dependencies: zod, ./assistantCap, ./assistantProviders.
+ * Dependencies: zod, ./assistantCap, ./assistantChat (type),
+ *   ./assistantProviders.
  *
  * A system administrator sets these for the whole app. The provider key is
  * never part of them: it is sealed on the server (convex/secrets.ts), and
@@ -11,6 +12,7 @@
  */
 import { z } from "zod";
 import { monthlyCapSchema, tokenPriceSchema } from "./assistantCap";
+import type { AssistantSource } from "./assistantChat";
 import {
   ASSISTANT_PROVIDERS,
   ASSISTANT_PROVIDER_ORDER,
@@ -103,6 +105,11 @@ export interface AssistantAnswer {
   answer: string;
   /** Whether this month's spend has reached 80% of the cap. */
   nearCap: boolean;
+  /**
+   * What the answer read, in ASSISTANT_SOURCES order; empty when it read no
+   * tool. Absent from a server older than this field.
+   */
+  sources?: AssistantSource[];
 }
 
 /** Off, Anthropic's default model and price, a $25 cap, version 0. */
@@ -164,11 +171,31 @@ export const assistantKeySchema = z
  * @throws {z.ZodError} From `parse()`: "Ask a question of up to 2,000
  *   characters."
  */
-export const assistantQuestionSchema = z
-  .string()
-  .trim()
-  .min(1, QUESTION_MESSAGE)
-  .max(ASSISTANT_QUESTION_MAX_LENGTH, QUESTION_MESSAGE);
+export const assistantQuestionSchema = boundedText(
+  ASSISTANT_QUESTION_MAX_LENGTH,
+  QUESTION_MESSAGE,
+);
+
+/**
+ * Text a person typed, bounded the way it is sent to the provider: trimmed,
+ * not empty, and at most `max` UTF-16 characters, an emoji counting two.
+ *
+ * @param max - The most characters kept after trimming.
+ * @param message - The one text every fault is refused with.
+ * @returns A schema that parses to the trimmed text.
+ * @throws {z.ZodError} From `parse()`, with `message`, for text that is blank
+ *   or longer than `max`.
+ */
+export function boundedText(max: number, message: string) {
+  // zod's own `.max()` counts code points, so it would let through twice the
+  // limit in emoji; the request, the question box and the ADR's bounds all
+  // count UTF-16 units, as String.length does.
+  return z
+    .string()
+    .trim()
+    .min(1, message)
+    .refine((text) => text.length <= max, message);
+}
 
 /**
  * The settings a provider change leads to.

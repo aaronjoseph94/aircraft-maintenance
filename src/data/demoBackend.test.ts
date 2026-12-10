@@ -971,9 +971,11 @@ it("keeps Ask AI off in the demo: no answer, no key, nothing stored and nothing 
     month: capMonth(Date.now()),
   });
   expect(await backend.assistantAvailability()).toStrictEqual({ on: false });
-  await expect(backend.askAssistant("Which aircraft are due?")).rejects.toThrow(
-    ASSISTANT_UNAVAILABLE_MESSAGE,
-  );
+  await expect(
+    backend.askAssistant("And the next one?", [
+      { question: "Which aircraft are due?", answer: "N206MA." },
+    ]),
+  ).rejects.toThrow(ASSISTANT_UNAVAILABLE_MESSAGE);
   await expect(
     backend.saveAssistantSettings({
       ...DEFAULT_ASSISTANT_SETTINGS,

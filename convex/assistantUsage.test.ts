@@ -1,5 +1,5 @@
 /**
- * Responsibility: Pins Ask AI's admission and ledger: the order of the eight
+ * Responsibility: Pins Ask AI's admission and ledger: the order of the nine
  *   admission checks and that a refusal spends no rate-limit use, the
  *   per-person hourly and daily limits, the monthly cap (below, at, over,
  *   and $0), and the metering of each call into a row per month, Flight
@@ -50,6 +50,7 @@ import {
 
 const QUESTION = "Which aircraft are due?";
 const QUESTION_MESSAGE = "Ask a question of up to 2,000 characters.";
+const HISTORY_MESSAGE = "Ask AI takes up to 3 earlier questions and answers.";
 const NO_PROGRAM = "Flight Program permission denied.";
 const WRONG_PROGRAM =
   "Flight Program changed. Reopen the form in the correct program.";
@@ -73,6 +74,8 @@ const DAY_MESSAGE =
   "You've asked Ask AI 100 questions today. Try again tomorrow.";
 const MICROS_PER_DOLLAR = 1_000_000;
 const MAX_QUESTION_LENGTH = 2000;
+const MAX_HISTORY_ANSWER_LENGTH = 4000;
+const EMOJI = "\u{1F600}";
 // Default prices are $4 and $20 a million tokens.
 const COST_1000_IN_100_OUT = 1000 * 4 + 100 * 20;
 
@@ -89,7 +92,18 @@ beforeEach(async () => {
 });
 afterEach(restoreWorld);
 
-type Asker = { programUuid?: string; question?: string };
+type Turn = { question: string; answer: string };
+type Asker = { programUuid?: string; question?: string; history?: Turn[] };
+
+const TURN: Turn = {
+  question: "Which aircraft are grounded?",
+  answer: "N206MA, for a pump.",
+};
+const FOUR_TURNS = [TURN, TURN, TURN, TURN];
+const THREE_AT_THE_LIMITS: Turn[] = Array.from({ length: 3 }, () => ({
+  question: "q".repeat(MAX_QUESTION_LENGTH),
+  answer: "a".repeat(MAX_HISTORY_ANSWER_LENGTH),
+}));
 
 const admit = (role: Role, asker: Asker = {}) =>
   world.as(role).mutation(internal.assistantUsage.admit, {
@@ -226,6 +240,18 @@ describe("admission", () => {
     ).rejects.toThrow(QUESTION_MESSAGE);
   });
 
+  it("counts a question's characters as the request is sent: two for an emoji", async () => {
+    await switchAssistantOn(world);
+    const emoji = "\u{1F600}";
+    await admit("pilot", { question: emoji.repeat(MAX_QUESTION_LENGTH / 2) });
+    await expect(
+      admit("pilot", { question: "q".repeat(MAX_QUESTION_LENGTH - 1) + emoji }),
+    ).rejects.toThrow(QUESTION_MESSAGE);
+    await expect(
+      admit("pilot", { question: emoji.repeat(MAX_QUESTION_LENGTH) }),
+    ).rejects.toThrow(QUESTION_MESSAGE);
+  });
+
   it("counts a system administrator with no program under no program", async () => {
     await switchAssistantOn(world);
     await world.t.run((ctx) =>
@@ -264,6 +290,114 @@ describe("admission", () => {
       true,
       true,
     ]);
+  });
+});
+
+describe("the earlier turns of a chat", () => {
+  beforeEach(() => switchAssistantOn(world));
+
+  it.each<[string, Turn[] | undefined, Turn[]]>([
+    ["none", undefined, []],
+    ["an empty list", [], []],
+    ["one turn", [TURN], [TURN]],
+    ["three turns at the limits", THREE_AT_THE_LIMITS, THREE_AT_THE_LIMITS],
+    [
+      "an emoji answer of exactly 4,000 characters",
+      [{ ...TURN, answer: EMOJI.repeat(MAX_HISTORY_ANSWER_LENGTH / 2) }],
+      [{ ...TURN, answer: EMOJI.repeat(MAX_HISTORY_ANSWER_LENGTH / 2) }],
+    ],
+  ])(
+    "admits %s and hands the action what it takes",
+    async (_what, history, taken) => {
+      const admission = await admit("pilot", { history });
+      expect(admission.history).toEqual(taken);
+      expect((await rateRows()).map((r) => r.count)).toEqual([1, 1]);
+    },
+  );
+
+  it("hands the action the turns trimmed, as it does the question", async () => {
+    const admission = await admit("pilot", {
+      history: [
+        { question: `  ${TURN.question}\n`, answer: ` ${TURN.answer} ` },
+      ],
+    });
+    expect(admission.history).toEqual([TURN]);
+  });
+
+  it.each<[string, Turn[]]>([
+    ["a fourth turn", FOUR_TURNS],
+    [
+      "a question of 2,001 characters",
+      [{ ...TURN, question: "q".repeat(MAX_QUESTION_LENGTH + 1) }],
+    ],
+    [
+      "an answer of 4,001 characters",
+      [{ ...TURN, answer: "a".repeat(MAX_HISTORY_ANSWER_LENGTH + 1) }],
+    ],
+    [
+      "an answer of 3,999 letters and an emoji, 4,001 characters",
+      [
+        {
+          ...TURN,
+          answer: "a".repeat(MAX_HISTORY_ANSWER_LENGTH - 1) + EMOJI,
+        },
+      ],
+    ],
+    [
+      "an answer of 4,000 emoji, 8,000 characters",
+      [{ ...TURN, answer: EMOJI.repeat(MAX_HISTORY_ANSWER_LENGTH) }],
+    ],
+    [
+      "a question of 1,999 letters and an emoji, 2,001 characters",
+      [
+        {
+          ...TURN,
+          question: "q".repeat(MAX_QUESTION_LENGTH - 1) + EMOJI,
+        },
+      ],
+    ],
+    ["an empty question", [{ ...TURN, question: "" }]],
+    ["a whitespace question", [{ ...TURN, question: " \n\t" }]],
+    ["an empty answer", [{ ...TURN, answer: "" }]],
+    ["a whitespace answer", [{ ...TURN, answer: "   " }]],
+  ])("refuses %s with one text, and counts nothing", async (_what, history) => {
+    await expect(admit("pilot", { history })).rejects.toThrow(HISTORY_MESSAGE);
+    expect(await rateRows()).toEqual([]);
+    expect(await ledger()).toEqual([]);
+  });
+
+  // The argument validator refuses these before admit runs, so the text is
+  // the platform's: only the field it names is matched.
+  it.each<[string, object, RegExp]>([
+    ["a turn without its answer", { question: TURN.question }, /`answer`/],
+    ["a turn without its question", { answer: TURN.answer }, /`question`/],
+    ["a turn with a field of its own", { ...TURN, role: "system" }, /`role`/],
+    ["a turn whose answer is not text", { ...TURN, answer: 7 }, /`string`/],
+  ])("refuses %s and counts nothing", async (_what, malformed, field) => {
+    const history = [malformed] as unknown as Turn[];
+    const refusal = admit("pilot", { history });
+    await expect(refusal).rejects.toThrow(field);
+    await expect(refusal).rejects.not.toThrow(HISTORY_MESSAGE);
+    expect(await rateRows()).toEqual([]);
+    expect(await ledger()).toEqual([]);
+  });
+
+  it("spends no use on a refused history: the 20th question of the hour still gets in", async () => {
+    await setRate("pilot", "hour", HOURLY_LIMIT - 1);
+    await expect(admit("pilot", { history: FOUR_TURNS })).rejects.toThrow(
+      HISTORY_MESSAGE,
+    );
+    await expect(admit("pilot")).resolves.toBeDefined();
+    await expect(admit("pilot")).rejects.toThrow(HOUR_MESSAGE);
+  });
+
+  it("spends no use on a refused history: the 100th question of the day still gets in", async () => {
+    await setRate("pilot", "day", DAILY_LIMIT - 1);
+    await expect(admit("pilot", { history: FOUR_TURNS })).rejects.toThrow(
+      HISTORY_MESSAGE,
+    );
+    await expect(admit("pilot")).resolves.toBeDefined();
+    await expect(admit("pilot")).rejects.toThrow(DAY_MESSAGE);
   });
 });
 
@@ -340,11 +474,81 @@ describe("the order of the admission checks", () => {
     );
   });
 
+  it("1b. the session refusal still comes before bad earlier turns", async () => {
+    await everythingElseFails();
+    await expect(
+      world.t.mutation(internal.assistantUsage.admit, {
+        programUuid: OTHER_PROGRAM,
+        question: " ",
+        history: FOUR_TURNS,
+      }),
+    ).rejects.toThrow(SESSION_REFUSAL);
+  });
+
+  it("2b. the role refusals still come before bad earlier turns", async () => {
+    await everythingElseFails();
+    const withoutRead = await newPerson({
+      programUuid: PROGRAM,
+      permissions: ["tracking"],
+    });
+    const attempts: [() => Promise<unknown>, string][] = [
+      [() => admit("owner", { history: FOUR_TURNS }), OWNER_READ_ONLY],
+      [() => admit("board", { history: FOUR_TURNS }), BOARD_READ_ONLY],
+      [
+        () =>
+          withoutRead.mutation(internal.assistantUsage.admit, {
+            programUuid: PROGRAM,
+            question: QUESTION,
+            history: FOUR_TURNS,
+          }),
+        NO_PROGRAM,
+      ],
+    ];
+    for (const [attempt, message] of attempts)
+      await expectRefusedWithoutSpendingAUse(attempt, message);
+  });
+
+  it("3b. the Flight Program refusal still comes before bad earlier turns", async () => {
+    await everythingElseFails();
+    await expectRefusedWithoutSpendingAUse(
+      () => admit("pilot", { programUuid: OTHER_PROGRAM, history: FOUR_TURNS }),
+      WRONG_PROGRAM,
+    );
+  });
+
   it("4. then the question", async () => {
     await everythingElseFails();
     await expectRefusedWithoutSpendingAUse(
       () => admit("pilot", { question: "   " }),
       QUESTION_MESSAGE,
+    );
+  });
+
+  it("4b. then the earlier turns, before Ask AI being on", async () => {
+    await everythingElseFails();
+    await expectRefusedWithoutSpendingAUse(
+      () => admit("pilot", { history: FOUR_TURNS }),
+      HISTORY_MESSAGE,
+    );
+  });
+
+  it("4c. a bad question is told before bad earlier turns", async () => {
+    await everythingElseFails();
+    await expectRefusedWithoutSpendingAUse(
+      () => admit("pilot", { question: "   ", history: FOUR_TURNS }),
+      QUESTION_MESSAGE,
+    );
+  });
+
+  it("4d. earlier turns are refused with Ask AI off, switched on or not", async () => {
+    await expectRefusedWithoutSpendingAUse(
+      () => admit("pilot", { history: FOUR_TURNS }),
+      HISTORY_MESSAGE,
+    );
+    await switchAssistantOn(world);
+    await expectRefusedWithoutSpendingAUse(
+      () => admit("pilot", { history: FOUR_TURNS }),
+      HISTORY_MESSAGE,
     );
   });
 

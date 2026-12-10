@@ -2,7 +2,8 @@
  * Responsibility: Pins the number field guard: a typed, pasted or dropped
  *   comma or exponent is refused and the field marked invalid; the mark
  *   outlasts later digits and clears only on a decimal point or an emptied
- *   field; other inputs are left alone; stopping removes the listeners.
+ *   field, or when a form lifts it from a field it rewrote; other inputs are
+ *   left alone; stopping removes the listeners.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/numberEntry.ts, src/domain/readings.ts.
  *
@@ -13,7 +14,11 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DECIMAL_COMMA_MESSAGE, EXPONENT_MESSAGE } from "../domain/readings";
-import { guardNumberEntry } from "./numberEntry";
+import {
+  clearNumberEntryMark,
+  guardNumberEntry,
+  hasNumberEntryMark,
+} from "./numberEntry";
 
 class FakeInput extends EventTarget {
   type = "number";
@@ -113,6 +118,49 @@ describe("the invalid mark", () => {
     input.setCustomValidity("Required.");
     type(input, { data: "." });
     expect(input.validationMessage).toBe("Required.");
+  });
+});
+
+describe("a form reading and lifting the mark", () => {
+  const asInput = (input: FakeInput) => input as unknown as HTMLInputElement;
+
+  it("reports a mark from the refusal until something clears it", () => {
+    const input = guarded();
+    expect(hasNumberEntryMark(asInput(input))).toBe(false);
+    type(input, { data: "," });
+    expect(hasNumberEntryMark(asInput(input))).toBe(true);
+    type(input, { data: "5" });
+    expect(hasNumberEntryMark(asInput(input))).toBe(true);
+    type(input, { data: "." });
+    expect(hasNumberEntryMark(asInput(input))).toBe(false);
+  });
+
+  it("lifts the whole mark, so Save is no longer blocked by it", () => {
+    const input = guarded();
+    type(input, { data: "," });
+    clearNumberEntryMark(asInput(input));
+    expect(hasNumberEntryMark(asInput(input))).toBe(false);
+    expect(input.validationMessage).toBe("");
+    expect(input.attributes.has("aria-invalid")).toBe(false);
+    expect(input.dataset).toEqual({});
+  });
+
+  it("lets the guard mark the field again after a lift", () => {
+    const input = guarded();
+    type(input, { data: "," });
+    clearNumberEntryMark(asInput(input));
+    type(input, { data: "E" });
+    expect(input.validationMessage).toBe(EXPONENT_MESSAGE);
+    expect(hasNumberEntryMark(asInput(input))).toBe(true);
+  });
+
+  it("lifts nothing from a field that has no mark", () => {
+    const input = guarded();
+    input.setCustomValidity("Required.");
+    input.setAttribute("aria-invalid", "true");
+    clearNumberEntryMark(asInput(input));
+    expect(input.validationMessage).toBe("Required.");
+    expect(input.attributes.get("aria-invalid")).toBe("true");
   });
 });
 

@@ -1,7 +1,8 @@
 /**
  * Responsibility: Stops a number input from silently misreading a typed or
  *   pasted decimal comma or exponent: refuses the text and marks the field
- *   invalid with a plain message until the user corrects it.
+ *   invalid with a plain message until the user corrects it. A form can read
+ *   the mark, and lift it from a field the form has rewritten itself.
  * Layer: UI. One document-wide listener; no React, no rules of its own.
  * Dependencies: src/domain/readings.ts (numberEntryProblem).
  *
@@ -35,11 +36,12 @@ export function guardNumberEntry(root: Document | HTMLElement): () => void {
     if (problem) {
       event.preventDefault();
       markInvalid(input, problem);
-    } else if (inserted.includes(".")) clearMark(input);
+    } else if (inserted.includes(".")) clearNumberEntryMark(input);
   };
   const onInput = (event: Event) => {
     const input = numberInput(event.target);
-    if (input?.value === "" && !input.validity.badInput) clearMark(input);
+    if (input?.value === "" && !input.validity.badInput)
+      clearNumberEntryMark(input);
   };
   root.addEventListener("beforeinput", onBeforeInput, true);
   root.addEventListener("input", onInput, true);
@@ -47,6 +49,31 @@ export function guardNumberEntry(root: Document | HTMLElement): () => void {
     root.removeEventListener("beforeinput", onBeforeInput, true);
     root.removeEventListener("input", onInput, true);
   };
+}
+
+/**
+ * Whether the guard has refused text typed into this field and its mark still
+ * stands, so the field's digits may not be what the person meant.
+ *
+ * @param input - A number input the guard watches.
+ */
+export function hasNumberEntryMark(input: HTMLInputElement): boolean {
+  return Boolean(input.dataset[FLAG]);
+}
+
+/**
+ * Lifts the guard's mark from a field the program has just written to, so the
+ * refusal of text that is no longer there neither blocks the form's Save nor
+ * reads as an error in a value the person did not type. A field with no mark
+ * is left as it is, including a message it set itself.
+ *
+ * @param input - A number input the guard watches.
+ */
+export function clearNumberEntryMark(input: HTMLInputElement): void {
+  if (!input.dataset[FLAG]) return;
+  delete input.dataset[FLAG];
+  input.removeAttribute("aria-invalid");
+  input.setCustomValidity("");
 }
 
 function numberInput(target: EventTarget | null) {
@@ -60,11 +87,4 @@ function markInvalid(input: HTMLInputElement, message: string) {
   input.setAttribute("aria-invalid", "true");
   input.setCustomValidity(message);
   input.reportValidity();
-}
-
-function clearMark(input: HTMLInputElement) {
-  if (!input.dataset[FLAG]) return;
-  delete input.dataset[FLAG];
-  input.removeAttribute("aria-invalid");
-  input.setCustomValidity("");
 }

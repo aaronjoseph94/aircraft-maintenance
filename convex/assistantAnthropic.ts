@@ -29,6 +29,7 @@ import {
   isOversizeTurn,
   isTokenCount,
   meteredUsage,
+  openingMessages,
   providerFailure,
   unusableTurn,
   type AssistantConversation,
@@ -76,14 +77,12 @@ export function anthropicConversation(
     logLevel: "off",
   });
   const tools = start.tools.map(toAnthropicTool);
-  const messages: BetaMessageParam[] = [
-    { role: "user", content: start.question },
-  ];
+  const messages: BetaMessageParam[] = openingMessages(start);
   return {
     async next(allowTools) {
       const body = requestBody(start, tools, messages, allowTools);
       const message = await createMessage(client, body);
-      const turn = readMessage(message, JSON.stringify(body).length);
+      const turn = readMessage(message, JSON.stringify(body));
       if (turn.stop !== "unusable")
         messages.push({ role: "assistant", content: message.content });
       return turn;
@@ -157,16 +156,13 @@ function toAnthropicTool(spec: ConversationStart["tools"][number]): BetaTool {
   };
 }
 
-function readMessage(
-  message: BetaMessage,
-  requestChars: number,
-): AssistantTurn {
+function readMessage(message: BetaMessage, requestBody: string): AssistantTurn {
   // A provider's answer may lack what its type promises.
   const usage: BetaUsage | undefined = message.usage;
   const metered = meteredUsage(
     billedInputTokens(usage),
     usage?.output_tokens,
-    requestChars,
+    requestBody,
   );
   if (!metered.reported || !isUsableContent(message.content))
     return unusableTurn(metered.usage);
