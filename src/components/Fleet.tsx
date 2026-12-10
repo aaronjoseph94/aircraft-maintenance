@@ -407,8 +407,11 @@ function correctionReview(
 }
 
 // A reading or adjustment still being typed makes no command yet, and the
-// form's validation reports why on save.
+// form's validation reports why on save. An emptied Collective hourmeter
+// reading is one, though the schema reads an absent reading as "clear it":
+// without this guard every retype would announce the refusal.
 function commandBeingTyped(d: FormData, form: TypedForm, initial: Aircraft) {
+  if (form.helicopter && !form.readings.cyclic.trim()) return undefined;
   try {
     return aircraftSaveCommand(d, form, initial);
   } catch (error) {

@@ -388,6 +388,25 @@ describe("the caution on the edit form", () => {
       expect(html).not.toContain("Saving would leave");
       expect(html).toContain('<div role="status"></div>');
     });
+
+    // The field is required, so an emptied reading cannot be saved: it is a
+    // reading being retyped, and announcing a refusal for it is only noise.
+    it("says nothing while the Collective hourmeter reading is emptied to be retyped", () => {
+      workspace.snapshot.inspections = [collective("collective")];
+      const review = vi.mocked(reviewAircraftCorrection);
+      review.mockClear();
+      const html = form("hobbs", heli, [false, true], asStored, { cyclic: "" });
+      expect(html).not.toContain("Saving would leave");
+      expect(html).toContain('<div role="status"></div>');
+      expect(review).not.toHaveBeenCalled();
+    });
+
+    it("still says so once Helicopter is unticked with the reading emptied", () => {
+      workspace.snapshot.inspections = [collective("collective")];
+      expect(
+        form("hobbs", heli, [false, false], asStored, { cyclic: "" }),
+      ).toContain(UNREADABLE);
+    });
   });
 
   // The review clones the workspace, so each thing it reads must start it
