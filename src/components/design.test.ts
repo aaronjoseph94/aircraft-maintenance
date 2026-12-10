@@ -1,15 +1,19 @@
 /**
  * Responsibility: Pins the design system's documented markup rules, the
- *   dialog's dismissal rules and the theme: saved, or following the device.
+ *   dialog's dismissal rules (also while it plays its exit) and the theme:
+ *   saved, or following the device.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/components/design.tsx, react-dom/server.
+ * Dependencies: src/components/design.tsx, src/components/presence.ts,
+ *   react-dom/server.
  *
- * Opening a dialog and the breakpoints need a browser: tests/e2e covers them.
+ * Opening a dialog, its focus and the breakpoints need a browser:
+ * tests/e2e (motion.spec.ts for the exit) covers them.
  */
 // @vitest-environment node
 import { createElement as h, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Presence } from "./presence";
 import {
   AircraftArt,
   Dialog,
@@ -36,10 +40,27 @@ vi.mock("./brandingImages", () => ({
     kind === "aircraftPhoto" ? branding.aircraftPhoto : undefined,
 }));
 
+// A dialog's presence, as a browser gives it once `open` has turned false:
+// the exit is playing. Unset, the real hook decides.
+const exit = vi.hoisted(() => ({ forced: undefined as Presence | undefined }));
+vi.mock("./presence", async (original) => {
+  const real = await original<typeof import("./presence")>();
+  return {
+    ...real,
+    usePresence: (open: boolean) => {
+      const actual = real.usePresence(open);
+      return exit.forced ?? actual;
+    },
+  };
+});
+
 // The dialog element's own handlers, captured as it is created. Vitest
 // compiles JSX for development, through jsxDEV.
 type Fn = (event: object) => void;
-type DialogHandlers = Record<"onCancel" | "onPointerDown" | "onClick", Fn>;
+type DialogHandlers = Record<
+  "onCancel" | "onPointerDown" | "onClick" | "onScroll",
+  Fn
+>;
 let dialog: DialogHandlers;
 vi.mock("react/jsx-dev-runtime", async (original) => {
   const runtime = await original<typeof import("react/jsx-dev-runtime")>();
@@ -288,6 +309,80 @@ describe("Dialog dismissal", () => {
     expect(onClose).not.toHaveBeenCalled();
     dialog.onCancel(at(scrim));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Dialog while it plays its exit", () => {
+  const closing: Presence = {
+    mounted: true,
+    closing: true,
+    generation: 0,
+    exitProps: { inert: true, "aria-hidden": true, onAnimationEnd() {} },
+  };
+  const scrim = {};
+  const press = (target: object) => ({
+    target,
+    currentTarget: scrim,
+    preventDefault: vi.fn(),
+  });
+  const render = (onClose: () => void) =>
+    html(h(Dialog, { title: "T", onClose }, h("p", null, "Saved")));
+  const dialogTag = (markup: string) => markup.match(/<dialog[^>]*>/)?.[0];
+  afterEach(() => {
+    exit.forced = undefined;
+    vi.unstubAllGlobals();
+  });
+
+  it("is inert, hidden and marked closing, and keeps its content", () => {
+    exit.forced = closing;
+    const markup = render(vi.fn());
+    expect(dialogTag(markup)).toContain('class="ds-dialog closing"');
+    expect(dialogTag(markup)).toContain('inert=""');
+    expect(dialogTag(markup)).toContain('aria-hidden="true"');
+    expect(markup).toContain("<p>Saved</p>");
+  });
+
+  it("is not inert, hidden or closing while it is open", () => {
+    const tag = dialogTag(render(vi.fn()));
+    expect(tag).toContain('class="ds-dialog"');
+    expect(tag).not.toMatch(/inert|aria-hidden/);
+  });
+
+  it("ignores Escape and the scrim, which it still cancels, and asks nothing", () => {
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal("window", { confirm });
+    exit.forced = closing;
+    const onClose = vi.fn();
+    render(onClose);
+    const escape = press(scrim);
+    dialog.onCancel(escape);
+    dialog.onPointerDown(press(scrim));
+    dialog.onClick(press(scrim));
+    expect(escape.preventDefault).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("closes once for an Escape before the exit, and none during it", () => {
+    const onClose = vi.fn();
+    render(onClose);
+    dialog.onCancel(press(scrim));
+    expect(onClose).toHaveBeenCalledOnce();
+    exit.forced = closing;
+    render(onClose);
+    dialog.onCancel(press(scrim));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("puts a scrolled dialog back at the top, but not a child's scroll", () => {
+    render(vi.fn());
+    const scrolled = { scrollTop: 40 };
+    dialog.onScroll({ target: scrolled, currentTarget: scrolled });
+    expect(scrolled.scrollTop).toBe(0);
+    const panel = { scrollTop: 40 };
+    const outer = { scrollTop: 40 };
+    dialog.onScroll({ target: panel, currentTarget: outer });
+    expect(outer.scrollTop).toBe(40);
   });
 });
 

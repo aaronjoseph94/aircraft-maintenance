@@ -26,6 +26,7 @@ import {
   type ReactNode,
   type RefObject,
   type SyntheticEvent,
+  type UIEvent,
 } from "react";
 import {
   CheckCircle,
@@ -44,12 +45,24 @@ import {
 } from "../domain/aircraftArt";
 import { useBrandingImageSrc } from "./brandingImages";
 import { paintBrowserBar } from "./browserBar";
+import { usePresence, type Presence } from "./presence";
 import "../styles/design.css";
 
 const DESKTOP_QUERY = "(min-width: 1100px)";
 const PHONE_QUERY = "(max-width: 759px)";
 const THEME_KEY = "mr-theme";
 const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
+// The second press of a double-click or double-tap that closed a dialog.
+const REPEAT_PRESS_EVENTS = [
+  "pointerdown",
+  "mousedown",
+  "pointerup",
+  "mouseup",
+  "click",
+  "dblclick",
+] as const;
+// About a fingertip: how far a repeat press lands from a press on no control.
+const REPEAT_PRESS_SLOP_PX = 24;
 // tokens.css turns every transition off under this class on <html>.
 const THEME_SWITCHING_CLASS = "theme-switching";
 const INLINE_ICON_SIZE = 18;
@@ -853,7 +866,11 @@ export function RoundButton({
  * inside while it is open and returns to the opener when it closes. It is a
  * centred panel from 760px wide and a bottom sheet below.
  *
- * @param props.open - False renders nothing; defaults to true.
+ * @param props.open - False renders nothing once the closing animation has
+ *   played; defaults to true. A dialog unmounted by its caller instead
+ *   closes without one. While it closes the dialog is inert, hidden from
+ *   assistive technology and no longer modal, and Escape, Back and the
+ *   scrim do nothing.
  * @param props.onClose - Called by Escape (the top-most dialog only), the
  *   close button and, unless `dismissOnScrim` is false, a click on the scrim.
  *   Once the user has typed or chosen anything in a form inside the dialog,
@@ -871,8 +888,11 @@ export function Dialog({
   open = true,
   ...props
 }: DialogProps & { open?: boolean }) {
-  if (!open) return null;
-  return <DialogInner {...props} />;
+  const presence = usePresence(open);
+  if (!presence.mounted) return null;
+  return (
+    <DialogInner key={presence.generation} {...props} presence={presence} />
+  );
 }
 
 /** The Dialog frame without `open`: mount it only while it is shown. */
@@ -882,25 +902,29 @@ function DialogInner({
   dismissOnScrim = true,
   confirmDiscard = true,
   closeLabel = "Close dialog",
+  presence,
   ...props
-}: DialogProps) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const mayDiscard = useDiscardGuard(ref, confirmDiscard);
-  const dismiss = useDismiss(props.onClose, dismissOnScrim, mayDiscard);
+}: DialogProps & { presence?: Presence }) {
+  const { ref, dismiss } = useDialogBehaviour(
+    props.onClose,
+    { dismissOnScrim, confirmDiscard },
+    presence?.closing ?? false,
+  );
   const titleId = useId();
   const subtitleId = useId();
-  useModal(ref);
   // The scrim click is a pointer convenience; Escape (onCancel) and the
   // close button are the keyboard paths.
   return (
     <dialog
       ref={ref}
-      className={cx("ds-dialog", size !== "default" && size, props.className)}
+      className={dialogClass(size, presence?.closing, props.className)}
       aria-modal="true"
       {...dialogNames(props, titleId, subtitleId)}
       onCancel={dismiss.onCancel}
       onPointerDown={dismiss.onPointerDown}
       onClick={dismiss.onClick}
+      onScroll={keepUnscrolled}
+      {...presence?.exitProps}
     >
       <DialogPanel
         {...props}
@@ -909,6 +933,19 @@ function DialogInner({
         onClose={dismiss.close}
       />
     </dialog>
+  );
+}
+
+function dialogClass(
+  size: NonNullable<DialogProps["size"]>,
+  closing: boolean | undefined,
+  className: string | undefined,
+) {
+  return cx(
+    "ds-dialog",
+    size !== "default" && size,
+    closing && "closing",
+    className,
   );
 }
 
@@ -1213,29 +1250,128 @@ function SegmentButton({
   );
 }
 
-// Opens the dialog modally on mount; on unmount closes it and returns focus
-// to the element that opened it.
-function useModal(ref: RefObject<HTMLDialogElement | null>) {
+// The dialog fills the window and only its panel scrolls, but focusing the
+// first field on open scrolled the dialog to the panel while the panel was
+// still sliding in from off-screen: the sheet leapt up, then snapped back.
+// Scroll events fire before the frame paints, so the jump is never drawn.
+function keepUnscrolled(e: UIEvent<HTMLDialogElement>) {
+  if (e.target === e.currentTarget) e.currentTarget.scrollTop = 0;
+}
+
+// Everything a dialog does besides drawing itself. Once its exit has begun
+// (`closing`) it has been closed: nothing may ask "Discard?" again, and
+// Escape, Back and the scrim do nothing.
+function useDialogBehaviour(
+  onClose: () => void,
+  options: { dismissOnScrim: boolean; confirmDiscard: boolean },
+  closing: boolean,
+) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const mayDiscard = useDiscardGuard(ref, options.confirmDiscard && !closing);
+  const dismiss = useDismiss(
+    onClose,
+    options.dismissOnScrim,
+    mayDiscard,
+    closing,
+  );
+  useModal(ref, closing);
+  useSwallowRepeatPress(ref, closing);
+  return { ref, dismiss };
+}
+
+// Opens the dialog modally on mount. When its exit starts (or on unmount, if
+// it had none) closes it and returns focus to the element that opened it,
+// once: a closed dialog leaves the top layer, so the page takes input at
+// once while the exit still paints (`.closing` in design.css).
+function useModal(ref: RefObject<HTMLDialogElement | null>, closing: boolean) {
+  const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    const dialog = ref.current!;
-    const opener =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+    const dialog = ref.current;
+    if (!dialog) return;
+    const active = document.activeElement;
+    opener.current = active instanceof HTMLElement ? active : null;
     if (!dialog.open) dialog.showModal();
-    return () => {
-      if (dialog.open) dialog.close();
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
+    return () => releaseModal(dialog, opener);
   }, [ref]);
+  useEffect(() => {
+    if (closing && ref.current) releaseModal(ref.current, opener);
+  }, [ref, closing]);
+}
+
+function releaseModal(
+  dialog: HTMLDialogElement,
+  opener: RefObject<HTMLElement | null>,
+) {
+  if (dialog.open) dialog.close();
+  if (opener.current?.isConnected)
+    opener.current.focus({ preventScroll: true });
+  opener.current = null;
+}
+
+// close() takes the exiting dialog out of the top layer, so the second press
+// of a double-click on its close button (or any control that closed it)
+// would land on the page beneath. Until the exit ends, presses over the box
+// of the last control pressed do nothing; the rest of the page takes input.
+function useSwallowRepeatPress(
+  ref: RefObject<HTMLDialogElement | null>,
+  closing: boolean,
+) {
+  const lastPress = useRef<DOMRect | null>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    const note = (e: globalThis.PointerEvent) => {
+      lastPress.current = pressedBox(e);
+    };
+    dialog.addEventListener("pointerdown", note, true);
+    return () => dialog.removeEventListener("pointerdown", note, true);
+  }, [ref]);
+  useEffect(() => {
+    const box = lastPress.current;
+    if (!closing || !box) return;
+    return swallowPressesOver(box);
+  }, [closing]);
+}
+
+function swallowPressesOver(box: DOMRect): () => void {
+  const swallow = (e: globalThis.MouseEvent) => {
+    if (!isInside(box, e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  for (const type of REPEAT_PRESS_EVENTS)
+    window.addEventListener(type, swallow, true);
+  return () => {
+    for (const type of REPEAT_PRESS_EVENTS)
+      window.removeEventListener(type, swallow, true);
+  };
+}
+
+// The control under a press, or a fingertip around it on the scrim or text.
+function pressedBox(e: globalThis.PointerEvent) {
+  const target = e.target instanceof Element ? e.target : null;
+  const control = target?.closest("button, a, label, input, select, summary");
+  if (control) return control.getBoundingClientRect();
+  const r = REPEAT_PRESS_SLOP_PX;
+  return new DOMRect(e.clientX - r, e.clientY - r, 2 * r, 2 * r);
+}
+
+function isInside(box: DOMRect, e: globalThis.MouseEvent) {
+  return (
+    e.clientX >= box.left &&
+    e.clientX <= box.right &&
+    e.clientY >= box.top &&
+    e.clientY <= box.bottom
+  );
 }
 
 // The handlers read the latest onClose through a ref, so a new onClose never
-// re-runs the effect that opened the dialog.
+// re-runs the effect that opened the dialog. A closing dialog ignores them.
 function useDismiss(
   onClose: () => void,
   dismissOnScrim: boolean,
   mayDiscard: () => boolean,
+  closing: boolean,
 ) {
   const onCloseRef = useRef(onClose);
   const pressStartedOnScrim = useRef(false);
@@ -1250,7 +1386,7 @@ function useDismiss(
       // dialog the browser cancelled closes; its parents keep their forms.
       if (e.target !== e.currentTarget) return;
       e.preventDefault();
-      if (mayDiscard()) onCloseRef.current();
+      if (!closing && mayDiscard()) onCloseRef.current();
     },
     onPointerDown: (e: PointerEvent<HTMLDialogElement>) => {
       pressStartedOnScrim.current = e.target === e.currentTarget;
@@ -1259,7 +1395,8 @@ function useDismiss(
     // the panel and ends outside it leaves the dialog open.
     onClick: (e: MouseEvent<HTMLDialogElement>) => {
       const own = pressStartedOnScrim.current && e.target === e.currentTarget;
-      if (dismissOnScrim && own && mayDiscard()) onCloseRef.current();
+      if (dismissOnScrim && own && !closing && mayDiscard())
+        onCloseRef.current();
       pressStartedOnScrim.current = false;
     },
   };
