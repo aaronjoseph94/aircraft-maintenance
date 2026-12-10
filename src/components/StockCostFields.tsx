@@ -9,11 +9,18 @@
  * The Qty field belongs to the Stock section above, so this reads it from the
  * form instead of moving it.
  */
-import { useEffect, useId, useReducer, useRef, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  type Dispatch,
+  type RefObject,
+} from "react";
 import {
   editUnitCost,
   startUnitCostEntry,
-  unitCostLine,
   type UnitCostEdit,
   type UnitCostEntry,
   type UnitCostField,
@@ -23,6 +30,10 @@ import { clearNumberEntryMark, hasNumberEntryMark } from "./numberEntry";
 import { Field } from "./ui";
 
 const QUANTITY_FIELD = "quantity";
+const COST_FIELDS: readonly UnitCostField[] = ["cost", "total", "quantity"];
+
+/** Tells the entry which field changed; the input is the one that fired. */
+type EditField = (field: UnitCostField, input: HTMLInputElement) => void;
 
 /**
  * Unit cost and Invoice total, side by side, with the working under them.
@@ -36,13 +47,14 @@ const QUANTITY_FIELD = "quantity";
  *   and the invoice total starts empty. Undefined for a new item.
  */
 export function StockCostFields({ item }: { item: Stock | undefined }) {
-  const [entry, edit] = useReducer(
+  const [entry, dispatch] = useReducer(
     editUnitCost,
     item?.cost,
     startUnitCostEntry,
   );
   const costInput = useRef<HTMLInputElement>(null);
   const totalInput = useRef<HTMLInputElement>(null);
+  const edit = useEditField(dispatch, costInput, totalInput);
   useQuantityFromForm(costInput, edit);
   useClearRewrittenMarks(entry, costInput, totalInput);
   const lineId = useId();
@@ -62,7 +74,7 @@ export function StockCostFields({ item }: { item: Stock | undefined }) {
         />
       </div>
       <p id={lineId} className="muted form-hint" aria-live="polite">
-        {unitCostLine(entry)}
+        {entry.line}
       </p>
     </>
   );
@@ -77,7 +89,7 @@ function InvoiceTotalInput({
 }: {
   value: string;
   inputRef: RefObject<HTMLInputElement | null>;
-  onEdit: (edit: UnitCostEdit) => void;
+  onEdit: EditField;
 }) {
   return (
     <Field
@@ -90,7 +102,7 @@ function InvoiceTotalInput({
         min="0"
         step="any"
         value={value}
-        onChange={(e) => onEdit(readEdit("total", e.target))}
+        onChange={(e) => onEdit("total", e.target)}
       />
     </Field>
   );
@@ -107,7 +119,7 @@ function UnitCostInput({
   value: string;
   inputRef: RefObject<HTMLInputElement | null>;
   lineId: string;
-  onEdit: (edit: UnitCostEdit) => void;
+  onEdit: EditField;
 }) {
   const id = useId();
   const hintId = `${id}-hint`;
@@ -123,33 +135,60 @@ function UnitCostInput({
         step="0.01"
         value={value}
         aria-describedby={`${hintId} ${lineId}`}
-        onChange={(e) => onEdit(readEdit("cost", e.target))}
+        onChange={(e) => onEdit("cost", e.target)}
       />
       <small id={hintId}>Cost of one unit, not the invoice total.</small>
     </div>
   );
 }
 
+// Dispatches an edit with the guard's mark read afresh from all three inputs.
+// The guard marks a refused comma, and lifts a mark at a typed point, without
+// an event, so a mark kept from an earlier edit can disagree with the field.
+function useEditField(
+  dispatch: Dispatch<UnitCostEdit>,
+  costInput: RefObject<HTMLInputElement | null>,
+  totalInput: RefObject<HTMLInputElement | null>,
+): EditField {
+  return useCallback(
+    (field, input) => {
+      const inputs = {
+        cost: costInput.current,
+        total: totalInput.current,
+        quantity: quantityField(costInput),
+      };
+      const marked = COST_FIELDS.filter((name) => {
+        const marker = inputs[name];
+        return marker !== null && hasNumberEntryMark(marker);
+      });
+      dispatch({ field, text: input.value, marked });
+    },
+    [dispatch, costInput, totalInput],
+  );
+}
+
+// The form's own Qty input, found through the form the Unit cost sits in.
+function quantityField(
+  anchor: RefObject<HTMLInputElement | null>,
+): HTMLInputElement | null {
+  const field = anchor.current?.form?.elements.namedItem(QUANTITY_FIELD);
+  return field instanceof HTMLInputElement ? field : null;
+}
+
 // Reads the form's Qty field once it is on the page and again on every
 // change, so the form's own Qty input stays uncontrolled and where it is.
 function useQuantityFromForm(
   anchor: RefObject<HTMLInputElement | null>,
-  edit: (edit: UnitCostEdit) => void,
+  edit: EditField,
 ) {
   useEffect(() => {
-    const field = anchor.current?.form?.elements.namedItem(QUANTITY_FIELD);
-    if (!(field instanceof HTMLInputElement)) return;
-    const read = () => edit(readEdit("quantity", field));
+    const field = quantityField(anchor);
+    if (!field) return;
+    const read = () => edit(QUANTITY_FIELD, field);
     read();
     field.addEventListener("input", read);
     return () => field.removeEventListener("input", read);
   }, [anchor, edit]);
-}
-
-// The guard marks a field it refused text in before the input event that
-// carries the digits typed after it, so the mark is read as the event arrives.
-function readEdit(field: UnitCostField, input: HTMLInputElement): UnitCostEdit {
-  return { field, text: input.value, refused: hasNumberEntryMark(input) };
 }
 
 // The form clears the total and works the unit cost out without an input

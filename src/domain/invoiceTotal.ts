@@ -10,8 +10,10 @@
  * Typing the total as the unit cost counts the quantity twice.
  *
  * A number field that refused a typed comma keeps the digits typed after it
- * (the browser reads "99,50" as 9950), so nothing is worked out from a field
- * the form reports as refused.
+ * (the browser reads "99,50" as 9950), and the guard that refuses the comma
+ * fires no event for it, nor for lifting its mark. So every edit brings the
+ * marks of all three fields, read afresh, and nothing is worked out from a
+ * marked total or Qty.
  */
 import { CENTS_PER_DOLLAR } from "./costs/units";
 
@@ -49,19 +51,16 @@ export function unitCostFromTotal(
 export type UnitCostField = "cost" | "total" | "quantity";
 
 /**
- * The text of the three fields. Only `cost` is saved: `total` and `quantity`
- * (the Qty field, kept here so the total can be divided by it) are inputs to
- * the working.
+ * The text of the three fields and the working under them. Only `cost` is
+ * saved: `total` and `quantity` (the Qty field, kept here so the total can be
+ * divided by it) are inputs to the working.
  */
 export interface UnitCostEntry {
   cost: string;
   total: string;
   quantity: string;
-  /**
-   * The fields of Invoice total and Qty whose entry the number-entry guard
-   * refused; nothing is worked out while one is listed.
-   */
-  refused: readonly UnitCostField[];
+  /** The working as of the last edit; "" when there is nothing to say. */
+  line: string;
   /**
    * The fields the last edit wrote itself. A guard mark on one describes
    * text that is gone, so the form lifts it.
@@ -74,10 +73,11 @@ export interface UnitCostEdit {
   field: UnitCostField;
   text: string;
   /**
-   * The guard has marked the field refused. Ignored for the unit cost, which
-   * is saved as typed and has the form's own Save check.
+   * The fields holding the number-entry guard's mark as the edit arrives,
+   * read from all three inputs and not only the one edited: the guard marks a
+   * refused comma, and lifts a mark at a typed point, without any event.
    */
-  refused?: boolean;
+  marked: readonly UnitCostField[];
 }
 
 /**
@@ -85,11 +85,11 @@ export interface UnitCostEdit {
  *
  * @param storedCost - The unit cost the item records, if any.
  * @returns The stored cost as the field shows it, an empty total, a
- *   quantity not yet read from the form, and nothing refused or rewritten.
+ *   quantity not yet read from the form, no line and nothing rewritten.
  */
 export function startUnitCostEntry(storedCost?: number): UnitCostEntry {
   const cost = storedCost === undefined ? "" : String(storedCost);
-  return { cost, total: "", quantity: "", refused: [], rewritten: [] };
+  return { cost, total: "", quantity: "", line: "", rewritten: [] };
 }
 
 /**
@@ -98,57 +98,32 @@ export function startUnitCostEntry(storedCost?: number): UnitCostEntry {
  * Typing a unit cost clears the total: the person's number wins, and nothing
  * is recalculated behind it. Editing the total or the quantity sets the unit
  * cost from the total, but only while a total is typed, neither it nor the
- * quantity is refused, and both give a result; otherwise the unit cost stays
+ * quantity is marked, and both give a result; otherwise the unit cost stays
  * as it is and the edit is accepted as typed.
  *
  * @param entry - The fields before the edit.
- * @param edit - The field changed, its new text, and whether it is refused.
+ * @param edit - The field changed, its new text, and the fields marked now.
  * @returns The fields after, with a worked-out unit cost to the cent, the
- *   fields still refused, and the fields this edit wrote itself.
+ *   working line, and the fields this edit wrote itself.
  */
 export function editUnitCost(
   entry: UnitCostEntry,
   edit: UnitCostEdit,
 ): UnitCostEntry {
   if (edit.field === "cost") {
-    const refused = entry.refused.filter((field) => field !== "total");
     return {
       ...entry,
       cost: edit.text,
       total: "",
-      refused,
+      line: "",
       rewritten: ["total"],
     };
   }
-  const refused = refusedAfter(entry.refused, edit);
-  const base = { ...entry, refused, rewritten: [] };
-  const edited =
-    edit.field === "total"
-      ? { ...base, total: edit.text }
-      : { ...base, quantity: edit.text };
-  const unitCost = workedOutCost(edited);
-  return unitCost === undefined
-    ? edited
-    : { ...edited, cost: unitCost.toFixed(2), rewritten: ["cost"] };
-}
-
-/**
- * The line under the cost fields.
- *
- * @param entry - The fields as they stand.
- * @returns The working, such as "Unit cost 33.33 × 3 = 99.99", with how far
- *   rounding moved the product from the typed total, such as " (1 cent
- *   rounding)"; "Enter the quantity to work out the unit cost." when a
- *   total is typed and the quantity is empty, zero, refused or not a number;
- *   "" when there is nothing to say.
- */
-export function unitCostLine(entry: UnitCostEntry): string {
-  if (entry.total.trim() === "") return "";
-  const unitCost = workedOutCost(entry);
-  if (unitCost !== undefined) return workingLine(unitCost, entry);
-  return hasUsableQuantity(entry)
-    ? ""
-    : "Enter the quantity to work out the unit cost.";
+  const edited = withText(entry, edit);
+  const unitCost = workedOutCost(edited, edit.marked);
+  const line = lineFor(edited, unitCost, edit.marked);
+  if (unitCost === undefined) return { ...edited, line, rewritten: [] };
+  return { ...edited, cost: unitCost.toFixed(2), line, rewritten: ["cost"] };
 }
 
 const isUsableQuantity = (quantity: number) =>
@@ -159,24 +134,32 @@ function amountOf(text: string): number {
   return text.trim() === "" ? Number.NaN : Number(text);
 }
 
-function workedOutCost(entry: UnitCostEntry): number | undefined {
-  if (entry.refused.length > 0) return undefined;
+function withText(entry: UnitCostEntry, edit: UnitCostEdit): UnitCostEntry {
+  return edit.field === "total"
+    ? { ...entry, total: edit.text }
+    : { ...entry, quantity: edit.text };
+}
+
+function workedOutCost(
+  entry: UnitCostEntry,
+  marked: readonly UnitCostField[],
+): number | undefined {
+  if (marked.includes("total") || marked.includes("quantity")) return undefined;
   return unitCostFromTotal(amountOf(entry.total), amountOf(entry.quantity));
 }
 
-function hasUsableQuantity(entry: UnitCostEntry): boolean {
-  return (
-    !entry.refused.includes("quantity") &&
-    isUsableQuantity(amountOf(entry.quantity))
-  );
-}
-
-function refusedAfter(
-  refused: readonly UnitCostField[],
-  edit: UnitCostEdit,
-): readonly UnitCostField[] {
-  const others = refused.filter((field) => field !== edit.field);
-  return edit.refused ? [...others, edit.field] : others;
+// The working, such as "Unit cost 33.33 × 3 = 99.99", or the reason there is
+// none: a typed total with no quantity to divide it by.
+function lineFor(
+  entry: UnitCostEntry,
+  unitCost: number | undefined,
+  marked: readonly UnitCostField[],
+): string {
+  if (entry.total.trim() === "") return "";
+  if (unitCost !== undefined) return workingLine(unitCost, entry);
+  const quantityUsable =
+    !marked.includes("quantity") && isUsableQuantity(amountOf(entry.quantity));
+  return quantityUsable ? "" : "Enter the quantity to work out the unit cost.";
 }
 
 function workingLine(unitCost: number, entry: UnitCostEntry): string {
