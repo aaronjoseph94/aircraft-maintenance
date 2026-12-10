@@ -5,7 +5,7 @@
  * Layer: UI. Presentational React components and hooks; no workspace data
  *   beyond the install's aircraft photo address.
  * Dependencies: react, @phosphor-icons/react, src/domain/aircraftArt.ts,
- *   src/styles/design.css, ./brandingImages, ./browserBar.
+ *   src/styles/design.css, ./brandingImages, ./browserBar, ./presence.
  *
  * Screens build from these and from the global primitives in src/styles.css
  * (.button, .panel, .field, tables), styled by the tokens in
@@ -130,6 +130,9 @@ export function useBreakpoint(): Breakpoint {
     () => "desktop",
   );
 }
+
+// Overlays keep one import for their hooks; the timing lives in ./presence.
+export { usePresence, type Presence } from "./presence";
 
 /** The colour theme; dark puts `.dark` on <html>. */
 export type Theme = "light" | "dark";
