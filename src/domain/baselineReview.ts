@@ -4,8 +4,9 @@
  *   saved.
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: ./adCompliance, ./airworthiness (types), ./components,
- *   ./components/requirements, ./components/usage, ./model, ./readings,
- *   ./rejection.
+ *   ./components/requirements, ./components/usage,
+ *   ./management/componentService, ./management/schemas (types), ./model,
+ *   ./readings, ./rejection.
  *
  * A baseline corrects what a component read; it never rewrites the compliance
  * recorded against it (ADR-0028 "Component baseline"). The person is told
@@ -20,6 +21,8 @@ import {
 } from "./components";
 import { componentRequirements } from "./components/requirements";
 import { usageOnBasis } from "./components/usage";
+import { baselinedComponent } from "./management/componentService";
+import type { CommandOf } from "./management/schemas";
 import { latestLocalDate, type Inspection, type Snapshot } from "./model";
 import { SECONDS_PER_HOUR } from "./readings";
 import { Rejection } from "./rejection";
@@ -92,6 +95,24 @@ export function complianceAboveBaseline(
       ),
     ),
   ];
+}
+
+/**
+ * What saving a baseline would leave above the component's usage: the review
+ * the Set baseline form shows before the person saves.
+ *
+ * @param existing - The stored component the baseline changes.
+ * @param command - The baseline the form would send.
+ * @returns As {@link complianceAboveBaseline}, for the component as the
+ *   command would leave it.
+ */
+export function reviewBaseline(
+  s: Snapshot,
+  existing: Component,
+  command: CommandOf<"component.baseline">,
+  now: number,
+): ComplianceAboveBaseline[] {
+  return complianceAboveBaseline(s, baselinedComponent(existing, command), now);
 }
 
 const isRecorded = (r: Recorded) =>

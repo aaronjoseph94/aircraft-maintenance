@@ -2,7 +2,8 @@
  * Responsibility: Pins which recorded compliance a component's new usage
  *   falls below: a requirement on its own time basis, an AD on what its
  *   component tracks and within the hours rounding allowance, an inspection;
- *   their order, and that an unreadable component lists nothing.
+ *   their order, that an unreadable component lists nothing, and that the
+ *   review of a baseline command reads the usage the command would store.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/baselineReview.ts, airworthiness.ts, components.ts,
  *   model.ts, src/data/demo.ts, tests/fixtures/workOrders.ts.
@@ -11,12 +12,13 @@ import { describe, expect, it } from "vitest";
 import { workOrderComponent } from "../../tests/fixtures/workOrders";
 import { demoSnapshot } from "../data/demo";
 import { blankAD, type AD, type ADCompliance } from "./airworthiness";
-import { complianceAboveBaseline } from "./baselineReview";
+import { complianceAboveBaseline, reviewBaseline } from "./baselineReview";
 import {
   requirementSchema,
   type Component,
   type ComponentRequirement,
 } from "./components";
+import type { CommandOf } from "./management/schemas";
 import { totalSeconds, type Inspection, type Snapshot } from "./model";
 
 const HOUR = 3600;
@@ -349,5 +351,51 @@ describe("complianceAboveBaseline", () => {
         "Installed aircraft not found.",
       );
     });
+  });
+});
+
+describe("reviewBaseline", () => {
+  const aircraft = demoSnapshot().aircraft[0];
+  const command = (
+    over: Partial<CommandOf<"component.baseline">>,
+  ): CommandOf<"component.baseline"> => ({
+    action: "component.baseline",
+    requestUuid: crypto.randomUUID(),
+    reason: "Verified against the engine logbook",
+    uuid: "engine",
+    version: 0,
+    installedSeconds: totalSeconds(aircraft),
+    installedCycles: aircraft.cycles,
+    timeSinceNew: 300 * HOUR,
+    timeSinceOverhaul: null,
+    timeSinceRepair: null,
+    cyclesSinceNew: 390,
+    serviceDaysBase: 0,
+    ...over,
+  });
+  const withRequirement = () =>
+    snapshot({ requirements: [requirement("r", { lastSeconds: 480 * HOUR })] });
+
+  it("lists what the command leaves above the usage it would store", () => {
+    const s = withRequirement();
+    expect(
+      reviewBaseline(s, workOrderComponent(), command({}), NOW),
+    ).toMatchObject([{ kind: "requirement", uuid: "r", measure: "hours" }]);
+    expect(
+      reviewBaseline(
+        s,
+        workOrderComponent(),
+        command({ timeSinceNew: 480 * HOUR }),
+        NOW,
+      ),
+    ).toEqual([]);
+  });
+
+  it("counts the hours flown since the installation reading the command gives", () => {
+    const s = withRequirement();
+    const flown = command({
+      installedSeconds: totalSeconds(aircraft) - 200 * HOUR,
+    });
+    expect(reviewBaseline(s, workOrderComponent(), flown, NOW)).toEqual([]);
   });
 });

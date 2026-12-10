@@ -106,7 +106,26 @@ function rebaseline(
     throw new Rejection(
       "Provide a baseline source or reason of at least 10 characters.",
     );
-  const next = {
+  const next = baselinedComponent(existing, c);
+  validateComponent(s, next, existing, now, true);
+  return next;
+}
+
+/**
+ * The component as a baseline command would leave it, before it is checked.
+ * The save and the Set baseline form's review both read it, so the review
+ * cannot differ from what saving stores.
+ *
+ * @param existing - The stored component.
+ * @param c - The baseline command.
+ * @returns The component one version on, with the command's readings; the
+ *   installation date and calendar overhaul base only count while installed.
+ */
+export function baselinedComponent(
+  existing: Component,
+  c: CommandOf<"component.baseline">,
+): Component {
+  return {
     ...existing,
     installedSeconds: c.installedSeconds,
     installedCycles: c.installedCycles,
@@ -127,8 +146,6 @@ function rebaseline(
       : existing.installedDate,
     version: existing.version + 1,
   };
-  validateComponent(s, next, existing, now, true);
-  return next;
 }
 
 // A new calendar overhaul base counts from the baseline date only while the
