@@ -652,6 +652,10 @@ describe("inline marks", () => {
     "5 * 6",
     "`",
     "``",
+    "a **** b",
+    "(****)",
+    "****",
+    "a ____ b",
   ])("leaves %j as text", (source) => {
     expect(parseInline(source)).toEqual([{ kind: "text", text: source }]);
   });
@@ -666,6 +670,12 @@ describe("inline marks", () => {
     ["digits of another script", "\u0663*\u0664*\u0665"],
     ["a letter written with a combining mark", "e\u0301*x* y"],
     ["underscores inside a word", "snake_case_name"],
+    ["a no-break space inside the opening mark", "a *\u00a0b* c"],
+    ["a no-break space inside the closing mark", "a *b\u00a0* c"],
+    ["an ideographic space inside the opening mark", "a **\u3000b** c"],
+    ["an ideographic space inside the closing mark", "a *b\u3000* c"],
+    ["an em space inside the closing mark", "a *b\u2003* c"],
+    ["a byte order mark inside the opening mark", "a *\ufeffb* c"],
   ])("leaves %s as text, with every character", (_name, source) => {
     expect(parseInline(source)).toEqual([{ kind: "text", text: source }]);
   });
