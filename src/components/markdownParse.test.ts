@@ -1670,7 +1670,64 @@ describe("which brackets make a link", () => {
     expect(blockChars(parseBlocks(source))).toBe(source);
   });
 
-  it("keeps a link whose label is only a mark or a code span", () => {
-    expect(linksIn("[`x`](/a) [**](/b)")).toHaveLength(2);
+  // Each of these draws nothing, so a label of only them is as unnamed as an
+  // empty one: in a browser a 0 px or blank anchor that takes a Tab stop.
+  it.each(
+    [
+      0x00ad, 0x034f, 0x0301, 0x115f, 0x1160, 0x180e, 0x2061, 0x2062, 0x2063,
+      0x2064, 0x2800, 0x3164, 0xfe0f, 0xffa0, 0xe0020,
+    ].map((code) => [code.toString(16).toUpperCase(), code] as const),
+  )("shows a link whose label is only U+%s as text", (_hex, code) => {
+    const source = `[${String.fromCodePoint(code)}](/planning)`;
+    expect(linksIn(source)).toEqual([]);
+    expect(blockChars(parseBlocks(source))).toBe(source);
+  });
+
+  it.each([
+    ["a code span of one space", "` `"],
+    ["a code span of several spaces", "`   `"],
+    ["a code span of a soft hyphen", "`\u00ad`"],
+    ["invisible characters around a code span of a space", "\u00ad` `\u2800"],
+    ["several kinds of invisible character", "\u00ad \u2800\u3164\u0301"],
+  ])("shows a link whose label is %s as text", (_name, label) => {
+    const source = `[${label}](/planning)`;
+    expect(linksIn(source)).toEqual([]);
+    expect(blockChars(parseBlocks(source))).toBe(source);
+  });
+
+  it("shows an outside link with an invisible label as text", () => {
+    const source = "[\u00ad](https://example.org/p)";
+    expect(linksIn(source)).toEqual([]);
+    expect(blockChars(parseBlocks(source))).toBe(source);
+  });
+
+  it.each([
+    ["letters", "Planning"],
+    ["a digit", "7"],
+    ["an emoji", "\u{1f680}"],
+    ["an emoji made with a joiner", "\u{1f469}\u200d\u{1f4bb}"],
+    ["a flag", "\u{1f1fa}\u{1f1f8}"],
+    ["CJK characters", "\u8a08\u753b"],
+    ["a Hangul syllable", "\ud55c"],
+    ["a Hangul vowel", "\u1161"],
+    ["an Arabic letter", "\u0645"],
+    ["a single star", "*"],
+    ["two stars", "**"],
+    ["a dash", "-"],
+    ["a currency sign", "$"],
+    ["a braille dot", "\u2801"],
+    ["a letter and a combining mark", "e\u0301"],
+    ["a combining mark and a letter", "\u0301a"],
+    ["a soft hyphen inside a word", "Plan\u00adning"],
+    ["a code span", "`x`"],
+  ])("keeps a link whose label is %s", (_name, label) => {
+    expect(linksIn(`[${label}](/planning)`)).toHaveLength(1);
+  });
+
+  it("does not count the nodes of a dropped label against the answer", () => {
+    const source = "[\u00ad](/x)".repeat(3_400);
+    expect(parseMarkdown(source).map((block) => block.kind)).toEqual([
+      "paragraph",
+    ]);
   });
 });

@@ -54,9 +54,12 @@ describe("blocks", () => {
     "[![a](https://evil.example/x.png)](https://good.example)",
     "[](/planning)",
     "[\u200b](/planning)",
+    "[\u00ad](/planning)",
+    "[\u2800](/planning)",
+    "[` `](/planning)",
     "[x ![a](/b)](/c)",
   ])(
-    "builds no link from a label that is empty or holds an image: %s",
+    "builds no link from a label that shows nothing or holds an image: %s",
     (source) => {
       const markup = html(source, { canOpen: () => true });
       expect(markup).toBe(`<div class="md"><p>${source}</p></div>`);

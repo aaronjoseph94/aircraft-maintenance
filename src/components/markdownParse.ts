@@ -135,6 +135,13 @@ const APP_PATH = /^\/(?!\/)[\w\-./~?#=&%+]*$/;
 const WORD_CHARACTER = /[\p{L}\p{M}\p{N}_]/u;
 // Emphasis may not start or end on one: the characters String.trim removes.
 const WHITESPACE = /\s/;
+// A character that draws something: a letter, number, punctuation mark or
+// symbol. Not a default-ignorable one, nor the blank braille cell U+2800:
+// U+115F, U+3164 and U+FFA0 are letters that draw nothing, and a lone mark has
+// no base to sit on. A link whose label has none is unnamed and takes a Tab
+// stop with nothing to see.
+const DRAWN_CHARACTER =
+  /(?![\p{Default_Ignorable_Code_Point}\u2800])[\p{L}\p{N}\p{P}\p{S}]/u;
 const ESCAPABLE = /[\\`*_[\]()#+\-.!|>]/;
 // Stands in for "\|" while a table row splits. cleanMarkdownSource removes
 // every U+0000 first, so it cannot collide with the answer's own text.
@@ -848,18 +855,27 @@ function matchLink(
   const parts = splitLink(text, i, scan);
   if (!parts) return null;
   const target = linkTarget(parts.url);
+  if (!target) return showWritten(text, i, parts);
   const label = removeCodes(parts.label, (code) =>
     LABEL_REMOVED_CODES.has(code),
   );
-  if (!target || label.trim() === "") {
-    // Not a link, so none of it is a mark: the reader sees what was written.
-    // An empty label is not one: it would be an unnamed link no one can see.
-    const written = text.slice(i, parts.end);
-    return { nodes: [{ kind: "text", text: written }], end: parts.end };
-  }
+  const nodesLeft = ctx.budget.left;
   const deeper = { ...ctx, inlineDepth: ctx.inlineDepth + 1 };
   const children = inlineNodes(label, deeper);
+  if (!DRAWN_CHARACTER.test(inlineText(children))) {
+    // Dropped with the label, so its nodes must not count against the answer.
+    ctx.budget.left = nodesLeft;
+    return showWritten(text, i, parts);
+  }
   return { nodes: [{ kind: "link", ...target, children }], end: parts.end };
+}
+
+// Not a link, so none of it is a mark: the reader sees what was written.
+function showWritten(text: string, i: number, parts: LinkParts): InlineMatch {
+  return {
+    nodes: [{ kind: "text", text: text.slice(i, parts.end) }],
+    end: parts.end,
+  };
 }
 
 // A link goes only where its target is one word that safeHref accepts (it
