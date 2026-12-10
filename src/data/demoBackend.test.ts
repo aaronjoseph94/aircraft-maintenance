@@ -1359,6 +1359,34 @@ it.each<[string, Partial<ADCompliance>, number]>([
 // correction of the cycles or the date moves no limit it counts from, and the
 // limits a person set by hand stay.
 const HAND_SET_DATE = "2026-09-01";
+const SECOND_UUID = "7b0d1a52-6c1e-4f3a-9a52-1d3c5e7f9a03";
+// The AD with limits set by hand (they read Overdue on 2026-12-01) and the
+// entries `more` gives after its first, whose correction is `patch`.
+async function correctWithHandSetLimits(
+  namespace: string,
+  patch: Partial<ADCompliance>,
+  more: (ad: AD) => ADCompliance[] = () => [],
+) {
+  const ad = adWithCompliance();
+  ad.history.push(...more(ad));
+  Object.assign(ad.tasks[0], {
+    dueHours: HAND_SET_LIMIT,
+    dueDate: HAND_SET_DATE,
+  });
+  const { backend, stored } = await demo(namespace, (seed) => {
+    seed.airworthiness = [ad];
+  });
+  const command = correctionOf(ad);
+  await backend.saveAD({ ...command, entry: { ...command.entry, ...patch } });
+  const s = await stored();
+  const saved = s.airworthiness!.find((r) => r.uuid === ad.uuid)!;
+  return {
+    saved,
+    limits: [saved.tasks[0].dueHours, saved.tasks[0].dueDate],
+    status: adTaskStatus(s, saved, saved.tasks[0], "2026-12-01"),
+  };
+}
+
 it.each<[string, Partial<ADCompliance>, [number, string], string]>([
   [
     "keeps hand-set limits through a correction of the cycles",
@@ -1381,26 +1409,41 @@ it.each<[string, Partial<ADCompliance>, [number, string], string]>([
 ])(
   "%s on an action with no day interval",
   async (name, patch, limits, status) => {
-    const ad = adWithCompliance();
-    Object.assign(ad.tasks[0], {
-      dueHours: HAND_SET_LIMIT,
-      dueDate: HAND_SET_DATE,
-    });
-    const { backend, stored } = await demo(
+    const done = await correctWithHandSetLimits(
       `demo-correct-unused-${name.length}`,
-      (seed) => {
-        seed.airworthiness = [ad];
-      },
+      patch,
     );
-    const command = correctionOf(ad);
-    await backend.saveAD({ ...command, entry: { ...command.entry, ...patch } });
-    const s = await stored();
-    const saved = s.airworthiness!.find((r) => r.uuid === ad.uuid)!;
-    expect(saved.history).toHaveLength(2);
-    expect([saved.tasks[0].dueHours, saved.tasks[0].dueDate]).toEqual(limits);
-    expect(adTaskStatus(s, saved, saved.tasks[0], "2026-12-01")).toBe(status);
+    expect(done.saved.history).toHaveLength(2);
+    expect(done.limits).toEqual(limits);
+    expect(done.status).toBe(status);
   },
 );
+
+// Another entry taking over the setting is judged the same way: the first
+// entry, dated past the second, sets the due. Both are at 2,340 h.
+it.each<[string, Partial<ADCompliance>, [number, string], string]>([
+  [
+    "keeps hand-set limits when the entry that takes over gives the same limits",
+    { hours: 2340, date: "2026-03-11" },
+    [HAND_SET_LIMIT, HAND_SET_DATE],
+    "Overdue",
+  ],
+  [
+    "recalculates hand-set limits when the entry that takes over gives other limits",
+    { hours: 2330, date: "2026-03-11" },
+    [2430, ""],
+    "Scheduled",
+  ],
+])("%s", async (name, patch, limits, status) => {
+  const done = await correctWithHandSetLimits(
+    `demo-correct-takeover-${name.length}`,
+    patch,
+    (ad) => [{ ...ad.history[0], uuid: SECOND_UUID, date: "2026-03-10" }],
+  );
+  expect(done.saved.history).toHaveLength(3);
+  expect(done.limits).toEqual(limits);
+  expect(done.status).toBe(status);
+});
 
 const FULL = "This record already has the maximum of 25 attachments.";
 const SIGNED = { userId: "demo-admin", name: "Alex Morgan", at: 1 };
