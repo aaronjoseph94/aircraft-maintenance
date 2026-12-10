@@ -52,6 +52,19 @@ describe("withNewEvidence", () => {
     expect(card).toStrictEqual(original);
   });
 
+  it.each([
+    ["completed", "ready"],
+    ["canceled", "canceled"],
+    ["in-progress", "in-progress"],
+    ["ready", "ready"],
+  ] as const)(
+    "stores a %s card as %s: only a completed card is never left without its signoffs",
+    (status, stored) => {
+      const card = { ...signedCard(), status };
+      expect(withNewEvidence(card, NOW).status).toBe(stored);
+    },
+  );
+
   it("keeps the stored key order, so the saved payload is unchanged", () => {
     // convex/taskCards.ts clears the stored card in place today; when it
     // adopts this rule (T3 b2), the JSON it saves must stay the same.

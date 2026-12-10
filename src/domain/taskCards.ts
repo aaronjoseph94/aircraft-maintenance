@@ -75,6 +75,15 @@ export const taskCardStatuses = [
 type TaskStatus = (typeof taskCardStatuses)[number];
 // A template is never worked, so it is only ever a draft or canceled.
 const TEMPLATE_STATUSES: readonly TaskStatus[] = ["draft", "canceled"];
+// Where a completed or canceled card may go: back to work, held, or to the
+// other closed status. The waiting statuses are reached through work.
+const CLOSED_CARD_STATUSES: readonly TaskStatus[] = [
+  "draft",
+  "ready",
+  "in-progress",
+  "completed",
+  "canceled",
+];
 // A job card starts ready to sign unless its author holds it as a draft
 // (the owner's decision; before it every card started as a draft).
 const NEW_CARD_STATUSES: readonly TaskStatus[] = ["ready", "draft"];
@@ -336,13 +345,33 @@ export function isTaskTemplate(t: CardLinks) {
 
 /**
  * The statuses a card may be set to: a template only draft or canceled, a
- * job card any.
+ * job card any; a job card stored as completed or canceled, only back to
+ * work or held (draft, ready, in progress) or to the other closed status.
  *
+ * @param t - The card, or the fields of its form.
+ * @param stored - The status the card is stored in, which a form keeps
+ *   offering the same choices for while its status is being changed.
  * @returns In the order work moves through them.
  */
-export function taskStatusChoices(t: CardLinks): readonly TaskStatus[] {
-  return isTaskTemplate(t) ? TEMPLATE_STATUSES : taskCardStatuses;
+export function taskStatusChoices(
+  t: CardLinks,
+  stored?: TaskStatus,
+): readonly TaskStatus[] {
+  if (isTaskTemplate(t)) return TEMPLATE_STATUSES;
+  return stored && isTaskClosed({ status: stored })
+    ? CLOSED_CARD_STATUSES
+    : taskCardStatuses;
 }
+
+/**
+ * The status a card is stored in once its content changes. A completed card
+ * goes back to ready: its signoffs are cleared, and a completed card is
+ * never stored without them.
+ *
+ * @param status - The status the change was sent with.
+ */
+export const statusAfterContentChange = (status: TaskStatus): TaskStatus =>
+  status === "completed" ? "ready" : status;
 
 /**
  * Whether a field is one of the text results of the work (findings, actual
@@ -460,32 +489,26 @@ export const cardNumberPrefix = (today: string) => `TC-${today.slice(0, 4)}-`;
 
 /**
  * Whether the signed-in user may change a card: maintenance access to its
- * aircraft, and the card neither archived, closed, nor on a work order that
- * is no longer open.
+ * aircraft, and the card not archived. A completed or canceled card, and a
+ * card on a closed work order, can be changed (ADR-0028); what the change
+ * does to its status and signoffs is {@link saveTaskCard}'s.
  */
 export const taskWritable = (s: Snapshot, t: TaskCard) =>
   !taskReadOnlyReason(s, t);
 
 /**
- * Why the signed-in user may not change or sign a card, in the words a
- * screen shows beside a signoff button; undefined when
- * {@link taskWritable}.
+ * Why the signed-in user may not change a card, in the words a screen shows
+ * beside it; undefined when {@link taskWritable}.
  *
  * @returns The first that applies: "You need maintenance access to this
  *   aircraft to change or sign its job cards."; "This job card is archived
- *   and read-only."; "This job card is completed and read-only." (or
- *   "canceled"); "This job card's work order is closed, so the card is
- *   read-only.", also for a work order the snapshot does not hold.
+ *   and read-only."
  */
 export function taskReadOnlyReason(s: Snapshot, t: TaskCard) {
   if (!can(s, t.aircraftUuid, "maintenance"))
     return "You need maintenance access to this aircraft to change or sign its job cards.";
   if (s.archivedTaskCards?.some((card) => card.uuid === t.uuid))
     return "This job card is archived and read-only.";
-  if (isTaskClosed(t)) return `This job card is ${t.status} and read-only.`;
-  const order = s.workOrders?.find((w) => w.uuid === t.workOrderUuid);
-  if (t.workOrderUuid && !(order && isOpenWorkOrder(order)))
-    return "This job card's work order is closed, so the card is read-only.";
   return undefined;
 }
 
@@ -497,14 +520,15 @@ export const evidenceRemovable = (s: Snapshot, t: TaskCard) =>
   taskWritable(s, t) && !t.technicianSignoff && !t.inspectionSignoff;
 
 /**
- * Whether a card may be unlinked from a record: a writable card not on a
- * work order nor copied from a template, linked to that record, with no
- * recorded work and no signoff. A completion date alone is not recorded
- * work.
+ * Whether a card may be unlinked from a record: a writable card that is
+ * neither completed nor canceled, not on a work order nor copied from a
+ * template, linked to that record, with no recorded work and no signoff. A
+ * completion date alone is not recorded work.
  */
 export function canUnlinkTaskCard(s: Snapshot, card: TaskCard, link: TaskLink) {
   return (
     taskWritable(s, card) &&
+    !isTaskClosed(card) &&
     link.kind !== "workOrder" &&
     !card.workOrderUuid &&
     !card.sourceTaskCardUuid &&
@@ -535,9 +559,10 @@ export function linkedTaskCards(
 }
 
 /**
- * The cards a record offers to link: the aircraft's writable cards with no
- * record of that kind yet. A work order takes job cards, never templates;
- * any other record takes cards that are not on a work order.
+ * The cards a record offers to link: the aircraft's writable cards that are
+ * neither completed nor canceled, with no record of that kind yet. A work
+ * order takes job cards, never templates; any other record takes cards that
+ * are not on a work order.
  *
  * @returns In snapshot order.
  */
@@ -551,6 +576,7 @@ export function linkableTaskCards(
       t.aircraftUuid === aircraftUuid &&
       !t[linkField[link.kind]] &&
       (link.kind === "workOrder" ? !isTaskTemplate(t) : !t.workOrderUuid) &&
+      !isTaskClosed(t) &&
       taskWritable(s, t),
   );
 }
@@ -751,6 +777,14 @@ export const copyTemplateSteps = (steps: TaskStep[]): TaskStep[] =>
  * `TC-<year>-<nnnn>`, the first number free in the Flight Program; a
  * stored number never changes.
  *
+ * A completed or canceled card, and a card on a closed work order, can be
+ * changed like any other (ADR-0028), without changing the order, its items,
+ * its logbook entry or any compliance record. A completed card whose
+ * signoffs a change clears is stored as Ready, never completed without them;
+ * setting a card back to completed needs everything completing does. Such a
+ * card takes no signoff until it is Ready, and a closed order's card keeps
+ * its parts used.
+ *
  * A job card's blank completion date takes the records date on every save,
  * so nobody types it, except a save that cancels the card; filling it in is
  * not an edit that clears signoffs. The card remembers that the app filled
@@ -772,7 +806,10 @@ export const copyTemplateSteps = (steps: TaskStep[]): TaskStep[] =>
  *   {@link cardNumberPrefix}).
  * @returns The card as saved, one version on.
  * @throws {Rejection} Every refusal of the command, checked in a fixed order;
- *   as {@link validateManualReference}.
+ *   as {@link validateManualReference}. Among them: "Archived job cards are
+ *   read-only."; "Job card maintenance access denied."; "Set this completed
+ *   (or canceled) job card back to Ready before signing it."; "Parts used
+ *   cannot change on a closed work order's job card."
  * @throws {Error} "Job card not found." for a sign, link or unlink of a card
  *   that does not exist, which the access check refuses first.
  * @throws {z.ZodError} On an invalid command or card.
@@ -858,8 +895,6 @@ function admittedPrior(s: Snapshot, c: TaskCardCommand) {
     throw new Rejection("A job card cannot change aircraft.");
   if ((prior?.version ?? 0) !== c.version)
     throw new Rejection("Job card changed. Reopen it before saving.");
-  if (prior && !taskWritable(s, prior))
-    throw new Rejection("This job card or its work order is closed.");
   if (!prior && c.action !== "save") throw new Error("Job card not found.");
   return prior;
 }
@@ -927,6 +962,8 @@ function signoffRefusal(
 ) {
   if (isTaskTemplate(card))
     return "Sign the work-order job card, not the reusable template.";
+  if (isTaskClosed(card))
+    return `Set this ${card.status} job card back to Ready before signing it.`;
   if (card.status === "draft") return "Make the task ready before signing.";
   if (kind === "step") return undefined;
   if (card.completionDate > latestCompletion) return SIGNING_DATE_REFUSAL;
@@ -990,6 +1027,7 @@ function editTaskCard(
       : applyTaskLink(s, taskCardFieldsSchema.parse(prior), c.link);
   const fields = asTemplate(c, sent, prior);
   validateLinks(s, fields, prior);
+  assertPartsKeptOnClosedOrder(s, fields, prior);
   const owner = s.aircraft.find((a) => a.uuid === aircraftUuid)?.programUuid;
   for (const part of fields.partsUsed)
     validatePartUsed(s, part, prior, owner, now);
@@ -1004,10 +1042,10 @@ function editTaskCard(
   );
   // Dated after validation: only a date a person sent can be in the future.
   const dating = completionDating(c, fields, prior, today);
-  const f = { ...fields, cardNumber, ...dating };
-  const next = withSignoffs(s, c, f, prior, { now, today });
-  if (f.status === "completed") assertCompletable(f, next);
-  return next;
+  return storedCard(s, c, { ...fields, cardNumber, ...dating }, prior, {
+    now,
+    today,
+  });
 }
 
 // A template is never worked or signed. A card whose stored copy is signed,
@@ -1084,7 +1122,14 @@ function validateLinks(s: Snapshot, f: TaskCardFields, prior?: TaskCard) {
   assertSourceLinksKept(f, prior);
   if (f.workOrderUuid) {
     const w = s.workOrders?.find((w) => w.uuid === f.workOrderUuid);
-    if (!w || w.aircraftUuid !== f.aircraftUuid || !isOpenWorkOrder(w))
+    // A card stays on its order after the order closes, and can still be
+    // changed there; only joining an order needs it open.
+    const joining = f.workOrderUuid !== prior?.workOrderUuid;
+    if (
+      !w ||
+      w.aircraftUuid !== f.aircraftUuid ||
+      (joining && !isOpenWorkOrder(w))
+    )
       throw new Rejection("Select an open work order for this aircraft.");
   }
   if (f.inspectionUuid && f.inspectionUuid !== prior?.inspectionUuid) {
@@ -1350,9 +1395,10 @@ function firstFreeNumber(numbers: readonly NumberedRecord[], today: string) {
   return numbered(n);
 }
 
-// Status changes do not alter signed work; any other edit clears the
-// signatures.
-function withSignoffs(
+// The card as a save stores it: its signoffs kept or cleared, a completed
+// card whose content changed set back to Ready, and a card still completed
+// complete.
+function storedCard(
   s: Snapshot,
   c: EditCommand,
   f: DatedFields,
@@ -1363,6 +1409,25 @@ function withSignoffs(
   // signoff.
   const cleared =
     !prior || f.status === "draft" || isContentEdit(c, f, prior, today);
+  const next = reopenForContentEdit(
+    prior,
+    withSignoffs(s, c, f, prior, cleared, now),
+    cleared,
+  );
+  if (next.status === "completed") assertCompletable(next);
+  return next;
+}
+
+// Status changes do not alter signed work; any other edit clears the
+// signatures.
+function withSignoffs(
+  s: Snapshot,
+  c: EditCommand,
+  f: DatedFields,
+  prior: TaskCard | undefined,
+  cleared: boolean,
+  now: number,
+): TaskCard {
   return {
     ...f,
     sourceTaskCardUuid: prior?.sourceTaskCardUuid,
@@ -1377,6 +1442,39 @@ function withSignoffs(
     inspectionSignoff: cleared ? null : prior!.inspectionSignoff,
     stepSignoffs: cleared ? {} : prior!.stepSignoffs,
   };
+}
+
+// A signature covers the text it was given. A completed card whose content
+// changes loses its signoffs, and a completed card without them is not one,
+// so it is stored as Ready where the command says completed; a person who
+// chose another status keeps it. The cleared signoffs stay in the change
+// log, in the save's "before".
+function reopenForContentEdit(
+  prior: TaskCard | undefined,
+  next: TaskCard,
+  cleared: boolean,
+): TaskCard {
+  if (!cleared || prior?.status !== "completed") return next;
+  return { ...next, status: statusAfterContentChange(next.status) };
+}
+
+// The parts used on a closed order's card are read into its logbook entry and
+// its records copy, which a card change does not rewrite, so the card cannot
+// disagree with them. Compared as the form sends them, apart from the key
+// order a card stored by an older save may have.
+function assertPartsKeptOnClosedOrder(
+  s: Snapshot,
+  fields: TaskCardFields,
+  prior: TaskCard | undefined,
+) {
+  if (!prior?.workOrderUuid) return;
+  const order = s.workOrders?.find((w) => w.uuid === prior.workOrderUuid);
+  if (!order || isOpenWorkOrder(order)) return;
+  const stored = taskCardFieldsSchema.parse(prior).partsUsed;
+  if (JSON.stringify(fields.partsUsed) !== JSON.stringify(stored))
+    throw new Rejection(
+      "Parts used cannot change on a closed work order's job card.",
+    );
 }
 
 // Whether a save stores more than a new status. Filling in the completion
@@ -1396,11 +1494,11 @@ function isContentEdit(
 
 // The completion date needs no check here: a save has filled it in, and
 // validateContent refused a future one.
-function assertCompletable(f: TaskCardFields, next: TaskCard) {
+function assertCompletable(next: TaskCard) {
   const missing = [
     !next.technicianSignoff &&
       "Save the work, then record technician signoff before completing.",
-    f.inspectionSignoffRequired &&
+    next.inspectionSignoffRequired &&
       !next.inspectionSignoff &&
       "Record the required inspection signoff before completing.",
   ].filter(Boolean);

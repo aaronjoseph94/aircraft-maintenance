@@ -552,8 +552,14 @@ it.each<[string, Partial<TaskCard>, () => void, "Technician" | "Inspection"]>([
     "Technician",
   ],
   [
-    "This job card's work order is closed, so the card is read-only.",
-    { workOrderUuid: CLOSED.uuid },
+    "Set this completed job card back to Ready before signing it.",
+    { workOrderUuid: CLOSED.uuid, status: "completed" },
+    () => {},
+    "Technician",
+  ],
+  [
+    "Set this canceled job card back to Ready before signing it.",
+    { status: "canceled" },
     () => {},
     "Technician",
   ],

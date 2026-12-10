@@ -1,6 +1,7 @@
 /**
  * Responsibility: Pins the job card form's save warnings, why its signoff
- *   buttons cannot sign, and the messages it builds from a refused save.
+ *   buttons cannot sign, the notice that a save reopens a card, and the
+ *   messages it builds from a refused save.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/taskCardValidation.ts, taskCards.ts, model.ts;
  *   src/data/demo.ts and tests/fixtures/taskCards.ts (fixtures).
@@ -18,6 +19,7 @@ import {
   type TaskCardSave,
 } from "./taskCards";
 import {
+  taskCardReopenNotice,
   taskCardSaveWarnings,
   taskCardSignoffRefusal,
   taskCardValidationMessages,
@@ -307,18 +309,46 @@ describe("why a signoff button on the form cannot sign", () => {
 
   it("gives the reason a stored card is read-only, before anything its unsaved changes would do", () => {
     const { s, card, refusal } = form();
-    const canceled: TaskCard = { ...card, status: "canceled" };
-    const readOnly = "This job card is canceled and read-only.";
-    expect(refusal("technician", {}, canceled)).toBe(readOnly);
-    expect(refusal("technician", { title: "" }, canceled)).toBe(readOnly);
-    expect(refusal("technician", { findings: "Seal worn" }, canceled)).toBe(
-      readOnly,
-    );
+    const archived = "This job card is archived and read-only.";
     s.archivedTaskCards = [card];
-    expect(refusal("technician")).toBe(
-      "This job card is archived and read-only.",
-    );
+    expect(refusal("technician")).toBe(archived);
+    expect(refusal("technician", { title: "" })).toBe(archived);
+    s.archivedTaskCards = [];
+    s.user = { ...s.user, isAdmin: false, groupIds: [] };
+    s.groups = [];
+    const noAccess =
+      "You need maintenance access to this aircraft to change or sign its job cards.";
+    expect(refusal("technician")).toBe(noAccess);
+    expect(refusal("technician", { findings: "Seal worn" })).toBe(noAccess);
   });
+
+  it.each(["completed", "canceled"] as const)(
+    "says to set a %s card back to Ready before signing it, unless the unsaved changes would do that",
+    (status) => {
+      const { s, card, refusal } = form();
+      const signed = saveTaskCard(s, {
+        action: "sign",
+        uuid: card.uuid,
+        version: card.version,
+        kind: "technician",
+      });
+      const closed = saveTaskCard(s, saveOf(signed, { status }));
+      const refused = `Set this ${status} job card back to Ready before signing it.`;
+      expect(refusal("technician", {}, closed)).toBe(refused);
+      // A save of changes that would be refused is what the button reports.
+      expect(refusal("technician", { title: "" }, closed)).toBe(
+        taskCardSaveWarnings(s, saveOf(closed, { title: "" })).join("\n"),
+      );
+      // A content change to a completed card sets it back to Ready first; to a
+      // canceled card it leaves it canceled.
+      expect(refusal("technician", { findings: "Seal worn" }, closed)).toBe(
+        status === "completed" ? undefined : refused,
+      );
+      expect(
+        refusal("technician", { status: "ready" }, closed),
+      ).toBeUndefined();
+    },
+  );
 
   it("refuses an inspection signoff whose technician signoff the changes would clear", () => {
     const { s, card, refusal } = form();
@@ -342,5 +372,64 @@ describe("why a signoff button on the form cannot sign", () => {
     expect(refusal("inspection", {}, card)).toBe(
       "Technician signoff is required before inspection signoff.",
     );
+  });
+});
+
+describe("the notice that saving reopens a job card", () => {
+  const NOTICE =
+    "Saving these changes sets this job card back to Ready and clears its signoffs.";
+  function completed(patch: Partial<TaskCardFields> = {}) {
+    const s = demoSnapshot();
+    const command = taskCardCommand();
+    command.fields = { ...command.fields, steps: [], ...patch };
+    const card = saveTaskCard(s, command, now);
+    const signed = saveTaskCard(
+      s,
+      {
+        action: "sign",
+        uuid: card.uuid,
+        version: card.version,
+        kind: "technician",
+      },
+      now,
+    );
+    return {
+      s,
+      card: saveTaskCard(s, saveOf(signed, { status: "completed" }), now),
+    };
+  }
+
+  it("is given for a change to the content of a completed, signed card", () => {
+    const { s, card } = completed();
+    const before = structuredClone(s);
+    expect(
+      taskCardReopenNotice(s, saveOf(card, { findings: "Seal worn" })),
+    ).toBe(NOTICE);
+    expect(s).toEqual(before);
+  });
+
+  it.each([
+    ["a change of status only, which keeps the signoffs", { status: "ready" }],
+    ["a move to draft, which is not Ready", { status: "draft" }],
+    ["a save with no change", {}],
+  ] as const)("is not given for %s", (_, edits) => {
+    const { s, card } = completed();
+    expect(taskCardReopenNotice(s, saveOf(card, edits))).toBeUndefined();
+  });
+
+  it("is not given for a card that is not completed, or holds no signoff, or a save that would be refused", () => {
+    const { s, card } = completed();
+    expect(
+      taskCardReopenNotice(s, saveOf(card, { findings: "x", title: "" })),
+    ).toBeUndefined();
+    const open = saveTaskCard(s, saveOf(card, { status: "in-progress" }), now);
+    expect(
+      taskCardReopenNotice(s, saveOf(open, { findings: "x" })),
+    ).toBeUndefined();
+    const unsigned = { ...card, technicianSignoff: null };
+    s.taskCards = [unsigned];
+    expect(
+      taskCardReopenNotice(s, saveOf(unsigned, { findings: "x" })),
+    ).toBeUndefined();
   });
 });

@@ -2,7 +2,8 @@
  * Responsibility: Pins job cards: steps, links, parts, signoffs and the
  *   43.7 inspector certificate, every refusal in order, numbering and the
  *   year it takes, the cards, links, statuses and signoffs the screens
- *   offer, and the change-log entry a command records.
+ *   offer, the change-log entry a command records, and how a completed or
+ *   canceled card, or one on a closed work order, is changed (ADR-0028).
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/taskCards.ts, ./workOrders, ./programs,
  *   ./rejection; tests/fixtures (task cards, work orders); src/data/demo.ts.
@@ -17,6 +18,7 @@ import {
 import {
   saveTaskCard,
   applyTaskCardCommand,
+  canUnlinkTaskCard,
   cardNumberPrefix,
   applyTaskLink,
   evidenceRemovable,
@@ -29,7 +31,9 @@ import {
   taskCardStatuses,
   taskLinkLocked,
   taskLinksWritable,
+  taskReadOnlyReason,
   taskStatusChoices,
+  taskWritable,
   type TaskCard,
   type TaskCardCommand,
   type TaskCardFields,
@@ -39,6 +43,7 @@ import {
 import { saveWorkOrder, workOrderProgress } from "./workOrders";
 import { scopedSnapshot } from "./programs";
 import { Rejection } from "./rejection";
+import { seededRandom } from "../../tests/fixtures/flightHistory";
 import type { Snapshot } from "./model";
 const now = Date.parse("2026-10-01T12:00:00Z");
 const edit = (t: TaskCard, patch: Partial<TaskCardFields> = {}) => ({
@@ -235,9 +240,14 @@ describe("job cards", () => {
       }),
     ]);
     expect(t.stepSignoffs).toEqual({});
-    expect(() =>
-      saveTaskCard(s, edit(t, { findings: "Changed" }), now),
-    ).toThrow("closed");
+    // A completed card can be corrected: the change sets it back to Ready and
+    // clears the signoffs that no longer cover its text.
+    t = saveTaskCard(s, edit(t, { findings: "Changed" }), now);
+    expect(t).toMatchObject({
+      status: "ready",
+      technicianSignoff: null,
+      inspectionSignoff: null,
+    });
     expect(s.inspections[0].lastDate).toBeUndefined();
   });
   it("invalidates all signoffs when signed work is edited, but not on a no-op save", () => {
@@ -901,15 +911,22 @@ const cardRefusals: [string, (w: CardWorld) => TaskCardCommand][] = [
     (w) => ({ ...edit(w.card), version: 9 }),
   ],
   [
-    "This job card or its work order is closed.",
+    "Sign the work-order job card, not the reusable template.",
+    (w) => sign(w.template, "technician"),
+  ],
+  [
+    "Set this canceled job card back to Ready before signing it.",
     (w) => {
       w.stored(w.card).status = "canceled";
-      return edit(w.card);
+      return sign(w.card, "technician");
     },
   ],
   [
-    "Sign the work-order job card, not the reusable template.",
-    (w) => sign(w.template, "technician"),
+    "Set this completed job card back to Ready before signing it.",
+    (w) => {
+      w.stored(w.card).status = "completed";
+      return sign(w.card, "technician");
+    },
   ],
   ["Make the task ready before signing.", (w) => sign(w.card, "technician")],
   [
@@ -1363,38 +1380,401 @@ it("takes a blank card number's year from numbering's today, and keeps a stored 
   expect(resaved.cardNumber).toBe("TC-2027-0001");
 });
 
-describe("a closed job card", () => {
-  const CLOSED = "This job card or its work order is closed.";
-  // A card on the open order, signed by its technician and then completed or
-  // canceled, as the screens do it.
-  function closedCard(status: "completed" | "canceled") {
+describe("changing a closed job card", () => {
+  type Closed = "completed" | "canceled";
+  type OrderState = "open" | "completed" | "cancelled";
+
+  // A card on the order that requires an inspection signoff, signed by its
+  // technician and by a certificated inspector, then completed or canceled as
+  // the screens do it, and the order set as given. The user is the technician.
+  function closedWorld(status: Closed, order: OrderState = "open") {
     const w = cardWorld();
-    const signed = saveTaskCard(w.s, sign(w.onOrder, "technician"), now);
-    const card = saveTaskCard(w.s, edit(signed, { status }), now);
+    const technician = w.s.user;
+    let card = saveTaskCard(
+      w.s,
+      edit(w.onOrder, {
+        status: "in-progress",
+        actualWork: "Tested pressure",
+        completionDate: "2026-10-01",
+        inspectionSignoffRequired: true,
+        steps: w.onOrder.steps.map((x) => ({
+          ...x,
+          result: "Measured",
+          measurement: 15,
+        })),
+      }),
+      now,
+    );
+    card = saveTaskCard(w.s, sign(card, "technician"), now);
+    w.s.user = {
+      ...technician,
+      id: "inspector",
+      name: "Inspector",
+      licenseNumber: "A1",
+      certificateType: "A&P",
+    };
+    card = saveTaskCard(w.s, sign(card, "inspection"), now);
+    w.s.user = technician;
+    card = saveTaskCard(w.s, edit(card, { status }), now);
+    w.s.workOrders = w.s.workOrders!.map((o) => ({ ...o, status: order }));
     return { ...w, card };
   }
+  const signoffs = (t: TaskCard) =>
+    [t.technicianSignoff, t.inspectionSignoff].map((x) => x?.name ?? null);
+  const KEPT = [demoSnapshot().user.name, "Inspector"];
+  const CLEARED = [null, null];
+  // What a save stores: its status and which signoffs it holds, or the
+  // refusal.
+  const outcome = (w: { s: Snapshot }, command: TaskCardCommand) => {
+    try {
+      const saved = saveTaskCard(w.s, command, now);
+      return { status: saved.status, signoffs: signoffs(saved) };
+    } catch (error) {
+      expect(error).toBeInstanceOf(Rejection);
+      return (error as Error).message;
+    }
+  };
+  const ORDERS: [Closed, OrderState][] = [
+    ["completed", "open"],
+    ["canceled", "open"],
+    ["completed", "completed"],
+    ["canceled", "cancelled"],
+  ];
 
-  it.each(["completed", "canceled"] as const)(
-    "Characterizes current behaviour: a %s card takes no save and no signoff",
-    (status) => {
-      const { s, card } = closedCard(status);
-      for (const command of [
-        edit(card, { findings: "Changed" }),
-        edit(card, { status: "ready" }),
-        sign(card, "technician"),
-      ])
-        expect(() => saveTaskCard(s, command, now)).toThrow(
-          new Rejection(CLOSED),
-        );
+  it("starts from a card holding both signoffs", () => {
+    const w = closedWorld("completed");
+    expect(w.card.status).toBe("completed");
+    expect(signoffs(w.card)).toEqual(KEPT);
+  });
+
+  it.each(ORDERS)(
+    "stores a content edit of a %s card (order %s), clearing its signoffs; a completed card goes back to Ready (J1, J2, J6)",
+    (status, order) => {
+      const w = closedWorld(status, order);
+      expect(outcome(w, edit(w.card, { findings: "Changed" }))).toEqual({
+        status: status === "completed" ? "ready" : "canceled",
+        signoffs: CLEARED,
+      });
     },
   );
 
-  it("Characterizes current behaviour: evidence cannot be removed from a canceled card that carries no signoff", () => {
-    const { s, card } = closedCard("canceled");
-    const unsigned = { ...card, technicianSignoff: null };
-    expect(evidenceRemovable(s, unsigned)).toBe(false);
-    const open = { ...unsigned, status: "ready" as const };
-    s.taskCards = [open];
-    expect(evidenceRemovable(s, open)).toBe(true);
+  it.each([
+    ["ready", "ready"],
+    ["in-progress", "in-progress"],
+    ["canceled", "canceled"],
+    ["draft", "draft"],
+  ] as const)(
+    "stores a content edit of a completed card sent as %s as %s, signoffs cleared (J6)",
+    (sent, stored) => {
+      const w = closedWorld("completed");
+      expect(
+        outcome(w, edit(w.card, { findings: "Changed", status: sent })),
+      ).toEqual({ status: stored, signoffs: CLEARED });
+    },
+  );
+
+  it.each(
+    ORDERS.flatMap(([status, order]) => [
+      [status, order, "ready", KEPT] as const,
+      [status, order, "in-progress", KEPT] as const,
+      [status, order, "draft", CLEARED] as const,
+    ]),
+  )(
+    "sets a %s card (order %s) to %s, keeping or clearing its signoffs as it says (J7)",
+    (status, order, to, signoffsAfter) => {
+      const w = closedWorld(status, order);
+      expect(outcome(w, edit(w.card, { status: to }))).toEqual({
+        status: to,
+        signoffs: signoffsAfter,
+      });
+    },
+  );
+
+  it("moves between the two closed statuses with the signoffs kept, since everything completion needs is there (J7, J10)", () => {
+    const done = closedWorld("completed");
+    expect(outcome(done, edit(done.card, { status: "canceled" }))).toEqual({
+      status: "canceled",
+      signoffs: KEPT,
+    });
+    const canceled = closedWorld("canceled");
+    expect(
+      outcome(canceled, edit(canceled.card, { status: "completed" })),
+    ).toEqual({ status: "completed", signoffs: KEPT });
+  });
+
+  it("refuses to complete a card again without what completion needs, with no shortcut for one completed before (J10)", () => {
+    const w = closedWorld("completed");
+    const reopened = saveTaskCard(
+      w.s,
+      edit(w.card, { findings: "Changed" }),
+      now,
+    );
+    expect(reopened.status).toBe("ready");
+    expect(outcome(w, edit(reopened, { status: "completed" }))).toBe(
+      "Save the work, then record technician signoff before completing.\nRecord the required inspection signoff before completing.",
+    );
+    const bare = cardWorld();
+    const canceled = saveTaskCard(
+      bare.s,
+      edit(bare.onOrder, { status: "canceled" }),
+      now,
+    );
+    expect(outcome(bare, edit(canceled, { status: "completed" }))).toBe(
+      "Save the work, then record technician signoff before completing.",
+    );
+  });
+
+  it.each(ORDERS)(
+    "takes no signoff on a %s card (order %s), and says to set it back to Ready (J8)",
+    (status, order) => {
+      const w = closedWorld(status, order);
+      const refusal = `Set this ${status} job card back to Ready before signing it.`;
+      for (const kind of ["technician", "inspection"] as const)
+        expect(outcome(w, sign(w.card, kind))).toBe(refusal);
+      expect(outcome(w, sign(w.card, "step", w.card.steps[0].uuid))).toBe(
+        refusal,
+      );
+      expect(signoffRefusals(w.card, w.s.user, "2026-10-01")).toEqual({
+        technician: refusal,
+        inspection: refusal,
+      });
+    },
+  );
+
+  it("still tells a reusable template to sign the work-order copy, before the status (J8)", () => {
+    const w = cardWorld();
+    const canceled = saveTaskCard(
+      w.s,
+      edit(w.template, { status: "canceled" }),
+      now,
+    );
+    expect(outcome(w, sign(canceled, "technician"))).toBe(
+      "Sign the work-order job card, not the reusable template.",
+    );
+  });
+
+  it.each(ORDERS)(
+    "keeps a %s card (order %s) read-only once archived (J3)",
+    (status, order) => {
+      const w = closedWorld(status, order);
+      w.s.archivedTaskCards = [w.card];
+      for (const command of [
+        edit(w.card, { findings: "Changed" }),
+        sign(w.card, "technician"),
+      ])
+        expect(outcome(w, command)).toBe("Archived job cards are read-only.");
+      expect(taskWritable(w.s, w.card)).toBe(false);
+    },
+  );
+
+  it.each(ORDERS)(
+    "refuses a person without maintenance access a %s card (order %s) (J4)",
+    (status, order) => {
+      const w = closedWorld(status, order);
+      w.s.user = { ...w.s.user, isAdmin: false, groupIds: [] };
+      w.s.groups = [];
+      for (const command of [
+        edit(w.card, { findings: "Changed" }),
+        edit(w.card, { status: "ready" }),
+        sign(w.card, "technician"),
+      ])
+        expect(outcome(w, command)).toBe("Job card maintenance access denied.");
+      expect(taskReadOnlyReason(w.s, w.card)).toBe(
+        "You need maintenance access to this aircraft to change or sign its job cards.",
+      );
+    },
+  );
+
+  it.each(ORDERS)(
+    "keeps a %s card (order %s) on its aircraft and order, and its version check (J12)",
+    (status, order) => {
+      const w = closedWorld(status, order);
+      expect(
+        outcome(w, edit(w.card, { aircraftUuid: w.s.aircraft[1].uuid })),
+      ).toBe("A job card cannot change aircraft.");
+      expect(outcome(w, edit(w.card, { workOrderUuid: "" }))).toBe(
+        "A saved work order link cannot be changed.",
+      );
+      expect(outcome(w, { ...edit(w.card), version: 99 })).toBe(
+        "Job card changed. Reopen it before saving.",
+      );
+    },
+  );
+
+  it("still starts a new card as Ready or Draft (J12)", () => {
+    const w = closedWorld("completed");
+    for (const status of ["completed", "canceled"] as const)
+      expect(outcome(w, create({ status }))).toBe(
+        "New job cards must start as Ready or Draft.",
+      );
+  });
+
+  it("keeps the parts used on a closed order's card, whatever else changes (J9)", () => {
+    const part = stockPart();
+    const REFUSED =
+      "Parts used cannot change on a closed work order's job card.";
+    for (const [status, order] of ORDERS.slice(2)) {
+      const w = closedWorld(status, order);
+      expect(outcome(w, edit(w.card, { partsUsed: [part] }))).toBe(REFUSED);
+      expect(
+        outcome(w, edit(w.card, { findings: "x", partsUsed: [part] })),
+      ).toBe(REFUSED);
+      // The same parts, and any other change, save.
+      expect(outcome(w, edit(w.card, { findings: "x" }))).toMatchObject({
+        signoffs: CLEARED,
+      });
+    }
+  });
+
+  it("lets the parts used change on a completed or canceled card of an open order (J1)", () => {
+    const w = closedWorld("completed");
+    expect(outcome(w, edit(w.card, { partsUsed: [stockPart()] }))).toEqual({
+      status: "ready",
+      signoffs: CLEARED,
+    });
+  });
+
+  it("changes nothing but the card when it is reopened (J13)", () => {
+    const w = closedWorld("completed", "completed");
+    const others = (s: Snapshot) =>
+      JSON.stringify({ ...s, taskCards: undefined, audit: undefined });
+    const before = others(w.s);
+    const order = JSON.stringify(w.s.workOrders);
+    const siblings = JSON.stringify(
+      w.s.taskCards!.filter((t) => t.uuid !== w.card.uuid),
+    );
+    saveTaskCard(w.s, edit(w.card, { findings: "Changed" }), now);
+    expect(others(w.s)).toBe(before);
+    expect(JSON.stringify(w.s.workOrders)).toBe(order);
+    expect(
+      JSON.stringify(w.s.taskCards!.filter((t) => t.uuid !== w.card.uuid)),
+    ).toBe(siblings);
+  });
+
+  it.each(ORDERS)(
+    "writes one change-log row for reopening a %s card (order %s), with the signoffs in its before (J15)",
+    (status, order) => {
+      const w = closedWorld(status, order);
+      const logged = w.s.audit.length;
+      const next = applyTaskCardCommand(
+        w.s,
+        edit(w.card, { findings: "Changed" }),
+        now,
+      );
+      expect(w.s.audit).toHaveLength(logged + 1);
+      const row = w.s.audit[0];
+      expect(row).toMatchObject({
+        action: "taskCard.save",
+        entityUuid: w.card.uuid,
+        aircraftUuid: w.card.aircraftUuid,
+        actorId: w.s.user.id,
+        at: now,
+      });
+      const before = JSON.parse(row.before!) as TaskCard;
+      const after = JSON.parse(row.after!) as TaskCard;
+      expect(before).toEqual(w.card);
+      expect(signoffs(before)).toEqual(KEPT);
+      expect(after).toEqual(next);
+      expect(signoffs(after)).toEqual(CLEARED);
+      expect(after.status).toBe(status === "completed" ? "ready" : "canceled");
+      expect(after.version).toBe(before.version + 1);
+    },
+  );
+
+  it("offers a completed or canceled card its way back to work, and a card not closed every status (J5)", () => {
+    const w = closedWorld("completed");
+    const BACK = ["draft", "ready", "in-progress", "completed", "canceled"];
+    expect(taskStatusChoices(w.card, "completed")).toEqual(BACK);
+    expect(taskStatusChoices(w.card, "canceled")).toEqual(BACK);
+    expect(taskStatusChoices(w.card, "ready")).toEqual(taskCardStatuses);
+    expect(taskStatusChoices(w.card)).toEqual(taskCardStatuses);
+    // A template is never worked, whatever it is stored as.
+    expect(taskStatusChoices(w.template, "canceled")).toEqual([
+      "draft",
+      "canceled",
+    ]);
+    // Every choice is one the save takes from a completed card.
+    for (const status of BACK)
+      expect(() =>
+        saveTaskCard(
+          structuredClone(w.s),
+          edit(w.card, { status: status as TaskCard["status"] }),
+          now,
+        ),
+      ).not.toThrow();
+  });
+
+  it("keeps a canceled card out of what a record offers to link, and on its linked item (kept as before)", () => {
+    const w = cardWorld();
+    const link: TaskLink = {
+      kind: "inspection",
+      uuid: w.template.inspectionUuid,
+    };
+    const offered = () =>
+      linkableTaskCards(w.s, w.a.uuid, link).map((t) => t.uuid);
+    expect(offered()).toContain(w.ready.uuid);
+    saveTaskCard(w.s, edit(w.ready, { status: "canceled" }), now);
+    expect(offered()).not.toContain(w.ready.uuid);
+    expect(canUnlinkTaskCard(w.s, w.template, link)).toBe(true);
+    const canceled = saveTaskCard(
+      w.s,
+      edit(w.template, { status: "canceled" }),
+      now,
+    );
+    expect(canUnlinkTaskCard(w.s, canceled, link)).toBe(false);
+  });
+
+  it("lets evidence be removed from a card that is not archived and carries no signoff, closed or not (J11)", () => {
+    const w = closedWorld("canceled");
+    expect(evidenceRemovable(w.s, w.card)).toBe(false);
+    const unsigned = {
+      ...w.card,
+      technicianSignoff: null,
+      inspectionSignoff: null,
+    };
+    expect(evidenceRemovable(w.s, unsigned)).toBe(true);
+    w.s.archivedTaskCards = [unsigned];
+    expect(evidenceRemovable(w.s, unsigned)).toBe(false);
+  });
+
+  it("holds, for any closed card and any save it takes, that a completed card keeps the signoffs completion needs (property)", () => {
+    const fieldPatches = (r: ReturnType<typeof seededRandom>) =>
+      r.pick<Partial<TaskCardFields>>([
+        {},
+        { findings: "Another finding" },
+        { actualWork: "Replaced the seal" },
+        { title: "Retitled" },
+        { inspectionSignoffRequired: false },
+        { completionDate: "2026-09-01" },
+      ]);
+    const statuses = [...taskStatusChoices(cardWorld().card, "completed")];
+    for (let seed = 1; seed <= 30; seed++) {
+      const r = seededRandom(seed);
+      const w = closedWorld(
+        r.pick(["completed", "canceled"] as const),
+        r.pick(["open", "completed"] as const),
+      );
+      const stored = w.stored(w.card);
+      if (r.chance(0.5)) {
+        stored.inspectionSignoff = null;
+        stored.inspectionSignoffRequired = r.chance(0.5);
+      }
+      if (r.chance(0.3)) stored.technicianSignoff = null;
+      const command = edit(stored, {
+        ...fieldPatches(r),
+        status: r.pick(statuses),
+      });
+      let saved: TaskCard | undefined;
+      try {
+        saved = saveTaskCard(w.s, command, now);
+      } catch (error) {
+        expect(error, `seed ${seed}`).toBeInstanceOf(Rejection);
+      }
+      if (saved?.status === "completed") {
+        expect(saved.technicianSignoff, `seed ${seed}`).not.toBeNull();
+        if (saved.inspectionSignoffRequired)
+          expect(saved.inspectionSignoff, `seed ${seed}`).not.toBeNull();
+      }
+    }
   });
 });

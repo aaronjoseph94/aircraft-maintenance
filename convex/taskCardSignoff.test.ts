@@ -377,15 +377,21 @@ describe("signing a job card", () => {
       (f) => f.store(),
     ],
     [
-      "This job card or its work order is closed.",
+      "Set this completed job card back to Ready before signing it.",
       "tech",
       "technician",
       async (f) => {
         await f.t.run((ctx) =>
           ctx.db.insert("workOrders", encode("workOrders", closedOrder())),
         );
-        await f.store({ workOrderUuid: ORDER });
+        await f.store({ workOrderUuid: ORDER, status: "completed" });
       },
+    ],
+    [
+      "Set this canceled job card back to Ready before signing it.",
+      "tech",
+      "inspection",
+      (f) => f.store({ status: "canceled" }),
     ],
   ];
 

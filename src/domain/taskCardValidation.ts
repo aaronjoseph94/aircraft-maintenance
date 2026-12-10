@@ -1,6 +1,7 @@
 /**
- * Responsibility: The warnings a job card form shows before saving, and why
- *   one of its signoff buttons cannot sign.
+ * Responsibility: The warnings a job card form shows before saving, the
+ *   notice that a save sets a completed card back to Ready, and why one of
+ *   its signoff buttons cannot sign.
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: zod; src/domain/model.ts, taskCards.ts.
  */
@@ -8,6 +9,7 @@ import { ZodError } from "zod";
 import { localDate, type Snapshot } from "./model";
 import {
   isTaskClosed,
+  isTaskSigned,
   saveTaskCard,
   signoffRefusals,
   taskCardFieldsSchema,
@@ -20,10 +22,14 @@ import {
 // an inspector looking at a card the technician has signed.
 const CHANGES_CLEAR_TECHNICIAN =
   "Your unsaved changes would clear the technician signoff. Save the job card and have the technician sign again before the inspection signoff.";
-// A closed card takes no signoff and cannot be reopened, so the save a
-// signoff click starts must never be the one that closes it.
+// A completed or canceled card takes no signoff until it is set back to
+// Ready, so the save a signoff click starts must never be the one that
+// closes an open card: the person chose to sign, not to close it.
 const closingChanges = (status: TaskCard["status"]) =>
   `Your unsaved changes would set the job card to ${status}, and a ${status} job card cannot be signed. Sign it before changing the status, or set the status back.`;
+// Shown beside a save that changes the content of a completed card.
+const REOPENS_CARD =
+  "Saving these changes sets this job card back to Ready and clears its signoffs.";
 type SavePreview = { card: TaskCard } | { warnings: string[] };
 
 /**
@@ -57,6 +63,32 @@ export function taskCardSaveWarnings(
 }
 
 /**
+ * Whether saving would set a signed, completed card back to Ready and clear
+ * its signoffs, which a change to its content does and a change of its status
+ * alone does not. The notice is not a refusal: the save goes ahead, and the
+ * cleared signoffs stay in the change log, in the save's "before".
+ *
+ * @param s - The snapshot; never changed.
+ * @param save - The save the form would send.
+ * @returns "Saving these changes sets this job card back to Ready and clears
+ *   its signoffs." when the save would; else undefined, also when the save
+ *   would be refused.
+ */
+export function taskCardReopenNotice(
+  s: Snapshot,
+  save: TaskCardSave,
+): string | undefined {
+  const stored = s.taskCards?.find((t) => t.uuid === save.uuid);
+  if (stored?.status !== "completed" || !isTaskSigned(stored)) return undefined;
+  const preview = previewSave(s, save);
+  if (!("card" in preview)) return undefined;
+  const { card } = preview;
+  return card.status === "ready" && !isTaskSigned(card)
+    ? REOPENS_CARD
+    : undefined;
+}
+
+/**
  * Why a signoff button on the job card form cannot sign now. The button
  * saves the form's unsaved changes first, so the signoff is judged on the
  * card that save would store, and nothing is saved for a signoff that could
@@ -72,7 +104,7 @@ export function taskCardSaveWarnings(
  *   save of the changes would refuse with, one per line; "Your unsaved
  *   changes would set the job card to <status>, and a <status> job card
  *   cannot be signed. Sign it before changing the status, or set the status
- *   back." for changes that complete or cancel the card; "Your unsaved
+ *   back." for changes that complete or cancel an open card; "Your unsaved
  *   changes would clear the technician signoff. Save the job card and have
  *   the technician sign again before the inspection signoff."; the
  *   signoff's own refusal ({@link signoffRefusals}), judged on the device's
@@ -91,9 +123,10 @@ export function taskCardSignoffRefusal(
   const preview = unsaved ? previewSave(s, unsaved) : { card: initial };
   if ("warnings" in preview) return preview.warnings.join("\n");
   const { card } = preview;
-  // A save moves a card to no other aircraft and to no closed work order, so
-  // closing it is the one way the changes can make a writable card read-only.
-  if (isTaskClosed(card)) return closingChanges(card.status);
+  // A closed card is judged by the signoff's own refusal, which says to set
+  // it back to Ready; only an open card the changes would close is told so.
+  if (isTaskClosed(card) && !isTaskClosed(initial))
+    return closingChanges(card.status);
   const refusal = signoffRefusals(card, s.user, localDate())[kind];
   const clearsTechnician =
     kind === "inspection" &&
