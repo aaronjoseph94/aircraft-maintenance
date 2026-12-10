@@ -5,8 +5,8 @@
  *   profile, demo previews, sign out).
  * Layer: UI. React components for the application shell.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
- *   src/data/store, src/domain (memberRole, model), ./UserProfile, ./ui,
- *   ./design, ./popover, ./shellData.
+ *   src/data/store, src/domain (memberRole, model, ownerView), ./UserProfile,
+ *   ./ui, ./design, ./popover.
  *
  * The Flight Program and the person's own facts live here, not across the
  * top bar, so the bar's right side stays a short row of controls.

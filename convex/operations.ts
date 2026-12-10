@@ -5,13 +5,12 @@
  *   mutations.
  * Layer: Server. Convex query and mutations; the rules live in src/domain.
  * Dependencies: convex/values, ./_generated, ./runCommand, ./collections,
- *   ./programContext, ./access, ./aircraftFiles, ./fileColumns, ./backups,
+ *   ./programContext, ./access, ./aircraftFiles, ./fileColumns,
  *   ./faaCredentials, ./urgentAlerts, ./memberships, ./validators,
- *   ./recordsZone, ./costLedger, ./workingSet, ./historyWindow,
- *   ./windowedPurchasing, ./settingVersions, ./trackingSnapshot, src/domain
- *   (model, programs, retention, flightSubmission, flightReview, flightTypes,
- *   installProfile, ownerView, costs, deferrals, requiredParts,
- *   rejection, aircraftStatus).
+ *   ./workingSet, ./historyWindow, ./windowedPurchasing, ./settingVersions,
+ *   ./trackingSnapshot, src/domain (model, programs, retention,
+ *   flightSubmission, flightReview, flightTypes, installProfile, ownerView,
+ *   deferrals, requiredParts, rejection, aircraftStatus).
  */
 import { v } from "convex/values";
 import { trackingSnapshot } from "./trackingSnapshot";

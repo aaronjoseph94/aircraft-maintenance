@@ -6,9 +6,9 @@
  *   through the workspace backend, only from the Ask AI button.
  * Dependencies: react, react-dom, @tanstack/react-router,
  *   @phosphor-icons/react, src/data/store.ts (useWorkspace), src/domain
- *   (assistantCap, assistantSettings, programs, workspaceSearch),
+ *   (assistantCap, assistantSettings, ownerView, programs, workspaceSearch),
  *   ./askAiFlow, ./askAiModal, ./askAiOffer, ./askAiOpen, ./design,
- *   ./shellData, src/styles/askAi.css.
+ *   src/styles/askAi.css.
  *
  * Search runs on the device over the snapshot the server already scoped, so
  * it works offline and in the demo, and never calls the backend. Typing and
