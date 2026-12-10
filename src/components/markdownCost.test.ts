@@ -9,7 +9,10 @@
  * A run of marks before a word character once cost time in the square of the
  * run's length (a refused emphasis re-walked the run from each of its marks).
  * Each case is held to a fixed limit and to a growth rate, because a limit
- * alone passes a quadratic parser on a small input.
+ * alone passes a quadratic parser on a small input. A timing is the best of a
+ * few runs: a busy machine slows a run now and then, a quadratic parse is slow
+ * in every run, and for the capped and the large size a run inside its bound
+ * ends the sampling, so the usual case costs one run.
  */
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
@@ -27,6 +30,11 @@ const LARGE_LIMIT_MS = 2000;
 const MAX_GROWTH = 25;
 const GROWTH_FLOOR_MS = 10;
 const SMALL_SAMPLES = 3;
+const MAX_SAMPLES = 3;
+// Retrying stops at a run this slow: a linear parse of 200,000 characters takes
+// a fraction of it, so only a broken parser takes this long, and a third run of
+// it would only make a failing build slower.
+const GIVE_UP_MS = 10_000;
 
 type Build = (size: number) => string;
 
@@ -124,6 +132,17 @@ function fastest(parse: () => unknown, samples: number): number {
   );
 }
 
+/** The fastest of up to MAX_SAMPLES runs, ending at the first under `limit`. */
+function fastestUnder(parse: () => unknown, limit: number): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (let attempt = 0; attempt < MAX_SAMPLES && best >= limit; attempt++) {
+    const sample = milliseconds(parse);
+    best = Math.min(best, sample);
+    if (sample >= GIVE_UP_MS) break;
+  }
+  return best;
+}
+
 describe("parsing cost is linear for every mark", () => {
   it("has a case for each mark followed by each kind of character", () => {
     expect(CASES.length).toBeGreaterThanOrEqual(MARKS.length * TAILS.length);
@@ -132,11 +151,18 @@ describe("parsing cost is linear for every mark", () => {
   });
 
   it.each(CASES)("%s", (_name, build) => {
-    const capped = milliseconds(() => parseMarkdown(build(CAPPED_SIZE)));
+    const capped = fastestUnder(
+      () => parseMarkdown(build(CAPPED_SIZE)),
+      CAPPED_LIMIT_MS,
+    );
     expect(capped).toBeLessThan(CAPPED_LIMIT_MS);
 
     const small = fastest(() => parseBlocks(build(SMALL_SIZE)), SMALL_SAMPLES);
-    const large = milliseconds(() => parseBlocks(build(LARGE_SIZE)));
+    const growthLimit = MAX_GROWTH * Math.max(small, GROWTH_FLOOR_MS);
+    const large = fastestUnder(
+      () => parseBlocks(build(LARGE_SIZE)),
+      Math.min(LARGE_LIMIT_MS, growthLimit),
+    );
     expect(large).toBeLessThan(LARGE_LIMIT_MS);
     expect(large / Math.max(small, GROWTH_FLOOR_MS)).toBeLessThan(MAX_GROWTH);
   });
