@@ -97,7 +97,6 @@ Each new program gets:
 | Maintenance technicians | Read, report and resolve discrepancies, manage maintenance  |
 | Program managers        | Flight Program administrator                                |
 | Aircraft owners         | Owner portal (read-only); no aircraft until you assign them |
-| Board (read-only)       | Board view                                                  |
 
 ### Create or edit a group
 
@@ -107,9 +106,8 @@ Each new program gets:
    discrepancies online**, **Manage inspections and components online**, **See
    flight tracking** (positions and routes once tracking is on, and paid
    position lookups). All groups can read their aircraft.
-4. Or tick one role: **Aircraft owner (read-only owner portal)**, **Board member
-   (read-only board view)** or **Flight Program administrator**. Owner and
-   board groups cannot write.
+4. Or tick one role: **Aircraft owner (read-only owner portal)** or **Flight
+   Program administrator**. Owner groups cannot write.
 5. Under **Aircraft access**, choose **All aircraft in this program** or **Only
    selected aircraft** and tick them. You must choose one.
 6. Save.
@@ -132,6 +130,25 @@ A member with flight permission only gets the simplified
 System administrators may see groups listed above the group cards as
 **Opened to all aircraft** or **Review**: older groups whose aircraft list
 became empty. **Edit group** and choose aircraft or all aircraft to clear it.
+
+## Retired board groups
+
+The board view and board member groups were retired on 10 Dec 2026. A board
+group saved before then is still listed under **Permission groups**, marked
+**Retired board group: no access**, with the line "Members get nothing from
+this group. Delete it." and **Can: Nothing**. It gives its members no screen,
+no record, no aircraft, no alert email, no flight tracking and no Ask AI. A
+member whose only group it was belongs to no Flight Program and sees an empty
+workspace; a member who also holds another group keeps exactly what that group
+gives. Their account, password and Settings stay as they were.
+
+A retired board group cannot be edited, and no new one can be made: the form
+has no board role, and an out-of-date app that tries to save one is refused
+with "Board groups are no longer available." Delete it: **Delete group** lists
+who is in it first, and the deletion is recorded in **Change history** like any
+other. Nothing is converted for you. Give each person who still needs to see
+the fleet an ordinary group (for example **Observers**) or an aircraft owner
+group.
 
 ## Aircraft
 

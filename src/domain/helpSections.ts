@@ -118,14 +118,14 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Administration.md",
     heading: "Default groups",
     anchor: "default-groups",
-    text: "Each new program gets:\nGroup · Permissions\nObservers · Read\nPilots · Read, add flights, report discrepancies\nMaintenance technicians · Read, report and resolve discrepancies, manage maintenance\nProgram managers · Flight Program administrator\nAircraft owners · Owner portal (read-only); no aircraft until you assign them\nBoard (read-only) · Board view",
+    text: "Each new program gets:\nGroup · Permissions\nObservers · Read\nPilots · Read, add flights, report discrepancies\nMaintenance technicians · Read, report and resolve discrepancies, manage maintenance\nProgram managers · Flight Program administrator\nAircraft owners · Owner portal (read-only); no aircraft until you assign them",
   },
   {
     page: "Administration",
     file: "Administration.md",
     heading: "Create or edit a group",
     anchor: "create-or-edit-a-group",
-    text: '1. Permission groups → Add group, or Edit group.\n2. Enter the Group name.\n3. Tick permissions: Add flights, Report discrepancies, Resolve discrepancies online, Manage inspections and components online, See flight tracking (positions and routes once tracking is on, and paid position lookups). All groups can read their aircraft.\n4. Or tick one role: Aircraft owner (read-only owner portal), Board member (read-only board view) or Flight Program administrator. Owner and board groups cannot write.\n5. Under Aircraft access, choose All aircraft in this program or Only selected aircraft and tick them. You must choose one.\n6. Save.\nA group\'s program cannot be changed after saving. Delete group lists the users affected first. You cannot delete your own last administrator group in a program, or take the administrator role off it: the form and the delete dialog show "You cannot remove your own Flight Program administrator access. Ask another administrator to make this change."\nA member with flight permission only gets the simplified pilot view.',
+    text: '1. Permission groups → Add group, or Edit group.\n2. Enter the Group name.\n3. Tick permissions: Add flights, Report discrepancies, Resolve discrepancies online, Manage inspections and components online, See flight tracking (positions and routes once tracking is on, and paid position lookups). All groups can read their aircraft.\n4. Or tick one role: Aircraft owner (read-only owner portal) or Flight Program administrator. Owner groups cannot write.\n5. Under Aircraft access, choose All aircraft in this program or Only selected aircraft and tick them. You must choose one.\n6. Save.\nA group\'s program cannot be changed after saving. Delete group lists the users affected first. You cannot delete your own last administrator group in a program, or take the administrator role off it: the form and the delete dialog show "You cannot remove your own Flight Program administrator access. Ask another administrator to make this change."\nA member with flight permission only gets the simplified pilot view.',
   },
   {
     page: "Administration",
@@ -133,6 +133,13 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     heading: "Groups to review",
     anchor: "groups-to-review",
     text: "System administrators may see groups listed above the group cards as Opened to all aircraft or Review: older groups whose aircraft list became empty. Edit group and choose aircraft or all aircraft to clear it.",
+  },
+  {
+    page: "Administration",
+    file: "Administration.md",
+    heading: "Retired board groups",
+    anchor: "retired-board-groups",
+    text: 'The board view and board member groups were retired on 10 Dec 2026. A board group saved before then is still listed under Permission groups, marked Retired board group: no access, with the line "Members get nothing from this group. Delete it." and Can: Nothing. It gives its members no screen, no record, no aircraft, no alert email, no flight tracking and no Ask AI. A member whose only group it was belongs to no Flight Program and sees an empty workspace; a member who also holds another group keeps exactly what that group gives. Their account, password and Settings stay as they were.\nA retired board group cannot be edited, and no new one can be made: the form has no board role, and an out-of-date app that tries to save one is refused with "Board groups are no longer available." Delete it: Delete group lists who is in it first, and the deletion is recorded in Change history like any other. Nothing is converted for you. Give each person who still needs to see the fleet an ordinary group (for example Observers) or an aircraft owner group.',
   },
   {
     page: "Administration",
