@@ -227,8 +227,9 @@ export function toFlight(row: Doc<"flights">): Flight {
  * @param now - The current time (epoch ms).
  * @returns Undefined while off, for anyone but a system administrator.
  *   Otherwise the status (system administrators only), the last position
- *   found of each aircraft the caller may track. Owner and board members
- *   hold no tracking permission, so they get no positions.
+ *   found of each aircraft the caller may track. Owner members and a retired
+ *   board group's only members hold no tracking permission, so they get no
+ *   positions.
  */
 export async function trackingSnapshot(
   ctx: QueryCtx,

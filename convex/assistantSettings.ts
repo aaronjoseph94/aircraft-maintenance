@@ -89,8 +89,8 @@ export const status = query({
  * Tells a signed-in member whether Ask AI can answer a question for them now,
  * so the sidebar offers it only where it works. Read only.
  *
- * An account admission always refuses for its role (an aircraft owner, a
- * board member, or someone without read permission in a Flight Program) is
+ * An account admission always refuses for its role (an aircraft owner, or
+ * someone without read permission in a Flight Program) is
  * told it is off, by the rule admission uses, so it is never shown a
  * provider's name for a service it cannot use. What anyone else can learn:
  * that Ask AI is on and which provider receives their questions. Nothing else

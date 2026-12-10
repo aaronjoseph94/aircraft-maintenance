@@ -13,9 +13,8 @@
  *   purchasingWindow, historyReads, costs, programs, model, workOrders,
  *   vendors, auditHistory).
  *
- * Each query checks the program first (checkContext refuses a stale program,
- * owners and board members) and reads only aircraft the caller may read
- * (ADR-0013). Records come back through scopedSnapshot, so redaction matches
+ * Each query checks the program first (checkContext refuses a stale program
+ * and owners) and reads only aircraft the caller may read (ADR-0013). Records come back through scopedSnapshot, so redaction matches
  * the workspace, and a page equals historyPage on the caller's scoped
  * snapshot unless the read budget cuts it short; the cost report is for
  * program administrators (docs/history-paging.md).

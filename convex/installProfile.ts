@@ -7,7 +7,7 @@
  *   ./organization, ./recordsZone, ./settingVersions, src/domain
  *   (installProfile, settingVersions).
  *
- * Owner and board views read it too (CONTEXT.md invariant 2), so it takes no
+ * The owner portal reads it too (CONTEXT.md invariant 2), so it takes no
  * Flight Program, calls no checkContext, and gives every role one answer.
  */
 import { internalQuery, query } from "./_generated/server";

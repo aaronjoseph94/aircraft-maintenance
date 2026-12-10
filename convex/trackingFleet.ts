@@ -65,7 +65,7 @@ type RefreshLookup =
  * @returns One row per aircraft `fleetAircraftVisible` allows (any aircraft
  *   in a program for a system administrator; else those one of the caller's
  *   own groups with read and See flight tracking or program administration
- *   covers, owner and board groups not counted), with only
+ *   covers, owner and retired board groups not counted), with only
  *   its registration, model, program name and `fleetReport` of its last
  *   position found (null before one, or once `shownPosition` withholds
  *   it), in `compareFleetPositions` order.
