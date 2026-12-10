@@ -178,10 +178,11 @@ async function seedFleet(): Promise<AlertWorld> {
   return world;
 }
 
-// Saving a date schedules the urgent-alert check on a real timer that fires a
-// millisecond later, even under the pinned clock. Run it here with email off:
-// left to fire after a test stubs Resend, it mailed an urgent email first and
-// digestTo returned that in place of the digest, depending on machine speed.
+// Saving a date schedules the urgent-alert check on a real timer that starts a
+// millisecond later, even under the pinned clock, and runs for tens of
+// milliseconds. Run it here with email off: still running when a test stubs
+// Resend, it mailed an urgent email first and digestTo returned that in place
+// of the digest. A short wait does not cure it; let the check finish.
 async function saveExpiredHullPolicy(world: AlertWorld) {
   vi.stubEnv("RESEND_API_KEY", "");
   await world.a.mutation(api.expiringItems.save, {
