@@ -46,7 +46,7 @@ describe("askOffer", () => {
 
   it.each([
     ["offline or in the demo", { ...READY, live: false }, UNAVAILABLE],
-    ["an owner or board view", { ...READY, reducedView: true }, NOT_FOR_VIEW],
+    ["an owner view", { ...READY, reducedView: true }, NOT_FOR_VIEW],
     ["a member without read", { ...READY, mayRead: false }, NOT_FOR_VIEW],
     [
       "Ask AI off, or on with no key for its provider and address",
