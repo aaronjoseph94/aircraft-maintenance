@@ -16,7 +16,7 @@
  *   ./SettingsBlock, ./useDeploymentFeatures, ./design, ./ui,
  *   src/styles/screens/settings.css.
  *
- * Every signed-in user except the owner and board views reaches this page;
+ * Every signed-in user except the owner view reaches this page;
  * each section repeats the permission check of the screen its panels came
  * from, so moving a panel here never changes who can use it:
  *   My account, Alerts, This device — everyone;
