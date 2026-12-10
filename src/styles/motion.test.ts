@@ -77,6 +77,18 @@ describe("a closing overlay", () => {
     expect(animations.filter((a) => !EXIT_ANIMATION.test(a))).toEqual([]);
   });
 
+  it("has an exit for the dialog, the menus and the All sections sheet", () => {
+    expect(closing.map((rule) => rule.selector)).toEqual(
+      expect.arrayContaining([
+        "dialog.ds-dialog.closing::before",
+        ".ds-dialog.closing .ds-dialog-panel",
+        ".menu-scrim.closing",
+        ":is(.menu-panel, .account-panel).closing",
+        ".more-sheet.closing .ds-dialog-panel",
+      ]),
+    );
+  });
+
   it("leaves a closing dialog out of the way of the page behind it", () => {
     const [dialog] = closing.filter(
       (rule) => rule.selector === "dialog.ds-dialog.closing",
