@@ -47,6 +47,11 @@ function inlineChars(nodes: Inline[]): string {
 }
 
 /** The characters of every block, in reading order, one block per line. */
+/** The words "w1", "w2x" of a text, in the order they appear. */
+function wordsOf(text: string): string[] {
+  return text.match(/w\d+x?/g) ?? [];
+}
+
 function blockChars(blocks: Block[]): string {
   return blocks.map(oneBlockChars).join("\n");
 }
@@ -368,6 +373,74 @@ describe("lists", () => {
   it("joins a lazy continuation line to its item", () => {
     const list = blockOf("- Due soon\nfor the annual", "list");
     expect(inlineChars(list.items[0].content)).toBe("Due soon\nfor the annual");
+  });
+
+  // Rule 11 covers order too: a line that follows an item's indented lines
+  // used to join the item's own lines and so showed before them
+  // ("- a\n  - b\nc" read a, c, b).
+  it.each([
+    ["a line after a nested item", "- a\n  - b\nc", ["list", "paragraph"]],
+    ["a line after indented text", "- a\n  b\nc", ["list", "paragraph"]],
+    [
+      "two lines after a nested numbered item",
+      "1. a\n   - b\nc\nd",
+      ["list", "paragraph"],
+    ],
+    [
+      "a line after a nested item of a nested item",
+      "- a\n  - b\n    - c\nd",
+      ["list", "paragraph"],
+    ],
+  ])(
+    "ends the list at %s, so the text keeps its order",
+    (_name, source, kinds) => {
+      const blocks = parseBlocks(source);
+      expect(blocks.map((block) => block.kind)).toEqual(kinds);
+      expect(wordsOf(blockChars(blocks))).toEqual(wordsOf(source));
+    },
+  );
+
+  it.each([
+    ["a line before the nested item", "- a\nb\n  - c", 1],
+    [
+      "a line after the item's own nested text, in the nested item",
+      "- a\n  - b\n  c",
+      1,
+    ],
+    ["the next item after a nested one", "- a\n  - b\n- c", 2],
+  ])("keeps one list for %s", (_name, source, items) => {
+    const list = blockOf(source, "list");
+    expect(list.items).toHaveLength(items);
+    expect(wordsOf(blockChars([list]))).toEqual(wordsOf(source));
+  });
+
+  it("shows the words of seeded lists, nests and paragraphs in the order written", () => {
+    let seed = 11;
+    const next = () =>
+      (seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31) / 2 ** 31;
+    const shapes = [
+      (n: number) => `- w${n}`,
+      (n: number) => `  - w${n}`,
+      (n: number) => `    - w${n}`,
+      (n: number) => `1. w${n}`,
+      (n: number) => `   2. w${n}`,
+      (n: number) => `w${n}`,
+      (n: number) => ` w${n}`,
+      (n: number) => `  w${n}`,
+      (n: number) => `    w${n}`,
+      (n: number) => `## w${n}`,
+      (n: number) => `w${n} w${n}x`,
+      () => "",
+      () => "---",
+    ];
+    for (let run = 0; run < 3000; run++) {
+      const lines = Array.from({ length: 1 + Math.floor(next() * 9) }, (_, n) =>
+        shapes[Math.floor(next() * shapes.length)](n),
+      );
+      const source = lines.join("\n");
+      const shown = wordsOf(blockChars(parseBlocks(source)));
+      expect(shown, JSON.stringify(source)).toEqual(wordsOf(source));
+    }
   });
 
   it("ends a list at a different kind of list", () => {

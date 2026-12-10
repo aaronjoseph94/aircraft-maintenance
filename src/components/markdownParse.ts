@@ -680,7 +680,7 @@ function collectItems(
   let next = i + 1;
   while (next < lines.length) {
     const step = classifyListLine(lines, next, ordered);
-    if (step.kind === "end") break;
+    if (step.kind === "end" || endsAfterNested(step, current)) break;
     if (step.kind === "skip") {
       next = step.to;
       continue;
@@ -693,6 +693,13 @@ function collectItems(
     next++;
   }
   return { items, next };
+}
+
+// An item keeps its own lines apart from its indented ones and shows the own
+// lines first, so an unindented line that came after indented ones would be
+// shown before them. It ends the list instead and starts the paragraph after.
+function endsAfterNested(step: ListStep, item: RawItem): boolean {
+  return step.kind === "lazy" && item.nested.length > 0;
 }
 
 // Indented lines belong to the last item; a blank run ends the list unless
