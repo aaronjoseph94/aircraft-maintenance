@@ -5,11 +5,11 @@
  * Layer: Server. Internal mutations; the cap rules are
  *   src/domain/assistantCap.
  * Dependencies: convex (access, assistantStore, programContext, rateLimits,
- *   recordsZone, userErrors), src/domain (assistantCap, assistantSettings,
- *   programs).
+ *   recordsZone, userErrors), src/domain (assistantCap, assistantChat,
+ *   assistantSettings, programs).
  *
- * Neither the question nor the answer is stored: the ledger keeps only who
- * asked, in which program, and the tokens and cost.
+ * Neither the question, the chat's earlier turns nor the answer is stored:
+ * the ledger keeps only who asked, in which program, and the tokens and cost.
  */
 import { ConvexError, v, type Infer } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
@@ -35,6 +35,10 @@ import {
   type TokenPrices,
 } from "../src/domain/assistantCap";
 import {
+  assistantHistorySchema,
+  type AssistantExchange,
+} from "../src/domain/assistantChat";
+import {
   ASSISTANT_BASE_URL_MESSAGE,
   ASSISTANT_OFF_MESSAGE,
   assistantBaseUrl,
@@ -49,6 +53,19 @@ export const ASSISTANT_HOURLY_LIMIT = 20;
 /** Questions one person may ask in a UTC day. */
 export const ASSISTANT_DAILY_LIMIT = 100;
 
+/**
+ * The arguments of a question. `ask` takes them and `admit` checks them, so
+ * both name the same fields. `history` is optional so an app cached before
+ * follow-ups still asks.
+ */
+export const askArgs = {
+  programUuid: v.optional(v.string()),
+  question: v.string(),
+  history: v.optional(
+    v.array(v.object({ question: v.string(), answer: v.string() })),
+  ),
+};
+
 /** What an admitted question may use: the settings and the sealed key. */
 export interface Admission {
   userId: string;
@@ -61,6 +78,9 @@ export interface Admission {
   today: string;
   /** The question as asked, trimmed. */
   question: string;
+  /** The chat's earlier turns, oldest first and trimmed; empty for a first
+   * question. */
+  history: AssistantExchange[];
   settings: AssistantSettings;
   /** The API root the key was saved for, and the only host it is sent to. */
   baseUrl: string;
@@ -75,27 +95,31 @@ export interface Admission {
  * @param programUuid - The Flight Program the panel was opened in; none for
  *   a system administrator in the unassigned records.
  * @param question - The question as typed.
- * @returns What the action needs to make the calls.
+ * @param history - The chat's earlier question and answer pairs, oldest
+ *   first; none for a first question.
+ * @returns What the action needs to make the calls, the question and the
+ *   earlier turns trimmed.
  * @throws {Error} The session refusal of currentUser.
  * @throws {ConvexError} In this order: the refusals of checkContext
  *   ("Flight Program permission denied." without read permission; "Aircraft
  *   owner access is read-only."; "Board access is read-only."; "Flight Program
  *   changed. Reopen the form in the correct program."); "Ask a question of up
- *   to 2,000 characters.";
- *   ASSISTANT_OFF_MESSAGE (off, or no key saved for the provider and API root
- *   in force); the API-address message for a root that is not a public https
- *   root; "This month's Ask AI budget is used up; it resets on 1 <Month>.";
- *   "You've asked Ask AI 20 questions this hour. Try again later." or
- *   "You've asked Ask AI 100 questions today. Try again tomorrow."
+ *   to 2,000 characters."; "Ask AI takes up to 3 earlier questions and
+ *   answers."; ASSISTANT_OFF_MESSAGE (off, or no key saved for the provider
+ *   and API root in force); the API-address message for a root that is not a
+ *   public https root; "This month's Ask AI budget is used up; it resets on 1
+ *   <Month>."; "You've asked Ask AI 20 questions this hour. Try again
+ *   later." or "You've asked Ask AI 100 questions today. Try again tomorrow."
  */
 export const admit = internalMutation({
-  args: { programUuid: v.optional(v.string()), question: v.string() },
+  args: askArgs,
   handler: async (ctx, args): Promise<Admission> => {
     const user = await currentUser(ctx);
     const programUuid = await assertProgram(ctx, user, args.programUuid);
-    const question = exposeRejections(() =>
-      assistantQuestionSchema.parse(args.question),
-    );
+    const chat = exposeRejections(() => ({
+      question: assistantQuestionSchema.parse(args.question),
+      history: assistantHistorySchema.parse(args.history ?? []),
+    }));
     const stored = await readAssistant(ctx);
     assertAskable(stored);
     const baseUrl = assistantBaseUrl(stored.settings);
@@ -107,7 +131,8 @@ export const admit = internalMutation({
       programUuid,
       month,
       today: await recordsDate(ctx, Date.now()),
-      question,
+      question: chat.question,
+      history: chat.history,
       settings: stored.settings,
       baseUrl,
       sealedKey: stored.row.key,

@@ -119,6 +119,7 @@ import type {
   TrackingProvider,
   TrackingSettings,
 } from "../domain/trackingTypes";
+import type { AssistantExchange } from "../domain/assistantChat";
 import type {
   AssistantAnswer,
   AssistantAvailability,
@@ -382,17 +383,24 @@ export interface Backend {
   /**
    * Asks Ask AI a question about the active Flight Program's records. The
    * question and what the read-only record tools return go to the provider
-   * a system administrator chose; nothing is kept on the device. The demo
-   * cannot ask.
+   * a system administrator chose, with the chat's earlier turns when there
+   * are any; nothing is kept on the device or the server. The demo cannot
+   * ask.
    *
    * @param question - Plain text, 1 to 2,000 characters.
+   * @param history - The chat's earlier turns, from `recentHistory`; [] for
+   *   a first question.
    * @returns The answer as text, or the reason there is none.
    * @throws Error "Ask AI is not set up. A system administrator can switch it
-   *   on in Settings → System." while it is off or has no key; in the demo,
-   *   "Ask AI needs a connection and a provider key from a system
-   *   administrator. Search still works."
+   *   on in Settings → System." while it is off or has no key; "Ask AI takes
+   *   up to 3 earlier questions and answers." for a history that is too long
+   *   or has a blank turn; in the demo, "Ask AI needs a connection and a
+   *   provider key from a system administrator. Search still works."
    */
-  askAssistant(question: string): Promise<AssistantAnswer>;
+  askAssistant(
+    question: string,
+    history: readonly AssistantExchange[],
+  ): Promise<AssistantAnswer>;
   /**
    * What a system administrator sees in Settings → System → Ask AI: the
    * settings, whether a key is saved, and this month's spend against the cap.
@@ -1557,8 +1565,11 @@ function bindTrackingCalls(client: ConvexReactClient) {
 
 function bindAssistantCalls(client: ConvexReactClient) {
   return {
-    askAssistant: (question) =>
-      client.action(api.assistant.ask, inProgram({ question })),
+    askAssistant: (question, history) =>
+      client.action(
+        api.assistant.ask,
+        inProgram({ question, history: [...history] }),
+      ),
     assistantStatus: () => client.query(api.assistantSettings.status, {}),
     assistantAvailability: () =>
       client.query(api.assistantSettings.availability, {}),

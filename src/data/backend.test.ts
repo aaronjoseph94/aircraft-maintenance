@@ -1166,10 +1166,28 @@ const CASES: Case[] = [
   },
   {
     method: "askAssistant",
-    call: (b) => b.askAssistant("Which aircraft are due?"),
+    call: (b) =>
+      b.askAssistant("And the next one?", [
+        { question: "Which aircraft are due?", answer: "N206MA." },
+      ]),
     kind: "action",
     name: "assistant:ask",
-    args: { question: "Which aircraft are due?", programUuid: ACTIVE_PROGRAM },
+    args: {
+      question: "And the next one?",
+      history: [{ question: "Which aircraft are due?", answer: "N206MA." }],
+      programUuid: ACTIVE_PROGRAM,
+    },
+  },
+  {
+    method: "askAssistant",
+    call: (b) => b.askAssistant("Which aircraft are due?", []),
+    kind: "action",
+    name: "assistant:ask",
+    args: {
+      question: "Which aircraft are due?",
+      history: [],
+      programUuid: ACTIVE_PROGRAM,
+    },
   },
   {
     method: "assistantStatus",
@@ -1397,6 +1415,19 @@ it("uploadManual refuses a failed upload before finishing it", async () => {
     "Manual upload failed. Please try again.",
   );
   expect(calls.map((c) => c.name)).toEqual(["manuals:beginUpload"]);
+});
+
+it("sends a copy of the earlier turns, not the array the caller holds", async () => {
+  const { backend, calls } = recordingBackend();
+  // A chat kept in a store is readonly: what reaches the client must be a new
+  // array, so nothing done with the client's arguments can touch the store's.
+  const earlier = Object.freeze([
+    { question: "Which aircraft are due?", answer: "N206MA." },
+  ]);
+  await backend.askAssistant("And the next one?", earlier);
+  const sent = calls[0].args.history;
+  expect(sent).toEqual(earlier);
+  expect(sent).not.toBe(earlier);
 });
 
 function recordingBackend(replies: Record<string, unknown> = {}) {

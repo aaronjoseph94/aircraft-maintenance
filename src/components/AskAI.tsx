@@ -358,7 +358,7 @@ function useAsker() {
 function sendQuestion(question: string): Promise<AssistantAnswer> {
   const { backend } = useWorkspace.getState();
   return backend
-    ? backend.askAssistant(question)
+    ? backend.askAssistant(question, [])
     : Promise.reject(new Error(ASSISTANT_UNAVAILABLE_MESSAGE));
 }
 
