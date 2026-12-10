@@ -118,7 +118,10 @@ import { DEFAULT_BRANDING, type BrandingCommand } from "../domain/branding";
 import { MAX_ENABLED_FAA_MONITORS, type FaaMonitor } from "../domain/faa";
 import type { Backend } from "./backend";
 import { errorText } from "./errors";
-import { retiredBoardGroup } from "../../tests/fixtures/retiredBoardGroups";
+import {
+  retiredBoardGroup,
+  withRetiredBoardMember,
+} from "../../tests/fixtures/retiredBoardGroups";
 import { taskCardCommand } from "../../tests/fixtures/taskCards";
 import { templateDeletionFixture } from "../../tests/fixtures/templateDeletion";
 import {
@@ -2690,8 +2693,8 @@ const NOT_ADMINS: [string, (seed: Snapshot) => void][] = [
     (seed) => Object.assign(seed, withDemoRole(seed, "owner")),
   ],
   [
-    "the board view",
-    (seed) => Object.assign(seed, withDemoRole(seed, "board")),
+    "a member whose only group is a retired board group that stores administrator rights",
+    (seed) => Object.assign(seed, withRetiredBoardMember(seed, "B2")),
   ],
 ];
 

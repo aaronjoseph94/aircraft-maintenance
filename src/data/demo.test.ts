@@ -8,7 +8,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  DEMO_BOARD_ID,
   DEMO_OWNER_ID,
   demoSnapshot,
   demoWorkspace,
@@ -103,17 +102,13 @@ describe("withDemoRole", () => {
     );
   });
 
-  it("switches to the sample board member, adding them and their board group once", () => {
-    const board = withDemoRole(withDemoRole(demoSnapshot(), "board"), "board");
-
-    expect(board.user.id).toBe(DEMO_BOARD_ID);
-    expect(board.members.filter((m) => m.id === DEMO_BOARD_ID)).toHaveLength(1);
-    expect(board.groups.find((g) => g.id === "demo-board")).toMatchObject({
-      board: true,
-      aircraftIds: [],
-      permissions: ["read"],
-    });
-    expect(board.members.some((m) => m.id === DEMO_OWNER_ID)).toBe(false);
+  it("has no sample board member or board group, as the board view is retired (ADR-0026)", () => {
+    for (const role of ["admin", "owner"] as const) {
+      const s = withDemoRole(demoSnapshot(), role);
+      expect(s.groups.filter((g) => g.board)).toEqual([]);
+      expect(s.groups.some((g) => /board/i.test(g.name))).toBe(false);
+      expect(s.members.some((m) => m.id === "demo-board")).toBe(false);
+    }
   });
 
   it("returns to the administrator without adding any sample account", () => {

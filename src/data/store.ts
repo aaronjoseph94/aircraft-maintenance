@@ -909,19 +909,6 @@ export async function previewDemoOwner(owner: boolean) {
   await previewDemoRole(current, owner ? "owner" : "admin");
 }
 
-/**
- * Demo only: switches the demo user to a sample board member, to preview the
- * read-only board view, or back.
- *
- * @param board - True to view as the board member, false to return.
- * @throws {Error} "Board preview is available in the demo." outside the demo.
- */
-export async function previewDemoBoard(board: boolean) {
-  const current = useWorkspace.getState();
-  if (!current.demo) throw new Error("Board preview is available in the demo.");
-  await previewDemoRole(current, board ? "board" : "admin");
-}
-
 // Rebuilds the full demo snapshot as that account and shows its scoped view.
 async function previewDemoRole(current: Workspace, role: DemoRole) {
   const all =

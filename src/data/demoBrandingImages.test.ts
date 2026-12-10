@@ -6,7 +6,7 @@
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo,
  *   src/domain (branding, brandingImages, model, rejection),
- *   tests/fixtures/brandImages.ts.
+ *   tests/fixtures/brandImages.ts, tests/fixtures/retiredBoardGroups.ts.
  */
 import "fake-indexeddb/auto";
 import { expect, it, vi } from "vitest";
@@ -22,6 +22,7 @@ import {
 import type { Snapshot } from "../domain/model";
 import { STALE_RECORD_MESSAGE } from "../domain/rejection";
 import { pngOf, textFile, webpFileOf } from "../../tests/fixtures/brandImages";
+import { withRetiredBoardMember } from "../../tests/fixtures/retiredBoardGroups";
 
 const ADMIN_ONLY = "Administrator permission required.";
 
@@ -256,8 +257,8 @@ it.each([
     (seed: Snapshot) => Object.assign(seed, withDemoRole(seed, "owner")),
   ],
   [
-    "the board view",
-    (seed: Snapshot) => Object.assign(seed, withDemoRole(seed, "board")),
+    "a member whose only group is a retired board group that stores administrator rights",
+    (seed: Snapshot) => Object.assign(seed, withRetiredBoardMember(seed, "B2")),
   ],
 ])(
   "refuses the demo's branding upload and record to %s",

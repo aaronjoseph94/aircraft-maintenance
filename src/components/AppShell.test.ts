@@ -108,7 +108,6 @@ vi.mock("../data/store", () => ({
     { getState: () => workspace },
   ),
   previewDemoOwner: async () => {},
-  previewDemoBoard: async () => {},
 }));
 
 const owners = {

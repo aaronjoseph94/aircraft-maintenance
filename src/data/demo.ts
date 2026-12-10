@@ -1,6 +1,6 @@
 /**
  * Responsibility: The fictional workspace demo mode starts from, and the
- *   sample owner and board member it can switch to.
+ *   sample aircraft owner it can switch to.
  * Layer: Data. Fixture builders only; no storage, no React.
  * Dependencies: src/domain/model.ts, airworthiness.ts,
  *   components/records.ts and settingVersions.ts (types).
@@ -113,13 +113,11 @@ export function demoWorkspace(): Snapshot {
 
 /** The sample aircraft owner's member id, used to switch the demo to them. */
 export const DEMO_OWNER_ID = "demo-owner";
-/** The sample board member's id, used to switch the demo to them. */
-export const DEMO_BOARD_ID = "demo-board";
 
 /** The demo accounts the workspace can be viewed as. */
-export type DemoRole = "admin" | "owner" | "board";
+export type DemoRole = "admin" | "owner";
 
-// Each sample account with the group that gives it its reduced view.
+// Each sample account with the group that gives it its owner portal.
 const DEMO_SAMPLE_ACCOUNTS: Record<
   Exclude<DemoRole, "admin">,
   { group: Group; member: Member }
@@ -143,31 +141,11 @@ const DEMO_SAMPLE_ACCOUNTS: Record<
       activeProgramUuid: DEMO_PROGRAM_UUID,
     },
   },
-  board: {
-    group: {
-      id: "demo-board",
-      name: "Board (read-only)",
-      programUuid: DEMO_PROGRAM_UUID,
-      board: true,
-      aircraftIds: [],
-      permissions: ["read"],
-    },
-    member: {
-      id: DEMO_BOARD_ID,
-      name: "Taylor Brooks",
-      email: "taylor@example.test",
-      isAdmin: false,
-      active: true,
-      groupIds: ["demo-board"],
-      activeProgramUuid: DEMO_PROGRAM_UUID,
-    },
-  },
 };
 
 /**
- * Switches the demo workspace to the administrator, the sample aircraft owner
- * or the sample board member, adding the sample account and its group the
- * first time.
+ * Switches the demo workspace to the administrator or the sample aircraft
+ * owner, adding the sample account and its group the first time.
  *
  * @param s - The full demo snapshot.
  * @param role - The account to sign the demo in as.
