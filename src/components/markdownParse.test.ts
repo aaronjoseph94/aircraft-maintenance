@@ -443,6 +443,22 @@ describe("lists", () => {
     }
   });
 
+  // Characterizes current behaviour: a list marker is syntax and does not
+  // show, so a sign before a number at the start of a line reads as a bullet
+  // ("- 5 degrees" shows "5 degrees"). The Ask AI guide says so.
+  it.each([
+    ["- 5 degrees", "5 degrees"],
+    ["+ 5 knots", "5 knots"],
+    ["* 3 landings", "3 landings"],
+  ])(
+    "Characterizes current behaviour: %j shows %j after a bullet",
+    (source, shown) => {
+      const list = blockOf(source, "list");
+      expect(list.ordered).toBe(false);
+      expect(inlineChars(list.items[0].content)).toBe(shown);
+    },
+  );
+
   it("ends a list at a different kind of list", () => {
     const blocks = parseBlocks("- a\n1. b");
     expect(blocks.map((b) => b.kind === "list" && b.ordered)).toEqual([
@@ -686,6 +702,22 @@ describe("inline marks", () => {
     "shows the whole source of an image as text, with no mark in it: %s",
     (source) => {
       expect(parseInline(source)).toEqual([{ kind: "text", text: source }]);
+    },
+  );
+
+  // Characterizes current behaviour: a backslash before a character the parser
+  // reads as a mark is an escape and is not shown, so a Windows-style path
+  // loses its backslash there ("C:\\_data" shows "C:_data"). A backslash before
+  // any other character is kept. The Ask AI guide says so.
+  it.each([
+    ["C:\\_data\\.cfg", "C:_data.cfg"],
+    ["a \\* b \\# c \\` d \\[e\\]", "a * b # c ` d [e]"],
+    ["C:\\\\data", "C:\\data"],
+    ["C:\\data \\n", "C:\\data \\n"],
+  ])(
+    "Characterizes current behaviour: a backslash before a mark is an escape, in %j",
+    (source, shown) => {
+      expect(parseInline(source)).toEqual([{ kind: "text", text: shown }]);
     },
   );
 

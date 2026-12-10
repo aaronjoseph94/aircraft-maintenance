@@ -276,6 +276,19 @@ describe("inline marks", () => {
     );
   });
 
+  // Characterizes current behaviour: see the parser test of the same name.
+  it("Characterizes current behaviour: a path loses the backslash before a mark", () => {
+    expect(html("C:\\_data\\.cfg and C:\\data")).toBe(
+      '<div class="md"><p>C:_data.cfg and C:\\data</p></div>',
+    );
+  });
+
+  it("Characterizes current behaviour: a sign before a number is a bullet", () => {
+    expect(html("- 5 degrees")).toBe(
+      '<div class="md"><ul><li>5 degrees</li></ul></div>',
+    );
+  });
+
   it("drops the backslash of an escape", () => {
     expect(html("\\*not em\\* \\# 3\\. ok")).toBe(
       '<div class="md"><p>*not em* # 3. ok</p></div>',
