@@ -33,6 +33,7 @@ const host = vi.hoisted(() => ({
   effectCursor: 0,
   rendering: false,
   dirty: false,
+  setCalls: 0,
   rerun: () => {},
 }));
 vi.mock("react", async (importOriginal) => {
@@ -43,6 +44,7 @@ vi.mock("react", async (importOriginal) => {
       const index = host.cursor++;
       if (!(index in host.slots)) host.slots[index] = initial;
       const set = (next: unknown) => {
+        host.setCalls++;
         if (Object.is(host.slots[index], next)) return;
         host.slots[index] = next;
         if (host.rendering) host.dirty = true;
@@ -138,7 +140,7 @@ const ended = (target: object) =>
   ({ target, currentTarget: root }) as unknown as AnimationEvent<HTMLElement>;
 
 beforeEach(() => {
-  Object.assign(host, { slots: [], effects: [], pending: [] });
+  Object.assign(host, { slots: [], effects: [], pending: [], setCalls: 0 });
   vi.useFakeTimers();
   reduced(false);
 });
@@ -177,6 +179,15 @@ describe("usePresence", () => {
     overlay.reopen(false);
     overlay.presence.exitProps.onAnimationEnd(ended(child));
     expect(overlay.presence).toMatchObject({ mounted: true, closing: true });
+  });
+
+  // React keeps even a no-op state update queued, and replayed after the
+  // update that starts the exit it can end that exit in the same frame.
+  it("sets no state when an animation ends while it is open", () => {
+    const overlay = mount(true);
+    host.setCalls = 0;
+    overlay.presence.exitProps.onAnimationEnd(ended(root));
+    expect(host.setCalls).toBe(0);
   });
 
   it("unmounts after 400ms when no animation ends", () => {

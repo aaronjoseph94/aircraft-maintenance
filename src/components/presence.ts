@@ -66,8 +66,11 @@ export function usePresence(open: boolean): Presence {
     exitProps: {
       inert: closing,
       "aria-hidden": closing || undefined,
+      // Only while closing: the enter animation's own end also reaches here,
+      // and even a no-op update stays queued in React, then replays after
+      // the update that starts the exit and cancels it in the same frame.
       onAnimationEnd: (e) => {
-        if (e.target === e.currentTarget) setClosing(false);
+        if (closing && e.target === e.currentTarget) setClosing(false);
       },
     },
   };
