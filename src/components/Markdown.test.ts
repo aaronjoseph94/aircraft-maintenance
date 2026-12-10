@@ -50,6 +50,20 @@ describe("the component", () => {
 });
 
 describe("blocks", () => {
+  it.each([
+    "[![a](https://evil.example/x.png)](https://good.example)",
+    "[](/planning)",
+    "[\u200b](/planning)",
+    "[x ![a](/b)](/c)",
+  ])(
+    "builds no link from a label that is empty or holds an image: %s",
+    (source) => {
+      const markup = html(source, { canOpen: () => true });
+      expect(markup).toBe(`<div class="md"><p>${source}</p></div>`);
+      expect(markup).not.toMatch(/<a\b|href=|<img/);
+    },
+  );
+
   it("shows a heading marker with no title, and a table with no row, as text", () => {
     expect(html("# ")).toBe('<div class="md"><p>#</p></div>');
     expect(html("| A | B |\n|---|---|")).toBe(

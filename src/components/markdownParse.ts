@@ -841,14 +841,15 @@ function matchLink(
   const parts = splitLink(text, i, scan);
   if (!parts) return null;
   const target = linkTarget(parts.url);
-  if (!target) {
-    // Not a link, so none of it is a mark: the reader sees what was written.
-    const written = text.slice(i, parts.end);
-    return { nodes: [{ kind: "text", text: written }], end: parts.end };
-  }
   const label = removeCodes(parts.label, (code) =>
     LABEL_REMOVED_CODES.has(code),
   );
+  if (!target || label.trim() === "") {
+    // Not a link, so none of it is a mark: the reader sees what was written.
+    // An empty label is not one: it would be an unnamed link no one can see.
+    const written = text.slice(i, parts.end);
+    return { nodes: [{ kind: "text", text: written }], end: parts.end };
+  }
   const deeper = { ...ctx, inlineDepth: ctx.inlineDepth + 1 };
   const children = inlineNodes(label, deeper);
   return { nodes: [{ kind: "link", ...target, children }], end: parts.end };
@@ -889,12 +890,23 @@ function splitLink(
   const limit = i + MAX_LINK_SPAN;
   const closeLabel = findToken(text, scan.closeLabel, i + 1);
   if (closeLabel < 0 || closeLabel >= limit) return null;
+  if (holdsOpener(text, i + 1, closeLabel)) return null;
   const closeUrl = findToken(text, scan.closeUrl, closeLabel + 2);
   if (closeUrl < 0 || closeUrl >= limit) return null;
   const label = text.slice(i + 1, closeLabel);
   const target = text.slice(closeLabel + 2, closeUrl);
   if (label.includes("\n") || target.includes("\n")) return null;
   return { label, url: target.trim(), end: closeUrl + 1 };
+}
+
+// A label holds no "[": one that did would start at the first of two brackets
+// and end on the second one's "](", so in "[![a](x)](y)" the outer link would
+// take the image's address. The first "[" is then plain text and the scan goes
+// on at the next character, where the nearer "[" gets its own turn. The search
+// stops at the next "[", so a run of them costs the run's length once.
+function holdsOpener(text: string, from: number, to: number): boolean {
+  const next = text.indexOf("[", from);
+  return next >= 0 && next < to;
 }
 
 function newInlineScan(): InlineScan {

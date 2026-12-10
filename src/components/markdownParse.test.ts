@@ -1496,3 +1496,76 @@ describe("links in a paragraph", () => {
     );
   });
 });
+
+describe("which brackets make a link", () => {
+  // A label holds no "[": a "[" whose label would hold another one is plain
+  // text, and the scan goes on from the next character. So an image inside a
+  // label never hands its own address to the link around it.
+  it.each([
+    "[![a](https://evil.example/x.png)](https://good.example)",
+    "[![a](/b)](/c)",
+    "[x ![a](/b)](/c)",
+    "[![a](b)](c)",
+    "[[a](b)](c)",
+    "[a[b](c)",
+    "[a](b)](/c)",
+    "[a][](/b)",
+  ])(
+    "makes no link where a bracket or an image sits in the label: %s",
+    (source) => {
+      expect(linksIn(source)).toEqual([]);
+      expect(blockChars(parseBlocks(source))).toBe(source);
+    },
+  );
+
+  it.each([
+    ["a link inside a label", "[[a](/b)](/c)", ["/b"], "[a](/c)"],
+    ["a link after a stray bracket", "[a[b](/c)", ["/c"], "[ab"],
+    [
+      "a link after a bracketed number",
+      "Reading [1] was high, see [the log](/flights)",
+      ["/flights"],
+      "Reading [1] was high, see the log",
+    ],
+    [
+      "a link after two brackets",
+      "[1] and [2](/flights)",
+      ["/flights"],
+      "[1] and 2",
+    ],
+    ["text after a link", "[a](/b)](/c)", ["/b"], "a](/c)"],
+  ])("still links the nearest label: %s", (_name, source, hrefs, shown) => {
+    expect(linksIn(source).map((node) => "href" in node && node.href)).toEqual(
+      hrefs,
+    );
+    expect(blockChars(parseBlocks(source))).toBe(shown);
+  });
+
+  // Characterizes current behaviour: an escaped bracket counts too, so a label
+  // that needs one is shown as text, with the backslashes read as escapes.
+  it("makes no link of a label with an escaped bracket", () => {
+    expect(linksIn("[a\\[b](/c)")).toEqual([]);
+    expect(blockChars(parseBlocks("[a\\[b](/c)"))).toBe("[a[b](/c)");
+  });
+
+  // An empty label would be an invisible link that takes a Tab stop and has no
+  // name, and every character of its source would be gone.
+  it.each([
+    ["nothing", "[](/planning)"],
+    ["a space", "[ ](/planning)"],
+    ["a no-break space", "[\u00a0](/planning)"],
+    ["a zero-width space", "[\u200b](/planning)"],
+    [
+      "only zero-width characters",
+      "[\u200b\u200d\u2060\ufeff](https://example.org/p)",
+    ],
+    ["an outside address", "[](https://example.org/p)"],
+  ])("shows a link with %s as its label as text", (_name, source) => {
+    expect(linksIn(source)).toEqual([]);
+    expect(blockChars(parseBlocks(source))).toBe(source);
+  });
+
+  it("keeps a link whose label is only a mark or a code span", () => {
+    expect(linksIn("[`x`](/a) [**](/b)")).toHaveLength(2);
+  });
+});
