@@ -3,7 +3,7 @@
  *   the top bar and closes with Escape or its button, searches the loaded
  *   records on the device as one types and sends nothing, lists the kind
  *   above each title, says why asking is unavailable (the demo, the owner
- *   and board views), keeps nothing once closed, sits beside the page on a
+ *   view), keeps nothing once closed, sits beside the page on a
  *   wide screen and fills a phone, fits Larger text, and leaves the phone
  *   top bar's product name whole beside the button, offline too. Where it
  *   covers the page it is modal: the page is shut out and the top bar stays
@@ -15,6 +15,7 @@
  * and the server's refusals are pinned in src/components/AskAI.test.ts.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { becomeRetiredBoardMember } from "../fixtures/demoRoles";
 import { openAccount } from "../fixtures/shell";
 
 const PHONE = { width: 390, height: 844 };
@@ -119,26 +120,43 @@ test("says why there is no Ask AI button in the demo, and keeps search", async (
   await expect(field(page)).toBeEnabled();
 });
 
-// The demo is not live, so the owner and board views read the demo's own
-// reason; their own message needs a connection (src/components/AskAI.test.ts).
-for (const view of ["owner portal", "board view"])
-  test(`offers no Ask AI button in the ${view}, and keeps search`, async ({
-    page,
-  }) => {
-    await openDemo(page);
-    await (
-      await openAccount(page)
-    )
-      .getByRole("button", { name: `Preview ${view}`, exact: true })
-      .click();
-    await expect(askButton(page)).toBeVisible();
-    await askButton(page).click();
-    await expect(sidebar(page).getByText(UNAVAILABLE)).toBeVisible();
-    await expect(
-      sidebar(page).getByRole("button", { name: "Ask AI", exact: true }),
-    ).toHaveCount(0);
-    await expect(field(page)).toBeEnabled();
-  });
+// The demo is not live, so the owner view reads the demo's own reason; its own
+// message needs a connection (src/components/AskAI.test.ts).
+test("offers no Ask AI button in the owner portal, and keeps search", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview owner portal", exact: true })
+    .click();
+  await expect(askButton(page)).toBeVisible();
+  await askButton(page).click();
+  await expect(sidebar(page).getByText(UNAVAILABLE)).toBeVisible();
+  await expect(
+    sidebar(page).getByRole("button", { name: "Ask AI", exact: true }),
+  ).toHaveCount(0);
+  await expect(field(page)).toBeEnabled();
+});
+
+// ADR-0026: a member whose only group is a retired board group is a member
+// with no access, so the sidebar gives the demo's reason and keeps search,
+// the same as for any member.
+test("gives a member whose only group is a retired board group the demo's reason, and keeps search", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await becomeRetiredBoardMember(page);
+  await page.reload();
+  await expect(askButton(page)).toBeVisible();
+  await askButton(page).click();
+  await expect(sidebar(page).getByText(UNAVAILABLE)).toBeVisible();
+  await expect(
+    sidebar(page).getByRole("button", { name: "Ask AI", exact: true }),
+  ).toHaveCount(0);
+  await expect(field(page)).toBeEnabled();
+});
 
 test("keeps nothing of what was typed once the sidebar closes", async ({
   page,

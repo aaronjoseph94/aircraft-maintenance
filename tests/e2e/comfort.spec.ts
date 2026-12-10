@@ -8,6 +8,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
+import { becomeRetiredBoardMember } from "../fixtures/demoRoles";
 import { logFlightButton, openAccount, openScreen } from "../fixtures/shell";
 
 const PHONE = { width: 390, height: 844 };
@@ -221,20 +222,32 @@ test("the Glossary filters by topic, opens cards and moves between related terms
   await expect(page.locator("#term-aog")).toBeFocused();
 });
 
-for (const view of ["owner portal", "board view"])
-  test(`the ${view} reaches the Glossary from its one view`, async ({
-    page,
-  }) => {
-    await openDemo(page);
-    await (
-      await openAccount(page)
-    )
-      .getByRole("button", { name: `Preview ${view}` })
-      .click();
-    await openScreen(page, "Glossary");
-    await expect(page.getByRole("heading", { name: "Glossary" })).toBeVisible();
-    await expect(page.locator("#term-airworthy")).toBeAttached();
-  });
+test("the owner portal reaches the Glossary from its one view", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview owner portal" })
+    .click();
+  await openScreen(page, "Glossary");
+  await expect(page.getByRole("heading", { name: "Glossary" })).toBeVisible();
+  await expect(page.locator("#term-airworthy")).toBeAttached();
+});
+
+// ADR-0026: a retired board group grants nothing, so its only member has the
+// menu of a member with no group, and the Glossary is on it.
+test("a member whose only group is a retired board group reaches the Glossary", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await becomeRetiredBoardMember(page);
+  await page.reload();
+  await openScreen(page, "Glossary");
+  await expect(page.getByRole("heading", { name: "Glossary" })).toBeVisible();
+  await expect(page.locator("#term-airworthy")).toBeAttached();
+});
 
 // The /, N and ? shortcuts were removed: the keys type into fields and do
 // nothing elsewhere. Search, Log flight and Escape on dialogs still work.
