@@ -19,7 +19,6 @@ import { strFromU8, unzipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { adReport } from "./adReport";
 import { aircraftStatusReport } from "./aircraftStatusReport";
-import { boardSummaryPdf } from "./boardSummaryPdf";
 import { demoSnapshot } from "./demo";
 import { inventoryPrintDocument } from "./inventoryPrintDocument";
 import { logbookPdf } from "./logbookPdf";
@@ -30,7 +29,6 @@ import { exportRecordsPackage } from "./recordsPackage";
 import { changeSummaryCsv } from "../components/AuditSummary";
 import { forecastCsv, readableForecast } from "../components/Planning";
 import { summarizeAudit } from "../domain/auditSummary";
-import { boardSummary } from "../domain/boardSummary";
 import { toCsv } from "../domain/csv";
 import {
   costReportView,
@@ -97,8 +95,6 @@ const EXPORTS: Record<string, (s: Snapshot) => Promise<string>> = {
   "records package records.pdf": async (s) => packageFile(s, "records.pdf"),
   "status sheet": async (s) =>
     pdfText(await aircraftStatusReport(s, s.aircraft[0].uuid, IDENTITY)),
-  "board summary": async (s) =>
-    pdfText(await boardSummaryPdf(boardSummary(s), IDENTITY)),
   "cost CSV": async (s) => costCsv(s),
   "purchase order": async (s) =>
     pdfText(await poPdf(purchaseOrder(), { ...BUYER }, s)),
@@ -195,7 +191,6 @@ const NOT_RECORDS_EXPORTS: Record<string, string> = {
 const EXPORT_SITES: Record<string, readonly (readonly string[])[]> = {
   "components/Airworthiness.tsx": [["AD report"], ["AD report"]],
   "components/AuditSummary.tsx": [["change summary"]],
-  "components/Board.tsx": [["board summary"]],
   "components/Checklists.tsx": [["checklist .fmd"]],
   "components/ComponentCloseoutCorrection.tsx": [["closeout correction"]],
   "components/ComponentTemplates.tsx": [["component template"]],
@@ -270,7 +265,6 @@ const EXPORT_BUILDERS: Record<string, readonly string[]> = {
   "components/ui.tsx": ["blank import CSV"],
   "data/adReport.ts": ["AD report"],
   "data/aircraftStatusReport.ts": ["status sheet"],
-  "data/boardSummaryPdf.ts": ["board summary"],
   "data/logbookPdf.ts": ["logbook"],
   "data/paperCheckReport.ts": ["paper check PDF", "paper check CSV"],
   "data/partsRequestPdf.ts": ["parts request"],
