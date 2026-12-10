@@ -14,7 +14,9 @@ import {
 } from "../../tests/fixtures/workOrders";
 import {
   saveTaskCard,
+  taskCardDefaults,
   taskCardFieldsSchema,
+  taskCardSchema,
   isTaskTemplate,
   type TaskCard,
 } from "./taskCards";
@@ -546,5 +548,57 @@ describe("job cards for one work order", () => {
       "componentRequirement",
       "discrepancy",
     ]);
+  });
+});
+
+describe("a work item's job cards and completing it", () => {
+  const SIGN_OFF =
+    "Complete and sign off every job card for this item on this work order before marking it completed.";
+  const signature = { userId: "technician", name: "Tech", at: now };
+
+  // An order with one inspection item that has no template, so the cards
+  // below are all it has, each stored as given.
+  function itemWith(...patches: Partial<TaskCard>[]) {
+    const s = demoSnapshot();
+    const order = saveWorkOrder(s, workOrderCommand(), now);
+    const item = newWorkTask(
+      { kind: "inspection", uuid: "no-template" },
+      "Inspection",
+    );
+    s.taskCards = patches.map((patch, index) =>
+      taskCardSchema.parse({
+        ...taskCardDefaults(order.aircraftUuid),
+        uuid: crypto.randomUUID(),
+        version: 1,
+        cardNumber: `TC-TEST-${index}`,
+        title: "Item card",
+        workOrderUuid: order.uuid,
+        workTaskUuid: item.uuid,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: "seed",
+        technicianSignoff: null,
+        inspectionSignoff: null,
+        stepSignoffs: {},
+        ...patch,
+      }),
+    );
+    return {
+      s,
+      order,
+      item,
+      issue: () => workItemCompletionIssue(s, order.uuid, item),
+    };
+  }
+  const signed = { status: "completed", technicianSignoff: signature } as const;
+
+  it("Characterizes current behaviour: a canceled card still blocks its item", () => {
+    expect(itemWith(signed, { status: "canceled" }).issue()).toBe(SIGN_OFF);
+    expect(itemWith({ status: "canceled" }).issue()).toBe(SIGN_OFF);
+  });
+
+  it("completes an item whose cards are all signed off, and refuses one still open", () => {
+    expect(itemWith(signed, signed).issue()).toBe("");
+    expect(itemWith(signed, { status: "in-progress" }).issue()).toBe(SIGN_OFF);
   });
 });

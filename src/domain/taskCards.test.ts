@@ -19,6 +19,7 @@ import {
   applyTaskCardCommand,
   cardNumberPrefix,
   applyTaskLink,
+  evidenceRemovable,
   isResultTextField,
   linkableTaskCards,
   linkedTaskCards,
@@ -1360,4 +1361,40 @@ it("takes a blank card number's year from numbering's today, and keeps a stored 
     { today: "2028-06-01" },
   );
   expect(resaved.cardNumber).toBe("TC-2027-0001");
+});
+
+describe("a closed job card", () => {
+  const CLOSED = "This job card or its work order is closed.";
+  // A card on the open order, signed by its technician and then completed or
+  // canceled, as the screens do it.
+  function closedCard(status: "completed" | "canceled") {
+    const w = cardWorld();
+    const signed = saveTaskCard(w.s, sign(w.onOrder, "technician"), now);
+    const card = saveTaskCard(w.s, edit(signed, { status }), now);
+    return { ...w, card };
+  }
+
+  it.each(["completed", "canceled"] as const)(
+    "Characterizes current behaviour: a %s card takes no save and no signoff",
+    (status) => {
+      const { s, card } = closedCard(status);
+      for (const command of [
+        edit(card, { findings: "Changed" }),
+        edit(card, { status: "ready" }),
+        sign(card, "technician"),
+      ])
+        expect(() => saveTaskCard(s, command, now)).toThrow(
+          new Rejection(CLOSED),
+        );
+    },
+  );
+
+  it("Characterizes current behaviour: evidence cannot be removed from a canceled card that carries no signoff", () => {
+    const { s, card } = closedCard("canceled");
+    const unsigned = { ...card, technicianSignoff: null };
+    expect(evidenceRemovable(s, unsigned)).toBe(false);
+    const open = { ...unsigned, status: "ready" as const };
+    s.taskCards = [open];
+    expect(evidenceRemovable(s, open)).toBe(true);
+  });
 });
