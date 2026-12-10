@@ -60,7 +60,7 @@ import {
   type AskOffer,
 } from "./askAiOffer";
 import { NoticeBar, RoundButton, SearchField, useBreakpoint } from "./design";
-import { isReducedView } from "./shellData";
+import { isOwnerView } from "../domain/ownerView";
 import "../styles/askAi.css";
 
 const ICON_SIZE = 22;
@@ -317,7 +317,7 @@ function useAskOffer(): AskOffer {
   );
   const context = {
     live,
-    reducedView: !!snapshot && isReducedView(snapshot),
+    reducedView: !!snapshot && isOwnerView(snapshot),
     mayRead: !!snapshot && programPermission(snapshot, "read"),
   };
   const availability = useAvailability(needsAvailability(context));

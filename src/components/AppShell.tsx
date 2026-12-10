@@ -4,7 +4,7 @@
  *   bottom tab bar and "All sections" sheet (<760px), and the footer.
  * Layer: UI. React components around the routed screens.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
- *   src/data/store, src/domain (navigation, ownerView, boardView, legalTexts,
+ *   src/data/store, src/domain (navigation, ownerView, legalTexts,
  *   settingsAnchors, model), ./MainMenu, ./AccountMenu, ./shellData,
  *   ./Alerts, ./AskAI, ./FlightForm, ./LogbookPhotos, ./OutboxLine,
  *   ./installBranding, ./brandingImages, ./ui, ./design, src/styles/shell.css.
@@ -21,7 +21,6 @@ import {
 } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import { isOwnerView } from "../domain/ownerView";
-import { isBoardView } from "../domain/boardView";
 import { OVERVIEW_PATH } from "../domain/navigation";
 import { ABOUT_PATH } from "../domain/settingsAnchors";
 import { LEGAL_KINDS, LEGAL_PATHS, LEGAL_TITLES } from "../domain/legalTexts";
@@ -39,13 +38,7 @@ import { FlightForm } from "./FlightForm";
 import { LogbookPhotoPrompt, type LogbookPhotoTarget } from "./LogbookPhotos";
 import { MainMenu, MenuColumns, MenuLink } from "./MainMenu";
 import { OutboxLine } from "./OutboxLine";
-import {
-  isReducedView,
-  navGroups,
-  useCounts,
-  useNavigation,
-  type NavItem,
-} from "./shellData";
+import { navGroups, useCounts, useNavigation, type NavItem } from "./shellData";
 import { useBrandingImageSrc } from "./brandingImages";
 import {
   useInstallAppName,
@@ -106,8 +99,8 @@ function ThemeToggle({ className = "icon-button" }: { className?: string }) {
  *
  * @param props.exit - Signs out, from the account panel or the sheet.
  * @param props.children - The current screen.
- * @returns The layout around the menu `menuPaths` gives: owners and board
- *   members keep their one view, and their account panel and "All sections"
+ * @returns The layout around the menu `menuPaths` gives: owners keep their
+ *   one view, and their account panel and "All sections"
  *   sheet say where the theme and their account are changed instead. Every
  *   width offers Log flight to anyone who may log one, and a flight saved
  *   from it offers the logbook-photo notice above the screen. While
@@ -162,8 +155,8 @@ function ShellLayout({ exit, children }: ShellProps) {
 /**
  * The current screen's name, for the document title: its menu label, the
  * section a nested screen belongs to, "Page not found", or the one view of
- * an owner or board member. The Glossary, About these records and the
- * privacy and terms pages are named for themselves in every view.
+ * an owner. The Glossary, About these records and the privacy and terms
+ * pages are named for themselves in every view.
  *
  * @param items - The person's menu, as `useNavigation` gives.
  * @returns The title, without the install's name.
@@ -200,7 +193,7 @@ function DesktopBar(props: {
       <div className="topbar-status">
         <ConnectionStatus />
         <AskAIButton />
-        {!isReducedView(s) && <AlertBell />}
+        {!isOwnerView(s) && <AlertBell />}
         <ThemeToggle />
         {props.onLog && (
           <button type="button" className="topbar-log" onClick={props.onLog}>
@@ -215,7 +208,7 @@ function DesktopBar(props: {
 }
 
 function PhoneBar() {
-  const reduced = isReducedView(useWorkspace((x) => x.snapshot)!);
+  const reduced = isOwnerView(useWorkspace((x) => x.snapshot)!);
   return (
     <header className="topbar">
       <div className="topbar-title">
@@ -316,7 +309,7 @@ function MoreSheet({
   exit: () => void;
 }) {
   const count = useCounts();
-  const reduced = isReducedView(useWorkspace((x) => x.snapshot)!);
+  const reduced = isOwnerView(useWorkspace((x) => x.snapshot)!);
   const overview = items.find((item) => item.path === OVERVIEW_PATH);
   return (
     <Dialog
@@ -461,23 +454,21 @@ function useShellFlightLog() {
 // The shell's Log flight opens the flight form for any aircraft the person
 // may log a flight on: flight permission on at least one aircraft.
 function canLogFlight(s: Snapshot) {
-  return !isReducedView(s) && s.aircraft.some((a) => can(s, a.uuid, "flight"));
+  return !isOwnerView(s) && s.aircraft.some((a) => can(s, a.uuid, "flight"));
 }
 
 // The Glossary, About these records and the privacy and terms pages open
-// for every view, so their title names the page, never the owner's or board
-// member's one view.
+// for every view, so their title names the page, never the owner's one view.
 function shellTitle(s: Snapshot, items: NavItem[], pathname: string) {
   if (pathname === GLOSSARY_PATH) return "Glossary";
   if (pathname === ABOUT_PATH) return ABOUT_TITLE;
   const legal = LEGAL_KINDS.find((kind) => LEGAL_PATHS[kind] === pathname);
   if (legal) return LEGAL_TITLES[legal];
-  return reducedViewTitle(s) ?? topBarTitle(items, pathname);
+  return ownerViewTitle(s) ?? topBarTitle(items, pathname);
 }
 
-// Owners and board members see their one view on every route.
-function reducedViewTitle(s: Snapshot) {
-  if (isBoardView(s) && !isOwnerView(s)) return "Board view";
+// Owners see their one view on every route.
+function ownerViewTitle(s: Snapshot) {
   return isOwnerView(s) ? "Owner portal" : undefined;
 }
 

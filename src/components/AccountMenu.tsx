@@ -20,16 +20,12 @@ import {
   GearSix,
   SignOut,
 } from "@phosphor-icons/react";
-import {
-  previewDemoBoard,
-  previewDemoOwner,
-  useWorkspace,
-} from "../data/store";
+import { previewDemoOwner, useWorkspace } from "../data/store";
 import { memberRoleLabel } from "../domain/memberRole";
 import type { Snapshot } from "../domain/model";
+import { isOwnerView } from "../domain/ownerView";
 import { StatusPill } from "./design";
 import { usePanelDismiss } from "./popover";
-import { isReducedView } from "./shellData";
 import { errorText } from "./ui";
 import { MyCertifications } from "./UserProfile";
 
@@ -42,8 +38,7 @@ const REDUCED_VIEW_NOTE =
 /**
  * The avatar button on the tablet and desktop top bar and the account panel
  * it opens: who is signed in, the Flight Program switcher, My certifications
- * and Settings (owners and board members get {@link ReducedViewNote}
- * instead), the demo's previews, and Sign out. Escape, a click outside or
+ * and Settings (owners get {@link ReducedViewNote} instead), the demo's previews, and Sign out. Escape, a click outside or
  * tabbing out closes the panel. The button is named "Account: <name>
  * (<initials>)", so the initials it shows are in its name (WCAG 2.5.3).
  *
@@ -95,7 +90,7 @@ export function AccountPanel({
   exit: () => void;
   onNavigate?: () => void;
 }) {
-  const reduced = isReducedView(useWorkspace((x) => x.snapshot)!);
+  const reduced = isOwnerView(useWorkspace((x) => x.snapshot)!);
   return (
     <div
       id={PANEL_ID}
@@ -123,23 +118,22 @@ export function AccountPanel({
 }
 
 /**
- * Tells owners and board members, who have no Settings page, where the theme
- * and their account settings are.
+ * Tells owners, who have no Settings page, where the theme and their account
+ * settings are.
  */
 export function ReducedViewNote() {
   return <p className="muted sheet-note">{REDUCED_VIEW_NOTE}</p>;
 }
 
 /**
- * The local demo's note and its owner-portal and board-view previews (not
- * for owners and board members, who leave a preview from its banner).
- * Renders nothing outside the demo.
+ * The local demo's note and its owner-portal preview (not for owners, who
+ * leave a preview from its banner). Renders nothing outside the demo.
  *
  * @param props.onPreview - Called when a preview starts, to close the panel.
  */
 export function DemoSection({ onPreview }: { onPreview?: () => void }) {
   const demo = useWorkspace((x) => x.demo);
-  const reduced = isReducedView(useWorkspace((x) => x.snapshot)!);
+  const reduced = isOwnerView(useWorkspace((x) => x.snapshot)!);
   if (!demo) return null;
   return (
     <div className="account-demo">
@@ -151,13 +145,12 @@ export function DemoSection({ onPreview }: { onPreview?: () => void }) {
 
 /**
  * Who is signed in, for the phone's "All sections" sheet: initials, name and
- * role, a My certifications row (not for owners and board members) and
- * Sign out.
+ * role, a My certifications row (not for owners) and Sign out.
  *
  * @param props.exit - Signs out.
  */
 export function Profile({ exit }: { exit: () => void }) {
-  const reduced = isReducedView(useWorkspace((x) => x.snapshot)!);
+  const reduced = isOwnerView(useWorkspace((x) => x.snapshot)!);
   return (
     <div className="profile">
       <Identity />
@@ -243,32 +236,20 @@ function SignOutRow({ exit }: { exit: () => void }) {
   );
 }
 
-// The demo's two buttons that switch the workspace to the owner portal or
-// the board view; a failure shows in the app's error banner.
+// The demo's button that switches the workspace to the owner portal; a
+// failure shows in the app's error banner.
 function DemoPreviews({ onPreview }: { onPreview?: () => void }) {
   return (
-    <>
-      <button
-        type="button"
-        className="button small owner-preview-button"
-        onClick={() => {
-          onPreview?.();
-          showFailure(() => previewDemoOwner(true), "preview the owner portal");
-        }}
-      >
-        Preview owner portal
-      </button>
-      <button
-        type="button"
-        className="button small owner-preview-button"
-        onClick={() => {
-          onPreview?.();
-          showFailure(() => previewDemoBoard(true), "preview the board view");
-        }}
-      >
-        Preview board view
-      </button>
-    </>
+    <button
+      type="button"
+      className="button small owner-preview-button"
+      onClick={() => {
+        onPreview?.();
+        showFailure(() => previewDemoOwner(true), "preview the owner portal");
+      }}
+    >
+      Preview owner portal
+    </button>
   );
 }
 
