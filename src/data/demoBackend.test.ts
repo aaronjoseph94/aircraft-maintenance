@@ -118,6 +118,7 @@ import { DEFAULT_BRANDING, type BrandingCommand } from "../domain/branding";
 import { MAX_ENABLED_FAA_MONITORS, type FaaMonitor } from "../domain/faa";
 import type { Backend } from "./backend";
 import { errorText } from "./errors";
+import { retiredBoardGroup } from "../../tests/fixtures/retiredBoardGroups";
 import { taskCardCommand } from "../../tests/fixtures/taskCards";
 import { templateDeletionFixture } from "../../tests/fixtures/templateDeletion";
 import {
@@ -2299,9 +2300,9 @@ it("saves a group as the server stores it: name trimmed, no repeats, flags false
     ...GROUP,
     programAdmin: false,
     owner: false,
-    board: false,
     id: expect.any(String),
   });
+  expect(saved).not.toHaveProperty("board");
   expect(s.audit[0]).toMatchObject({
     action: "group.saved",
     entityUuid: saved.id,
@@ -2311,6 +2312,28 @@ it("saves a group as the server stores it: name trimmed, no repeats, flags false
   // Tagged with its program, the row is in the administrator's history.
   const history = await backend.auditPage({ cursor: null, numItems: 10 });
   expect(history.page.map((e) => e.uuid)).toContain(s.audit[0].uuid);
+});
+
+it("refuses a new board group and any edit of a stored one, as the server does, and changes nothing", async () => {
+  const { backend, stored } = await demo("demo-retired-board", (seed) => {
+    seed.groups = [
+      ...seed.groups,
+      retiredBoardGroup("B1", PROGRAM, "demo-206"),
+    ];
+  });
+  const before = await stored();
+  await expect(backend.saveGroup({ ...GROUP, board: true })).rejects.toThrow(
+    "Board groups are no longer available.",
+  );
+  for (const board of [undefined, false, true])
+    await expect(
+      backend.saveGroup({ ...GROUP, id: "retired-B1", board }),
+    ).rejects.toThrow(
+      "Board groups no longer grant access. Delete this group instead of editing it.",
+    );
+  const after = await stored();
+  expect(after.groups).toEqual(before.groups);
+  expect(after.audit).toEqual(before.audit);
 });
 
 it("logs program access changes under the program, as the server does", async () => {

@@ -4,7 +4,7 @@
  *   groups, and who gets which group.
  * Layer: Domain. Pure functions and constants; no I/O, no React.
  * Dependencies: ./model (types), ./groupAircraft, ./programs, ./ownerView,
- *   ./boardView, ./rejection.
+ *   ./rejection.
  *
  * Shared by the Convex functions and the offline demo adapter so both refuse
  * and answer account-administration requests the same way (issue #29).
@@ -22,7 +22,6 @@ import {
 } from "./groupAircraft";
 import { programPermission } from "./programs";
 import { validateOwnerGroup } from "./ownerView";
-import { validateBoardGroup } from "./boardView";
 import { Rejection } from "./rejection";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -32,6 +31,17 @@ const GROUP_NAME_MAX_LENGTH = 100;
 // by name and exact shape, so a renamed or widened group is never granted to
 // a user nobody chose it for.
 const OBSERVERS_GROUP_NAME = "Observers";
+
+/**
+ * The refusal to edit a stored board group (ADR-0026): it grants nothing
+ * whatever it lists, so an edit could only hand its members access nobody
+ * chose.
+ */
+export const RETIRED_BOARD_GROUP =
+  "Board groups no longer grant access. Delete this group instead of editing it.";
+
+/** The refusal to create a board group; only an out-of-date app sends one. */
+export const NO_NEW_BOARD_GROUPS = "Board groups are no longer available.";
 
 /**
  * The one message for every refused account creation, so the response does
@@ -136,6 +146,7 @@ export interface GroupInput {
   programUuid?: string;
   programAdmin?: boolean;
   owner?: boolean;
+  /** Sent only by apps from before board groups were retired; true is refused. */
   board?: boolean;
   name: string;
   aircraftIds: string[];
@@ -149,7 +160,6 @@ export interface GroupFields {
   programUuid: string;
   programAdmin: boolean;
   owner: boolean;
-  board: boolean;
   name: string;
   aircraftIds: string[];
   permissions: Permission[];
@@ -418,25 +428,26 @@ export function observersGroup(
  *
  * @param existing - The stored group; undefined for a new one.
  * @returns The fields: name trimmed, ids without repeats, flags false unless
- *   set.
- * @throws {Rejection} In order: as `assertGroupProgramFixed`; "Group name is
- *   required." (blank, or over 100 characters after trimming); "Write
- *   permissions also require read access."; as `validateOwnerGroup`,
- *   `validateBoardGroup` and `assertGroupAircraftChoice`; "Select a Flight
- *   Program for this group."
+ *   set. A stored group's `board` flag is never among them, so a save neither
+ *   writes nor clears it.
+ * @throws {Rejection} In order: as `assertGroupProgramFixed`; as
+ *   `assertNotBoardGroup`; "Group name is required." (blank, or over 100
+ *   characters after trimming); "Write permissions also require read
+ *   access."; as `validateOwnerGroup` and `assertGroupAircraftChoice`;
+ *   "Select a Flight Program for this group."
  */
 export function normalizeGroup(
   input: GroupInput,
   existing: Group | undefined,
 ): GroupFields {
   assertGroupProgramFixed(existing, input);
+  assertNotBoardGroup(input, existing);
   const name = input.name.trim();
   if (!name || name.length > GROUP_NAME_MAX_LENGTH)
     throw new Rejection("Group name is required.");
   if (!input.permissions.includes("read") && input.permissions.length)
     throw new Rejection("Write permissions also require read access.");
   validateOwnerGroup(input);
-  validateBoardGroup(input);
   assertGroupAircraftChoice(existing, input);
   if (!input.programUuid)
     throw new Rejection("Select a Flight Program for this group.");
@@ -444,11 +455,27 @@ export function normalizeGroup(
     programUuid: input.programUuid,
     programAdmin: input.programAdmin ?? false,
     owner: input.owner ?? false,
-    board: input.board ?? false,
     name,
     aircraftIds: [...new Set(input.aircraftIds)],
     permissions: [...new Set(input.permissions)],
   };
+}
+
+/**
+ * Refuses to save a board group, which ADR-0026 retired: a stored one is
+ * only deleted, and no new one is made.
+ *
+ * @param input - The group as submitted; `board: true` is a new board group.
+ * @param existing - The stored group; undefined for a new one.
+ * @throws {Rejection} {@link RETIRED_BOARD_GROUP} for a stored board group,
+ *   whatever the input says; {@link NO_NEW_BOARD_GROUPS} for `board: true`.
+ */
+export function assertNotBoardGroup(
+  input: Pick<GroupInput, "board">,
+  existing: Pick<Group, "board"> | undefined,
+): void {
+  if (existing?.board) throw new Rejection(RETIRED_BOARD_GROUP);
+  if (input.board) throw new Rejection(NO_NEW_BOARD_GROUPS);
 }
 
 /**
