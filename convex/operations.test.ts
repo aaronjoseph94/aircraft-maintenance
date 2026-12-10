@@ -15,7 +15,7 @@ import { ConvexError } from "convex/values";
 import { api } from "./_generated/api";
 import schema from "./schema";
 import { demoSnapshot } from "../src/data/demo";
-import { localDate, type FlightInput } from "../src/domain/model";
+import { localDate, totalSeconds, type FlightInput } from "../src/domain/model";
 import {
   MAX_OPEN_REPORTS_PER_MEMBER,
   REPORT_LIMIT_REFUSAL,
@@ -29,6 +29,7 @@ const modules = import.meta.glob([
   "!./**/*.d.ts",
 ]);
 const DAY_MS = 86_400_000;
+const RECORDED_ABOVE_SECONDS = 100 * 3600;
 async function fixture() {
   const t = convexTest(schema, modules);
   const a = demoSnapshot().aircraft[0];
@@ -635,6 +636,46 @@ describe("flight review on runCommand", () => {
       await expect(
         caller.mutation(api.operations.reviewFlight, args),
       ).rejects.toMatchObject({ name: "ConvexError", data });
+    expect(await stored()).toEqual(before);
+  });
+
+  it("names the inspection a review would move the totals below, as a ConvexError, and writes nothing", async () => {
+    const { t, pilot, admin, op, a } = await fixture();
+    const held = op();
+    held.baseVersion = 1;
+    await pilot.mutation(api.operations.submit, { operation: held });
+    // Recorded above what the flights replay to: a review must not move the
+    // totals below it, and says which record and value.
+    await t.run((ctx) =>
+      ctx.db.insert("inspections", {
+        uuid: "phase",
+        programUuid: "demo-program",
+        aircraftUuid: a.uuid,
+        reference: "Phase 2",
+        description: "Phase inspection",
+        lastSeconds: totalSeconds(a) + RECORDED_ABOVE_SECONDS,
+      }),
+    );
+    const stored = () =>
+      t.run(async (ctx) => ({
+        flights: await ctx.db.query("flights").collect(),
+        aircraft: await ctx.db.query("aircraft").collect(),
+        audit: await ctx.db.query("audit").collect(),
+      }));
+    const before = await stored();
+    await expect(
+      admin.mutation(api.operations.reviewFlight, {
+        programUuid: "demo-program",
+        requestUuid: crypto.randomUUID(),
+        uuid: held.uuid,
+        decision: "accept",
+        reason: "Checked",
+        input: held.input,
+      }),
+    ).rejects.toMatchObject({
+      name: "ConvexError",
+      data: "Correction would move total time below the last compliance of Phase 2 (2,441.2 hours).",
+    });
     expect(await stored()).toEqual(before);
   });
 

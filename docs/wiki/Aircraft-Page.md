@@ -73,6 +73,44 @@ A file can be imported once, and an aircraft keeps up to 1,000 imports.
 Total time is the chosen meter (Hobbs, tach or flight time log) plus the
 **Total time adjustment**. Switching the source keeps total time unchanged.
 
-A correction to total time, cycles or landings is refused if it would fall
-below the last compliance recorded on an inspection or AD. Correct that
-record first.
+You can correct total time, cycles or landings to a value below the last
+compliance recorded on an inspection, an AD or a service requirement, or below
+a component's installation reading. The save is not refused and none of those
+records changes. Before you save, **Edit aircraft** shows "These totals are
+below recorded values on:" with the records, five at most and then "and N
+more". Correct those records afterwards. An inspection that cannot be compared
+with the totals (for example, it is linked to a component that is no longer
+installed) is named on its own line, "Could not be checked against these
+totals:"; correct it under **Inspections**.
+
+Two things still stop the save, both when you untick **Helicopter**.
+
+If an inspection with an hours limit is measured on the collective hourmeter,
+you cannot untick it, because the Inspections screen could not show that
+inspection without the reading. **Edit aircraft** says so before you save,
+naming up to five inspections: change or remove them under **Inspections**
+first, or keep Helicopter selected. An inspection that could not be read before
+you started does not stop the save.
+
+If an installed component tracks its time on the collective hourmeter, you
+cannot untick it either. The save refuses with "Collective component tracking
+requires a helicopter collective hourmeter reading."; the message names no
+component, and **Edit aircraft** shows no line about it before you save, nor
+the inspection line above while such a component is installed. Keep Helicopter
+selected.
+
+Installed components keep the time and cycles they read. If lowering the totals
+would take a component's installation reading below zero, the reading stops at
+zero and the rest is added to the component's own time since new (and since
+overhaul and since repair, when recorded) or cycles since new. The form then
+shows "Installation readings stop at zero for:" with the components. Each
+component that changed gets its own row in Change history beside the
+aircraft's. Raising the totals later does not move the reading back: it rises
+from zero with the aircraft, and what was added to the component's own time
+stays there, so the component still reads the same time and cycles.
+
+A flight review that would move the totals below recorded compliance is still
+refused. That includes the held flights of an aircraft whose totals you lowered
+below a record: none of them can be reviewed until that record is corrected,
+also a review that raises the totals but not past it. See
+[Correct a flight](Flight-Log-Imports-and-Corrections.md#correct-a-flight).

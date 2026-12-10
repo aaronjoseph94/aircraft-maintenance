@@ -1,8 +1,9 @@
 /**
- * Responsibility: Pins that a component baseline or an aircraft total-time
- *   correction is refused below the recorded compliance of a component
- *   requirement or an AD, naming the record that blocks it, and accepted at
- *   exactly that compliance.
+ * Responsibility: Pins that a component baseline is refused below the
+ *   recorded compliance of a component requirement or an AD, naming the
+ *   record that blocks it, and accepted at exactly that compliance; and that
+ *   an aircraft total-time correction below an aircraft AD's recorded
+ *   compliance is saved with the AD as recorded.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/airworthiness.ts, components.ts, fleet.ts,
  *   management.ts, model.ts, src/data/demo.ts, tests/fixtures/workOrders.ts.
@@ -207,30 +208,32 @@ describe("Aircraft total-time correction", () => {
     return s;
   }
 
-  it("is refused below an aircraft AD's compliance hours, naming the AD", () => {
+  it("is saved below an aircraft AD's compliance hours, leaving the AD as recorded", () => {
     const s = aircraftWithAD({ hours: 2340, cycles: 1 });
-    expect(() => correctTo(s, 2000)).toThrow(
-      "Correction would move usage before the recorded compliance of AD 2026-01-01.",
-    );
-    expect(() => correctTo(s, 2340)).not.toThrow();
+    const { uuid } = s.aircraft[0];
+    const history = structuredClone(s.airworthiness![0].history);
+    expect(() => correctTo(s, 2000)).not.toThrow();
+    const saved = s.aircraft.find((a) => a.uuid === uuid)!;
+    expect(totalSeconds(saved)).toBe(2000 * HOUR);
+    expect(s.airworthiness![0].history).toEqual(history);
   });
 
-  it("is refused below an aircraft AD's compliance cycles", () => {
+  it("is saved below an aircraft AD's compliance cycles, leaving the AD as recorded", () => {
     const s = aircraftWithAD({ hours: 2000, cycles: 1800 });
     const a = s.aircraft[0];
-    const input = aircraftInputSchema.parse({ ...a, cycles: 1799 });
-    const save = () =>
-      applyFleet(
-        s,
-        {
-          requestUuid: crypto.randomUUID(),
-          reason: "Cycles corrected after a logbook audit",
-          action: "aircraft.save",
-          aircraft: input,
-        },
-        NOW,
-      );
-    expect(save).toThrow("before the recorded compliance of AD 2026-01-01.");
+    const history = structuredClone(s.airworthiness![0].history);
+    applyFleet(
+      s,
+      {
+        requestUuid: crypto.randomUUID(),
+        reason: "Cycles corrected after a logbook audit",
+        action: "aircraft.save",
+        aircraft: aircraftInputSchema.parse({ ...a, cycles: 1799 }),
+      },
+      NOW,
+    );
+    expect(s.aircraft.find((x) => x.uuid === a.uuid)!.cycles).toBe(1799);
+    expect(s.airworthiness![0].history).toEqual(history);
   });
 
   // The correction moves the engine's installation baseline with the

@@ -26,9 +26,12 @@ export {
   type ManagementCommand,
 } from "./management/schemas";
 export {
+  checkTotals,
   inspectionCounters,
   MissingInspectionComponent,
   validateMaintenanceTotals,
+  type TotalsCheck,
+  type TotalsConflict,
 } from "./management/counters";
 export { applyManagement } from "./management/apply";
 export { mayMaintain } from "./management/checks";

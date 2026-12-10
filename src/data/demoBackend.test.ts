@@ -1,7 +1,9 @@
 /**
  * Responsibility: Pins the demo adapter's discrepancy resolution, deferral
  *   and parts, checklist, job-card and flight-plan saves, template deletion,
- *   component templates, flight review, AD changes, attachments, manual
+ *   component templates, flight review, aircraft totals corrected below
+ *   recorded compliance, an aircraft save that would leave an inspection
+ *   unreadable, AD changes, attachments, manual
  *   edits, saved addresses, FAA monitor commands, program selection,
  *   membership and group saves, recurring parts lists, certificate filing
  *   and approval, purchase-order receipts, and the flight-type list checks
@@ -14,7 +16,7 @@
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
  *   (seed), ./demoSettings, ./errors, src/domain (assistantCap,
- *   assistantSettings, mcpTokens, model, flights,
+ *   assistantSettings, mcpTokens, model, fleet, flights,
  *   flightTypes, organization, branding, settingVersions, recordsTimeZone,
  *   legalTemplates,
  *   airworthiness,
@@ -60,7 +62,8 @@ import type {
   Operation,
   Snapshot,
 } from "../domain/model";
-import { localDate } from "../domain/model";
+import { localDate, totalSeconds } from "../domain/model";
+import { aircraftInputSchema } from "../domain/fleet";
 import { capMonth } from "../domain/assistantCap";
 import { MCP_NEEDS_LIVE_ACCOUNT } from "../domain/mcpTokens";
 import {
@@ -690,6 +693,91 @@ it("reviews a held flight: replays the aircraft and audits the review and each m
     before: JSON.stringify({ hobbsOff: later.hobbsOff }),
     after: JSON.stringify({ hobbsOff: input.hobbsOn }),
   });
+});
+
+it("saves aircraft totals lowered below an inspection and an installation, the engine keeping what it read, as the server does", async () => {
+  const engine = workOrderComponent();
+  const LOWERED_SECONDS = 2340 * 3600;
+  const { backend, stored } = await demo("demo-aircraft-lowered", (seed) => {
+    const a = seed.aircraft[0];
+    seed.management = [engine];
+    seed.inspections = [
+      {
+        ...seed.inspections[0],
+        aircraftUuid: a.uuid,
+        lastSeconds: totalSeconds(a),
+        lastCycles: a.cycles,
+      },
+    ];
+  });
+  const before = await stored();
+  const a = before.aircraft[0];
+  await backend.fleet({
+    requestUuid: crypto.randomUUID(),
+    reason: REASON,
+    action: "aircraft.save",
+    aircraft: {
+      ...aircraftInputSchema.parse(a),
+      adjustmentSeconds: a.adjustmentSeconds - LOWERED_SECONDS,
+    },
+  });
+  const s = await stored();
+  const carried = LOWERED_SECONDS - engine.installedSeconds;
+  const saved = s.aircraft.find((x) => x.uuid === a.uuid)!;
+  expect(totalSeconds(saved)).toBe(totalSeconds(a) - LOWERED_SECONDS);
+  expect(s.inspections).toEqual(before.inspections);
+  expect(s.management).toEqual([
+    {
+      ...engine,
+      installedSeconds: 0,
+      timeSinceNew: engine.timeSinceNew + carried,
+      timeSinceOverhaul: engine.timeSinceOverhaul! + carried,
+      version: engine.version + 1,
+    },
+  ]);
+  expect(
+    s.audit
+      .slice(0, 2)
+      .map((r) => r.action)
+      .sort(),
+  ).toEqual(["aircraft.updated", "component.aircraft_baseline_adjusted"]);
+});
+
+it("refuses unticking Helicopter under an inspection on the collective hourmeter and writes nothing, as the server does", async () => {
+  const { backend, stored } = await demo("demo-aircraft-unreadable", (seed) => {
+    seed.aircraft[0] = {
+      ...seed.aircraft[0],
+      helicopter: true,
+      currentCyclicHobbs: 100 * 3600,
+    };
+    seed.inspections = [
+      {
+        uuid: "phase",
+        aircraftUuid: seed.aircraft[0].uuid,
+        reference: "Phase 2",
+        description: "Phase inspection",
+        dueSeconds: 200 * 3600,
+        usageMeter: "collective",
+      },
+    ];
+  });
+  const before = await stored();
+  await expect(
+    backend.fleet({
+      requestUuid: crypto.randomUUID(),
+      reason: REASON,
+      action: "aircraft.save",
+      aircraft: {
+        ...aircraftInputSchema.parse(before.aircraft[0]),
+        helicopter: false,
+      },
+    }),
+  ).rejects.toThrow(
+    "Saving would leave no collective hourmeter reading for the inspections measured on it: Phase 2. Change or remove those inspections under Inspections first, or keep Helicopter selected with a Collective hourmeter reading.",
+  );
+  const s = await stored();
+  expect(s.aircraft).toEqual(before.aircraft);
+  expect(s.audit).toEqual(before.audit);
 });
 
 it("logs a submitted flight and problem report under the aircraft's program, as the server does", async () => {

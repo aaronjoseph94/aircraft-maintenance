@@ -5,14 +5,20 @@
  * Layer: Domain. Zod schemas, rules and an applier on a working snapshot; no
  *   I/O, no React.
  * Dependencies: zod, src/domain/addresses.ts, programs.ts, model.ts,
- *   management.ts, components.ts, changeLog.ts, rejection.ts.
+ *   components.ts, management/counters.ts, changeLog.ts, rejection.ts.
  */
 import { addressSchema, formatAddress } from "./addresses";
 import { activeProgram, ownsActive, programPermission } from "./programs";
 import { z } from "zod";
-import { can, totalSeconds, type Aircraft, type Snapshot } from "./model";
-import { validateMaintenanceTotals } from "./management";
+import {
+  can,
+  localDate,
+  totalSeconds,
+  type Aircraft,
+  type Snapshot,
+} from "./model";
 import { componentAircraftSeconds, type Component } from "./components";
+import { assertInspectionsStayMeasurable } from "./management/counters";
 import { auditEntry, type AuditChange } from "./changeLog";
 import { Rejection, StaleRecordRejection } from "./rejection";
 
@@ -245,14 +251,21 @@ export function parseAdjustment(value: string) {
 
 /**
  * Saves a Flight Program or an aircraft, writing a change-log entry for it
- * and for each installed component whose baseline moves.
+ * and for each installed component whose baseline moves. An aircraft's totals
+ * may be corrected below recorded compliance and installation readings: the
+ * save changes no inspection, AD, requirement, work order or flight, and each
+ * installed component keeps its own usage (ADR-0028). It still refuses to
+ * take away the collective hourmeter reading an installed component or an
+ * inspection is measured on, because neither can be shown without it.
  *
  * @param s - The working snapshot; its programs, aircraft, `management` and
  *   audit are updated.
  * @param raw - The command, untrusted.
  * @param now - The save time in epoch milliseconds.
  * @returns The saved program, or the saved aircraft and the components whose
- *   install baselines moved.
+ *   records changed: an installation reading that moved with the correction,
+ *   and, where it would have gone below zero, stopped at zero with the
+ *   remainder added to the component's own usage.
  * @throws {z.ZodError} When the command does not parse.
  * @throws {Rejection} In check order. Any save: "An active account is
  *   required." A program: "Administrator permission required." (system
@@ -265,10 +278,14 @@ export function parseAdjustment(value: string) {
  *   hourmeter reading to use it as the time source."; "Select Flight time log
  *   and enter its reading to use it as the time source."; "Registration
  *   already exists." (any case);
- *   "Aircraft total time must be nonnegative."; "Aircraft readings would
- *   invalidate an installed component baseline. Review the verified readings."
- * @throws {Error} "Correction would move …" from validateMaintenanceTotals,
- *   before a component installation or recorded compliance.
+ *   "Aircraft total time must be nonnegative."; then, for an edit,
+ *   "Collective component tracking requires a helicopter collective hourmeter
+ *   reading." when an installed component tracks time on that meter and the
+ *   aircraft, as stored or as it would be saved, is not a helicopter with a
+ *   reading; then an InspectionsLeftUnmeasurable naming the inspections the
+ *   save would leave without it. Neither writes anything. Where one applies,
+ *   a command that leaves the reading out is refused here; on the server
+ *   JSON drops it and the stored reading is kept, so it saves.
  */
 export function applyFleet(
   s: Snapshot,
@@ -343,12 +360,13 @@ function saveAircraft(s: Snapshot, c: AircraftSave, now: number): FleetChange {
   const records = beforeRecords.map(
     (r) => components.find((c) => c.uuid === r.uuid) ?? r,
   );
-  validateMaintenanceTotals(
-    next,
-    records,
-    s.inspections,
-    s.airworthiness ?? [],
-  );
+  if (before)
+    assertInspectionsStayMeasurable(
+      s.inspections,
+      { aircraft: before, records: beforeRecords },
+      { aircraft: next, records },
+      localDate(now),
+    );
   s.aircraft = [...s.aircraft.filter((a) => a.uuid !== next.uuid), next];
   s.management = records;
   auditAircraftSave(s, c, before, next, components, beforeRecords, now);
@@ -494,8 +512,30 @@ function recordCounterChange(before: Aircraft, next: Aircraft, now: number) {
   ];
 }
 
+/**
+ * Moves a reading by a correction's change without letting it go below zero.
+ *
+ * @param reading - The reading before, at least 0.
+ * @param delta - The correction's change; negative when totals are lowered.
+ * @returns The new reading, stopped at 0, and the part of a lowering that
+ *   could not be subtracted from it (0 when none), for the caller to keep
+ *   elsewhere.
+ */
+export function carryBelowZero(
+  reading: number,
+  delta: number,
+): { reading: number; carried: number } {
+  const moved = reading + delta;
+  return moved >= 0
+    ? { reading: moved, carried: 0 }
+    : { reading: 0, carried: -moved };
+}
+
 // A counter correction must not change an installed component's own usage, so
-// its install baseline moves by the same time and cycles.
+// its install baseline moves by the same time and cycles. A baseline cannot
+// be below zero: where a lowering would take it there, the part that cannot
+// be subtracted is added to the component's own usage instead, which leaves
+// its usage since new, overhaul and repair exactly as it was.
 function moveComponentBaselines(
   s: Snapshot,
   before: Aircraft,
@@ -505,24 +545,40 @@ function moveComponentBaselines(
   return (s.management ?? []).flatMap((r) => {
     if (r.kind !== "component" || !r.installed || r.aircraftUuid !== next.uuid)
       return [];
-    const delta = r.trackTime
+    const seconds = r.trackTime
       ? componentAircraftSeconds(r, next) - componentAircraftSeconds(r, before)
       : 0;
-    const installedSeconds = r.installedSeconds + delta;
-    const installedCycles = r.installedCycles + (r.trackCycles ? cycles : 0);
-    if (installedSeconds < 0 || installedCycles < 0)
-      throw new Rejection(
-        "Aircraft readings would invalidate an installed component baseline. Review the verified readings.",
-      );
-    if (
-      installedSeconds === r.installedSeconds &&
-      installedCycles === r.installedCycles
-    )
-      return [];
-    return [
-      { ...r, installedSeconds, installedCycles, version: r.version + 1 },
-    ];
+    const moved = rebaseComponent(r, seconds, r.trackCycles ? cycles : 0);
+    return moved ? [moved] : [];
   });
+}
+
+function rebaseComponent(
+  c: Component,
+  seconds: number,
+  cycles: number,
+): Component | undefined {
+  const time = carryBelowZero(c.installedSeconds, seconds);
+  const counted = carryBelowZero(c.installedCycles, cycles);
+  if (
+    time.reading === c.installedSeconds &&
+    counted.reading === c.installedCycles &&
+    time.carried === 0 &&
+    counted.carried === 0
+  )
+    return undefined;
+  const carriedTime = (since: number | null) =>
+    since === null ? null : since + time.carried;
+  return {
+    ...c,
+    installedSeconds: time.reading,
+    installedCycles: counted.reading,
+    timeSinceNew: c.timeSinceNew + time.carried,
+    timeSinceOverhaul: carriedTime(c.timeSinceOverhaul),
+    timeSinceRepair: carriedTime(c.timeSinceRepair),
+    cyclesSinceNew: c.cyclesSinceNew + counted.carried,
+    version: c.version + 1,
+  };
 }
 
 function auditAircraftSave(
