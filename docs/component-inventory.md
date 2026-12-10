@@ -14,6 +14,8 @@ Planning a movement does not change inventory availability or reserve the compon
 
 Removal freezes accumulated operating time, cycles and accumulated service days; calendar deadlines continue in inventory. On installation, linked requirements and inspections follow the same component to the destination aircraft.
 
+A stored component's workshop overhaul or repair is recorded with a **Service date**, today or earlier (not after today, and not before 17 December 1903). It is refused when the component was installed or removed after that date, and a requirement already complied with after that date is left as it is. **Set baseline** saves verified readings below compliance already recorded on the component's requirements, ADs or inspections: the form lists those records and saving does not change them.
+
 **Print Tag** automatically uses the most recent removal's saved aircraft registration, make/model, serial number, position, removal date, work-order reference and recorded remover. These aircraft details remain as recorded even if the aircraft record later changes. New components received directly into inventory have saved **Incoming component tag / 8130 details** in their form. Attach the 8130 PDF through the existing attachments control (also available on New stock item); this does not automatically extract or certify the document's contents.
 
 Older stored components appear automatically with their existing shelf/bin description and **Unassigned location**. Open Details and select an inventory location to link them. Location names follow the saved location record, while movement records retain their location ID and shelf/bin notes.
