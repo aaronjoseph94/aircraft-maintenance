@@ -309,7 +309,7 @@ describe("fields the number-entry guard marked", () => {
     // "99," was typed: the comma was refused, and no event told the form.
     const entry = after(worked, ["quantity", "4", TOTAL]);
     expect(entry.cost).toBe("");
-    expect(entry.line).toBe("");
+    expect(entry.line).toBe("Unit cost cleared.");
   });
 
   it("reads the quantity's mark at an edit of the total", () => {
@@ -394,14 +394,51 @@ describe("the cost that stood before the form filled it", () => {
     expect(entry).toMatchObject({
       cost: "12.00",
       earlierCost: undefined,
-      line: "",
       rewritten: ["cost"],
     });
   });
 
   it("puts it back when the total is marked", () => {
-    const entry = after(filled, ["total", "1000", TOTAL]);
-    expect(entry).toMatchObject({ cost: "12.00", line: "" });
+    expect(after(filled, ["total", "1000", TOTAL]).cost).toBe("12.00");
+  });
+
+  it("says in the line that the cost was put back", () => {
+    const emptied = after(filled, ["total", ""]);
+    expect(emptied.line).toBe("Unit cost put back to 12.00.");
+    const marked = after(filled, ["total", "1000", TOTAL]);
+    expect(marked.line).toBe("Unit cost put back to 12.00.");
+  });
+
+  it("gives the put back cost in dollars and cents", () => {
+    const saved = after(startUnitCostEntry(12.5), ["quantity", "3"]);
+    const entry = after(saved, ["total", "100"], ["total", ""]);
+    expect(entry.cost).toBe("12.5");
+    expect(entry.line).toBe("Unit cost put back to 12.50.");
+  });
+
+  it("says in the line that the cost was cleared when none stood there", () => {
+    const entry = typed(["quantity", "3"], ["total", "99"]);
+    expect(after(entry, ["total", ""]).line).toBe("Unit cost cleared.");
+    expect(after(entry, ["total", "995", TOTAL]).line).toBe(
+      "Unit cost cleared.",
+    );
+  });
+
+  it("drops the note at the next edit and works out again", () => {
+    const emptied = after(filled, ["total", ""]);
+    expect(after(emptied, ["quantity", "5"]).line).toBe("");
+    expect(after(emptied, ["total", "100"]).line).toBe(
+      "Unit cost 33.33 × 3 = 99.99 (1 cent rounding)",
+    );
+  });
+
+  it("says nothing when a restore changes nothing", () => {
+    const byHand = after(filled, ["cost", "40"]);
+    expect(after(byHand, ["total", ""]).line).toBe("");
+    expect(after(byHand, ["total", "1000", TOTAL]).line).toBe("");
+    const saved = after(startUnitCostEntry(7.25), ["quantity", "3"]);
+    expect(after(saved, ["total", ""]).line).toBe("");
+    expect(after(saved, ["total", "100", TOTAL]).line).toBe("");
   });
 
   it("puts it back at an edit of the quantity that finds the total marked", () => {

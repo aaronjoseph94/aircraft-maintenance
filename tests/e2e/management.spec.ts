@@ -294,12 +294,22 @@ test("an invoice total whose comma was refused leaves no cost the person did not
 }) => {
   const { dialog, unit, total, quantity, save } = await openStockForm(page);
   await quantity.fill("3");
-  await total.pressSequentially("99,50");
-  // The browser keeps the digits typed after the refused comma, as 9950.
-  await expect(total).toHaveValue("9950");
+  // The browser keeps the digits typed after the refused comma, as 995.
+  await total.pressSequentially("99,5");
+  await expect(total).toHaveValue("995");
   await expect(total).toHaveAttribute("aria-invalid", "true");
-  // "99" had worked out 33.00; the refused total takes it back, and nothing is
-  // worked out from 9950, which would be 3316.67.
+  // "99" had worked out 33.00; the refused total takes it back and says so, as
+  // the line a screen reader last heard was the working of that 33.00.
+  await expect(unit).toHaveValue("");
+  await expect(
+    dialog.getByText("Unit cost cleared.", { exact: true }),
+  ).toBeVisible();
+  await expect(unit).toHaveAccessibleDescription(
+    "Cost of one unit, not the invoice total. Unit cost cleared.",
+  );
+  // Nothing is worked out from 9950, which would be 3316.67.
+  await total.pressSequentially("0");
+  await expect(total).toHaveValue("9950");
   await expect(unit).toHaveValue("");
   await expect(unit).toHaveAccessibleDescription(
     "Cost of one unit, not the invoice total.",
@@ -330,8 +340,12 @@ test("a unit cost typed earlier comes back when the invoice total is emptied", a
   await expect(unit).toHaveValue("33.33");
   await total.fill("");
   await expect(unit).toHaveValue("12.00");
+  // The line that read out the working says the field went back, too.
+  await expect(
+    dialog.getByText("Unit cost put back to 12.00.", { exact: true }),
+  ).toBeVisible();
   await expect(unit).toHaveAccessibleDescription(
-    "Cost of one unit, not the invoice total.",
+    "Cost of one unit, not the invoice total. Unit cost put back to 12.00.",
   );
   // Typing the total again fills from the same earlier cost.
   await total.fill("99.5");
@@ -360,7 +374,7 @@ test("a total marked by a lone comma is not worked out when Qty changes", async 
   // had worked out from "99" is taken back.
   await expect(unit).toHaveValue("");
   await expect(unit).toHaveAccessibleDescription(
-    "Cost of one unit, not the invoice total.",
+    "Cost of one unit, not the invoice total. Unit cost cleared.",
   );
   await expect(total).toHaveAttribute("aria-invalid", "true");
 });

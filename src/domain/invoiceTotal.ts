@@ -62,7 +62,10 @@ export interface UnitCostEntry {
   cost: string;
   total: string;
   quantity: string;
-  /** The working as of the last edit; "" when there is nothing to say. */
+  /**
+   * What the last edit has to say: the working, or that the cost was put
+   * back or cleared; "" when there is nothing to say.
+   */
   line: string;
   /**
    * The cost that stood in the field before the form first filled it from the
@@ -110,13 +113,14 @@ export function startUnitCostEntry(storedCost?: number): UnitCostEntry {
  * or the quantity fills the unit cost from the total, but only while a total
  * is typed, neither it nor the quantity is marked, and both give a result;
  * the first fill remembers the cost that stood there. When the total is
- * emptied or marked, that earlier cost (empty if it was) is put back.
- * Otherwise the unit cost stays as it is and the edit is accepted as typed.
+ * emptied or marked, that earlier cost (empty if it was) is put back and the
+ * line says so. Otherwise the unit cost stays as it is and the edit is
+ * accepted as typed.
  *
  * @param entry - The fields before the edit.
  * @param edit - The field changed, its new text, and the fields marked now.
  * @returns The fields after, with a worked-out unit cost to the cent, the
- *   working line, and the fields this edit wrote itself.
+ *   line, and the fields this edit wrote itself.
  */
 export function editUnitCost(
   entry: UnitCostEntry,
@@ -170,9 +174,18 @@ function fillCost(
 }
 
 function restoreCost(entry: UnitCostEntry, line: string): UnitCostEntry {
-  if (entry.earlierCost === undefined) return { ...entry, line, rewritten: [] };
   const cost = entry.earlierCost;
-  return { ...entry, cost, earlierCost: undefined, line, rewritten: ["cost"] };
+  if (cost === undefined) return { ...entry, line, rewritten: [] };
+  const restored = { cost, earlierCost: undefined, line: restoredLine(cost) };
+  return { ...entry, ...restored, rewritten: ["cost"] };
+}
+
+// An emptied live region announces nothing, so the last thing heard would be
+// the working of a cost the field no longer holds.
+function restoredLine(cost: string): string {
+  if (cost.trim() === "") return "Unit cost cleared.";
+  const cents = Math.round(amountOf(cost) * CENTS_PER_DOLLAR);
+  return `Unit cost put back to ${dollars(cents)}.`;
 }
 
 function workedOutCost(
