@@ -915,6 +915,50 @@ it("re-bases only the reset counters, and refuses work dated before a later comp
     "A component requirement has later compliance. Review its tracking before backdating this repair or overhaul.",
   );
 });
+describe("re-basing for work that keeps later compliance", () => {
+  const later = { ...requirement(), uuid: "later", lastDate: "2026-01-31" };
+  const earlier = { ...requirement(), uuid: "earlier", lastDate: "2025-12-01" };
+  const work = {
+    overhaul: false,
+    repair: true,
+    date: "2026-01-15",
+    keepLaterCompliance: true,
+  };
+  const rebase = (
+    extra: Partial<typeof work>,
+    ...reqs: ComponentRequirement[]
+  ) => {
+    const s = demoSnapshot();
+    s.management = [base(), ...reqs];
+    return rebaseServicedRequirements(
+      s,
+      base(),
+      componentTotals(base()),
+      { ...work, ...extra },
+      now,
+    );
+  };
+  it("leaves a requirement complied with after the work as it is and re-bases the rest", () => {
+    expect(rebase({}, later, earlier).map((r) => r.uuid)).toEqual(["earlier"]);
+  });
+  it("leaves a later overhaul requirement unrenewed", () => {
+    const overhaul = {
+      ...later,
+      requirementType: "Overhaul Requirement" as const,
+    };
+    const renewed = rebase(
+      { overhaul: true, repair: false },
+      overhaul,
+      earlier,
+    );
+    expect(renewed.map((r) => r.uuid)).toEqual([]);
+  });
+  it("still refuses when the work does not ask to keep it", () => {
+    expect(() => rebase({ keepLaterCompliance: false }, later)).toThrow(
+      "A component requirement has later compliance.",
+    );
+  });
+});
 
 const TODAY = "2026-09-29";
 const AIRCRAFT = demoSnapshot().aircraft[0];
