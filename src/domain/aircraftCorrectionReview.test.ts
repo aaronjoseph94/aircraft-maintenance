@@ -2,8 +2,8 @@
  * Responsibility: Pins the preview of an aircraft save: what the new totals
  *   fall below, the inspections it could not check, which components carry
  *   a remainder, the refusal of a save that would leave an inspection
- *   unreadable, when there is nothing else to preview, and that the
- *   workspace is left as it was.
+ *   unreadable (and no preview of the installed component's), when there is
+ *   nothing else to preview, and that the workspace is left as it was.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: ./aircraftCorrectionReview, ./fleet, ./airworthiness,
  *   ./components, ./model, src/data/demo.ts (fixture).
@@ -124,6 +124,19 @@ function lowered(
       adjustmentSeconds: a.adjustmentSeconds + (delta.seconds ?? 0),
       cycles: a.cycles + (delta.cycles ?? 0),
       landings: a.landings + (delta.landings ?? 0),
+    },
+  };
+}
+
+// The aircraft form's save with Helicopter unticked and nothing else changed.
+function unticked(s: Snapshot): FleetCommand {
+  return {
+    requestUuid: crypto.randomUUID(),
+    reason: "Verified aircraft records",
+    action: "aircraft.save",
+    aircraft: {
+      ...aircraftInputSchema.parse(s.aircraft[0]),
+      helicopter: false,
     },
   };
 }
@@ -262,22 +275,26 @@ describe("reviewAircraftCorrection", () => {
         usageMeter: "collective",
       },
     ];
-    const command: FleetCommand = {
-      requestUuid: crypto.randomUUID(),
-      reason: "Verified aircraft records",
-      action: "aircraft.save",
-      aircraft: {
-        ...aircraftInputSchema.parse(s.aircraft[0]),
-        helicopter: false,
-      },
-    };
-    expect(reviewAircraftCorrection(s, command, NOW)).toEqual({
+    expect(reviewAircraftCorrection(s, unticked(s), NOW)).toEqual({
       conflicts: [],
       unchecked: [],
       carried: [],
       refusal:
         "Saving would leave no collective hourmeter reading for the inspections measured on it: Phase 2. Change or remove those inspections under Inspections first, or keep Helicopter selected with a Collective hourmeter reading.",
     });
+  });
+
+  // The installation check refuses it, and names no component and nothing to
+  // do, so the form leaves it to the save.
+  it("has nothing to preview for the refusal of an installed collective component", () => {
+    const s = demoSnapshot();
+    s.aircraft[0] = {
+      ...s.aircraft[0],
+      helicopter: true,
+      currentCyclicHobbs: 100 * HOUR,
+    };
+    s.management = [pump(s.aircraft[0].uuid, { usageMeter: "collective" })];
+    expect(reviewAircraftCorrection(s, unticked(s), NOW)).toBeUndefined();
   });
 
   it("has nothing to preview while the form does not parse", () => {
