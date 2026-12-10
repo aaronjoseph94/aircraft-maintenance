@@ -1,7 +1,8 @@
 /**
  * Responsibility: The permission group cards both Administration views
  *   share: each group in plain words (what its members can do, on which
- *   aircraft, and who is in it) with its Edit and Delete buttons.
+ *   aircraft, and who is in it) with its Edit and Delete buttons; a retired
+ *   board group with Delete only.
  * Layer: UI. Describes groups already in the snapshot; the group form and
  *   the server change them.
  * Dependencies: @phosphor-icons/react, src/domain (adminOverview,
@@ -22,7 +23,7 @@ import "../styles/screens/admin.css";
 
 const MEMBERS_NAMED = 5;
 
-type Kind = { pill?: string; means: string };
+type Kind = { pill?: string; means: string; retired?: true };
 
 const ADMINISTRATOR: Kind = {
   pill: "Flight Program administrator",
@@ -32,9 +33,12 @@ const OWNER: Kind = {
   pill: "Aircraft owner",
   means: "Members get the read-only owner portal for these aircraft.",
 };
-const BOARD: Kind = {
-  pill: "Board member",
-  means: "Members get the read-only board view: a fleet summary.",
+// A board group stored before board groups were retired (ADR-0026): it grants
+// nothing and cannot be edited, so the card says so and offers only Delete.
+const RETIRED_BOARD: Kind = {
+  pill: "Retired board group: no access",
+  means: "Members get nothing from this group. Delete it.",
+  retired: true,
 };
 const ORDINARY: Kind = {
   means: "Members can do the following on the aircraft this group covers.",
@@ -101,13 +105,15 @@ function GroupCard(props: CardProps) {
     <article className="adm-group list-row">
       <GroupSummary {...props} />
       <div className="adm-actions adm-group-actions">
-        <button
-          className="button small adm-button"
-          disabled={!enabled}
-          onClick={() => onEdit(group)}
-        >
-          Edit group
-        </button>
+        {!groupKind(group).retired && (
+          <button
+            className="button small adm-button"
+            disabled={!enabled}
+            onClick={() => onEdit(group)}
+          >
+            Edit group
+          </button>
+        )}
         <DeleteGroupButton group={group} />
       </div>
     </article>
@@ -121,7 +127,11 @@ function GroupSummary({ group, members, aircraft }: CardProps) {
       <div className="adm-group-head">
         <IconTile icon={FolderLock} size="md" />
         <strong className="adm-group-name">{group.name}</strong>
-        {kind.pill && <StatusPill tone="blue">{kind.pill}</StatusPill>}
+        {kind.pill && (
+          <StatusPill tone={kind.retired ? "warn" : "blue"}>
+            {kind.pill}
+          </StatusPill>
+        )}
         {!members.length && (
           <StatusPill tone="warn">No active members</StatusPill>
         )}
@@ -129,7 +139,9 @@ function GroupSummary({ group, members, aircraft }: CardProps) {
       <p className="adm-group-means">{kind.means}</p>
       <dl className="adm-group-meta">
         <Fact label="Can">{groupCan(group)}</Fact>
-        <Fact label="Aircraft">{groupAircraft(group, aircraft)}</Fact>
+        {!kind.retired && (
+          <Fact label="Aircraft">{groupAircraft(group, aircraft)}</Fact>
+        )}
         <Fact label="Members">{memberNames(members)}</Fact>
       </dl>
     </>
@@ -145,17 +157,20 @@ function Fact({ label, children }: { label: string; children: string }) {
   );
 }
 
+// A stored board group is retired whatever else its flags say: it grants
+// nothing even with owner or administrator set (readsProgram).
 function groupKind(group: Group): Kind {
+  if (group.board) return RETIRED_BOARD;
   if (group.owner) return OWNER;
-  if (group.board) return BOARD;
   return group.programAdmin ? ADMINISTRATOR : ORDINARY;
 }
 
 // A program-administrator group grants every permission whatever it lists
 // (programPermission), so its list would understate it.
 function groupCan(group: Group): string {
-  if (groupKind(group) === ADMINISTRATOR)
-    return "Everything in this Flight Program";
+  const kind = groupKind(group);
+  if (kind === ADMINISTRATOR) return "Everything in this Flight Program";
+  if (kind === RETIRED_BOARD) return "Nothing";
   return group.permissions.join(", ") || "No permissions";
 }
 
