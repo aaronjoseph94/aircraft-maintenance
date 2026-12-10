@@ -97,12 +97,6 @@ const ENTRIES = {
     definition:
       "The permanent record of who changed what in the app, when, and why. Entries are never edited or removed.",
   },
-  "board-view": {
-    term: "Board view",
-    topic: "app",
-    definition:
-      "A read-only summary of a [Flight Program](flight-program)'s fleet for its board: aircraft status, maintenance coming due, open problems and costs against budget.",
-  },
   cfr: {
     term: "CFR",
     topic: "records",

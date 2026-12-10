@@ -30,6 +30,7 @@ const REMOVED_TERMS = [
   "administrator-system",
   "alert",
   "board-member",
+  "board-view",
   "demo-mode",
   "pilot",
 ];

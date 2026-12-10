@@ -37,6 +37,10 @@ The customer an install serves, as Settings → Organization records it: name, s
 A named bundle of permissions (read, flight, discrepancy, resolve, maintenance, See flight tracking) over all or selected aircraft of one Flight Program.
 _Avoid_: role
 
+**Retired board group**:
+A permission group saved with the board flag before the board view was retired (ADR-0026). It grants nothing, whatever permissions it lists, and can only be deleted; a member whose only group it is belongs to no Flight Program.
+_Avoid_: board group (as a live kind), observer group
+
 **Settings**:
 The screen that changes how the app behaves, from your own account, your alerts and this device to a Flight Program's details, the organization's install-wide settings and the system's integration keys, each section shown only to those allowed to change it.
 
@@ -191,7 +195,7 @@ The on-demand ZIP of everything the app holds for one aircraft: the status sheet
 _Avoid_: export bundle, dump, records dump
 
 **Records time zone**:
-The calendar the server keeps the install's dates on: when a calendar limit is overdue in alert emails, the year in new work order and job card numbers, the board view's quarters and the FAA key's renewal date. An audited setting that system administrators change with a reason; a change applies from then on and never re-dates or renumbers a record. Until one is saved, the deployment's `RECORDS_TIME_ZONE` (else US Eastern) applies; the hourly records-day tick adopts it as the first, unconfirmed version, and stores nothing for a zone with no IANA name. Screens keep the device's own date.
+The calendar the server keeps the install's dates on: when a calendar limit is overdue in alert emails, the year in new work order and job card numbers and the FAA key's renewal date. An audited setting that system administrators change with a reason; a change applies from then on and never re-dates or renumbers a record. Until one is saved, the deployment's `RECORDS_TIME_ZONE` (else US Eastern) applies; the hourly records-day tick adopts it as the first, unconfirmed version, and stores nothing for a zone with no IANA name. Screens keep the device's own date.
 _Avoid_: server time, time zone (bare)
 
 **Release statement**:
@@ -264,10 +268,6 @@ _Avoid_: notification, reminder
 The sidebar behind the speech-bubble button in the top bar. It searches the records on the device as a person types and, once a system administrator has switched it on with the customer's own provider key, sends a typed question and the record details needed to answer it to that provider. Read only: seven read tools over the person's own scoped snapshot, plain-text answers, nothing stored, 20 questions an hour and 100 a day for each person and a monthly cap (ADR-0024). It is never the record and never decides that an aircraft may fly.
 _Avoid_: chatbot
 
-**Board view**:
-The read-only fleet summary for a Flight Program's board members: aircraft status, due items, discrepancy counts, cost totals against budget and the last off-site backup, with a PDF board summary.
-_Avoid_: executive dashboard, read-only dashboard
-
 **Checklist**:
 A ForeFlight-compatible aircraft checklist set with normal, abnormal and emergency categories; progress is personal.
 
@@ -275,7 +275,7 @@ A ForeFlight-compatible aircraft checklist set with normal, abnormal and emergen
 A recorded expense attributed to an aircraft, work order or purchase.
 
 **Cost ledger**:
-Each work order's labor, parts and other costs by day, for the program that paid, kept in step with every cost write. The board view and the Costs report total from it; a nightly reconcile logs any work order whose ledger differs from its records.
+Each work order's labor, parts and other costs by day, for the program that paid, kept in step with every cost write. The Costs report totals from it; a nightly reconcile logs any work order whose ledger differs from its records.
 
 **Demo mode**:
 An explicitly labelled in-browser mode with fictional aircraft and data persisted locally, isolated from live data.
@@ -289,7 +289,7 @@ A renewal a Flight Program or the deployment must not miss (insurance, registrat
 _Avoid_: reminder, expiry item, deadline
 
 **Owner portal**:
-A read-only view of an aircraft's status and due items for the aircraft's owner. With a board group as well, the owner gets the board view beside it, never the workspace.
+A read-only view of an aircraft's status and due items for the aircraft's owner.
 
 **Paper check**:
 The monthly list of one aircraft's flights and completed work orders as the app recorded them, with an empty Checked column to tick against the paper logbook. A checklist for the comparison, not a record: the signed paper logbook governs.
