@@ -1,25 +1,9 @@
 /*
- * Responsibility: Styles the two read-only views: the board view (route
- *   "/board") and the owner portal's aircraft cards.
- * Layer: UI. Screen styles; every selector is scoped by a `board-` or
- *   `owner-` class.
+ * Responsibility: Styles the read-only owner portal's aircraft cards.
+ * Layer: UI. Screen styles; every selector is scoped by an `owner` class.
  * Dependencies: src/styles/tokens.css, src/styles/design.css (`ds-*`).
  */
 
-.board {
-  min-width: 0;
-}
-.board-kpis,
-.board-aircraft,
-.board-due {
-  margin-bottom: var(--page-gap);
-}
-/* Spend lines are long; keep them on one line where there is room. */
-.board-aircraft .ds-list-meta {
-  font-variant-numeric: tabular-nums;
-}
-.board-dated,
-.board-foot,
 .owner > .muted {
   max-width: 70ch;
   font-size: var(--fs-meta);
@@ -126,20 +110,5 @@
   }
   .owner-art {
     width: 160px;
-  }
-}
-
-/* A lone last tile fills its row where the tiles sit two across. */
-@media (max-width: 1099px) {
-  .board-kpis > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-}
-/* On a phone the counts and the item's name wrap: a board member reads the
- * whole line, never an ellipsis. */
-@media (max-width: 759px) {
-  .board :is(.ds-list-title, .ds-list-sub, .ds-list-meta) {
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 }

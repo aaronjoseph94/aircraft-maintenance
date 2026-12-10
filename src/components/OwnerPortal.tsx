@@ -38,7 +38,7 @@ import { AircraftPicture } from "./AircraftPicture";
 import { Pager, usePagedList } from "./DataTable";
 import { Facts, StatusPill } from "./design";
 import { dueTone, standingTone } from "./statusTone";
-import "../styles/screens/board.css";
+import "../styles/screens/owner-portal.css";
 
 const OWNER_ART_WIDTH = 200;
 const DUE_BADGES = {
@@ -61,8 +61,7 @@ type AircraftProps = { state: Snapshot; aircraft: Aircraft };
 export function OwnerPortal() {
   const { snapshot: s, demo } = useWorkspace();
   const [error, setError] = useState("");
-  // An owner who also sits on the board holds other aircraft for the board
-  // view; the portal lists only their own.
+  // The portal lists only the aircraft the owner's own groups name.
   const owned = ownerPortalAircraft(s!);
   return (
     <div className="owner">
