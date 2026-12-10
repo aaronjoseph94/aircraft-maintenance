@@ -387,7 +387,7 @@ describe("fields the number-entry guard marked", () => {
   it("hands back nothing when an edit writes no field", () => {
     const worked = typed(["quantity", "4"], ["total", "100"]);
     expect(worked.rewritten).toEqual(["cost"]);
-    expect(after(worked, ["total", "abc"]).rewritten).toEqual([]);
+    expect(after(worked, ["quantity", "0"]).rewritten).toEqual([]);
     expect(typed(["total", "100"]).rewritten).toEqual([]);
   });
 });
@@ -488,10 +488,47 @@ describe("the cost that stood before the form filled it", () => {
     expect(after(again, ["total", ""]).cost).toBe("12.00");
   });
 
-  it("keeps the filled cost while the total gives no result, then restores", () => {
-    const negative = after(filled, ["total", "-5"]);
-    expect(negative).toMatchObject({ cost: "33.33", earlierCost: "12.00" });
-    expect(after(negative, ["total", ""]).cost).toBe("12.00");
+  it("puts the earlier cost back for a negative total", () => {
+    const entry = after(filled, ["total", "-5"]);
+    expect(entry).toMatchObject({
+      cost: "12.00",
+      earlierCost: undefined,
+      line: "Unit cost put back to 12.00.",
+    });
+  });
+
+  // Typing 1e13 fills 3333333333333.33; one more zero is past the largest
+  // cost, and the cost of the shorter total must not stay beside it.
+  it("puts the earlier cost back for a valid total past the largest cost", () => {
+    const own = typed(["cost", "9"], ["quantity", "3"]);
+    const nearly = after(own, ["total", "10000000000000"]);
+    expect(nearly).toMatchObject({
+      cost: "3333333333333.33",
+      earlierCost: "9",
+    });
+    const entry = after(nearly, ["total", "100000000000000"]);
+    expect(entry).toMatchObject({
+      cost: "9",
+      earlierCost: undefined,
+      line: "Unit cost put back to 9.00.",
+      rewritten: ["cost"],
+    });
+    expect(after(entry, ["total", "100"]).earlierCost).toBe("9");
+  });
+
+  it("puts the earlier cost back for a quantity too small to divide by", () => {
+    const entry = after(filled, ["quantity", "1e-300"]);
+    expect(entry).toMatchObject({ cost: "12.00", earlierCost: undefined });
+    expect(entry.line).toBe("Unit cost put back to 12.00.");
+  });
+
+  it("clears the cost a total past the largest one had filled before it", () => {
+    const entry = typed(
+      ["quantity", "3"],
+      ["total", "10000000000000"],
+      ["total", "100000000000000"],
+    );
+    expect(entry).toMatchObject({ cost: "", line: "Unit cost cleared." });
   });
 
   it("never replaces a cost typed by hand, and forgets the earlier one", () => {

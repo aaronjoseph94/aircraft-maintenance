@@ -113,9 +113,9 @@ export function startUnitCostEntry(storedCost?: number): UnitCostEntry {
  * or the quantity fills the unit cost from the total, but only while a total
  * is typed, neither it nor the quantity is marked, and both give a result;
  * the first fill remembers the cost that stood there. When the total is
- * emptied or marked, that earlier cost (empty if it was) is put back and the
- * line says so. Otherwise the unit cost stays as it is and the edit is
- * accepted as typed.
+ * emptied or marked, or gives no result though the quantity is good, that
+ * earlier cost (empty if it was) is put back and the line says so. Otherwise
+ * the unit cost stays as it is and the edit is accepted as typed.
  *
  * @param entry - The fields before the edit.
  * @param edit - The field changed, its new text, and the fields marked now.
@@ -152,11 +152,25 @@ function withText(entry: UnitCostEntry, edit: UnitCostEdit): UnitCostEntry {
     : { ...entry, quantity: edit.text };
 }
 
+// Asked only when nothing could be worked out. With a quantity to divide by,
+// the numbers failed (a total past the largest cost, a negative one, a tiny
+// quantity), and the cost of the digits typed before must not stay beside a
+// total it no longer matches.
 function isTotalDoubtful(
   entry: UnitCostEntry,
   marked: readonly UnitCostField[],
 ): boolean {
-  return marked.includes("total") || entry.total.trim() === "";
+  if (marked.includes("total") || entry.total.trim() === "") return true;
+  return hasUsableQuantity(entry, marked);
+}
+
+function hasUsableQuantity(
+  entry: UnitCostEntry,
+  marked: readonly UnitCostField[],
+): boolean {
+  return (
+    !marked.includes("quantity") && isUsableQuantity(amountOf(entry.quantity))
+  );
 }
 
 // A cost the guard had marked is not worth putting back, so it is remembered
@@ -205,9 +219,8 @@ function lineFor(
 ): string {
   if (entry.total.trim() === "") return "";
   if (unitCost !== undefined) return workingLine(unitCost, entry);
-  const quantityUsable =
-    !marked.includes("quantity") && isUsableQuantity(amountOf(entry.quantity));
-  return quantityUsable ? "" : "Enter the quantity to work out the unit cost.";
+  if (hasUsableQuantity(entry, marked)) return "";
+  return "Enter the quantity to work out the unit cost.";
 }
 
 function workingLine(unitCost: number, entry: UnitCostEntry): string {
