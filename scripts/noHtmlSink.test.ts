@@ -2,15 +2,16 @@
  * Responsibility: Fails when any file under src/components names an HTML
  *   string sink, or when Markdown.tsx writes an element or attribute off its
  *   allow-list, so a later branch cannot add one without this test noticing.
- * Layer: Test. Reads src/components from disk; never writes a file.
+ * Layer: Test. Reads src from disk; never writes a file.
  * Dependencies: vitest, node:fs, node:path.
  *
  * The Markdown renderer shows model-written text and builds elements only.
  * The check reads every shipped file, comments included: a sink named in a
  * comment is one search-and-replace away from being used. It lists every way
- * the browser turns a string into markup, not only React's and innerHTML. A
- * test file is the one kind it skips, because a test file never ships: a test
- * may name a sink word to forbid it, as a pattern or an expectation.
+ * the browser turns a string into markup, not only React's and innerHTML. The
+ * one kind it skips is a file vitest runs, `*.test.ts` (vitest.config.ts): such
+ * a file may name a sink word to forbid it, as a pattern or an expectation, and
+ * no shipped file imports one, which a test below checks.
  *
  * @vitest-environment node
  */
@@ -19,7 +20,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const REPO_ROOT = path.resolve(__dirname, "..");
-const COMPONENTS_DIR = path.join(REPO_ROOT, "src", "components");
+const SRC_DIR = path.join(REPO_ROOT, "src");
+const COMPONENTS_DIR = path.join(SRC_DIR, "components");
 const SINK_WORDS = [
   "dangerouslySetInnerHTML",
   "innerHTML",
@@ -92,18 +94,26 @@ const JSX_ATTRIBUTE_NAMES: Readonly<Record<string, string | null>> = {
 // expression of one nesting level. The name is the first group.
 const ATTRIBUTE_PATTERN = String.raw`\s+([\w-]+)(?:=(?:"[^"]*"|\{(?:[^{}]|\{[^{}]*\})*\}))?`;
 const ANY_OPENING_TAG = String.raw`<[a-z][a-z0-9]*(?=[\s/>])`;
-// The repository's test-file name (vitest's own default). A helper that tests
-// import is not one: it is scanned like any other file.
-const TEST_FILE = /\.test\.tsx?$/;
+// Only what vitest.config.ts includes is a test file. A *.test.tsx is never run
+// and could be imported like a component, so it is scanned; so is a helper that
+// tests import.
+const TEST_FILE = /\.test\.ts$/;
+// An import, re-export or dynamic import of a module named like a test file.
+const TEST_IMPORT =
+  /(?:from|import|require)[\s(]*["'][^"']*\.test(?:\.\w+)?["']/;
 
-function listComponentFiles(): string[] {
-  return readdirSync(COMPONENTS_DIR, { recursive: true, withFileTypes: true })
+function listFiles(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => path.join(entry.parentPath, entry.name));
 }
 
+function isShipped(file: string): boolean {
+  return !TEST_FILE.test(file);
+}
+
 function listShippedFiles(): string[] {
-  return listComponentFiles().filter((file) => !TEST_FILE.test(file));
+  return listFiles(COMPONENTS_DIR).filter(isShipped);
 }
 
 function sinksIn(text: string): string[] {
@@ -130,7 +140,7 @@ it("scans the shipped files of the component folder and the Markdown files in it
 
 it.each([
   ["AskAI.test.ts", true],
-  ["Panel.test.tsx", true],
+  ["Panel.test.tsx", false],
   ["Panel.tsx", false],
   ["test.ts", false],
   ["testHelpers.ts", false],
@@ -141,15 +151,56 @@ it.each([
   expect(TEST_FILE.test(name)).toBe(isTest);
 });
 
+it.each([
+  ["Panel.tsx", true],
+  ["Panel.test.tsx", true],
+  ["Panel.test.ts.bak", true],
+  ["Panel.test.ts", false],
+])("scans %s for a sink word: %s", (name, scanned) => {
+  const sinks = isShipped(name)
+    ? sinksIn("<div dangerouslySetInnerHTML />")
+    : [];
+  expect(sinks.length > 0).toBe(scanned);
+});
+
 it("skips test files and nothing else", () => {
   const shipped = new Set(listShippedFiles());
-  const skipped = listComponentFiles().filter((file) => !shipped.has(file));
+  const skipped = listFiles(COMPONENTS_DIR).filter(
+    (file) => !shipped.has(file),
+  );
   expect(skipped.length).toBeGreaterThan(0);
   expect(skipped.map((file) => path.basename(file))).toContain(
     "Markdown.test.ts",
   );
   expect(skipped.filter((file) => !TEST_FILE.test(file))).toEqual([]);
   expect([...shipped].filter((file) => TEST_FILE.test(file))).toEqual([]);
+});
+
+it.each([
+  'import { x } from "./a.test";',
+  "export * from '../a.test.ts';",
+  'import a from "./a.test.js";',
+  'const a = await import("./a.test");',
+  'const a = require("./a.test");',
+])("reads %s as an import of a test file", (code) => {
+  expect(TEST_IMPORT.test(code)).toBe(true);
+});
+
+it.each([
+  'import { x } from "./a.tests";',
+  'import { x } from "./attest";',
+  'import { x } from "./a.testing";',
+  'const label = "a.test failed";',
+])("does not read %s as an import of a test file", (code) => {
+  expect(TEST_IMPORT.test(code)).toBe(false);
+});
+
+it("is imported by no shipped file, so a skipped test file never ships", () => {
+  const importers = listFiles(SRC_DIR)
+    .filter(isShipped)
+    .filter((file) => TEST_IMPORT.test(readFileSync(file, "utf8")))
+    .map(repoPath);
+  expect(importers).toEqual([]);
 });
 
 it.each([
