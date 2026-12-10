@@ -45,7 +45,7 @@ const SUMMARY_PERIODS = [
   ["92d", -92],
   ["366d", -366],
 ];
-const SNAPSHOT_ROLES = ["admin", "pilot", "owner", "board"];
+const SNAPSHOT_ROLES = ["admin", "pilot", "owner"];
 
 const step = process.argv[process.argv.indexOf("--step") + 1];
 if (!/^y\d\d$/.test(step ?? ""))
@@ -91,7 +91,6 @@ async function signInRoles() {
     pilot: await as(user("pilot")),
     mechanic: await as(user("mechanic")),
     owner: await as(user("owner")),
-    board: await as(user("board")),
   };
 }
 

@@ -36,7 +36,7 @@ const LAST_UUID = "ffffffff-ffff-4fff-bfff-ffffffffffff";
 const DATE_LENGTH = 10;
 // A one-page PDF's first bytes pass the upload's content check.
 const EVIDENCE_PDF = "%PDF-1.4\n% size test evidence\n";
-const SNAPSHOT_ROLES = ["admin", "mechanic", "pilotTwo", "owner", "board"];
+const SNAPSHOT_ROLES = ["admin", "mechanic", "pilotTwo", "owner"];
 const HISTORY_ROLES = ["admin", "mechanic", "pilotTwo"];
 // The Weekly summary's week, a month, and a year, which reaches its cut.
 const SUMMARY_DAYS = [7, 31, 365];
@@ -72,7 +72,6 @@ async function signInRoles() {
     mechanic: await as(user("mechanic")),
     pilotTwo: await as(pilotTwo),
     owner: await as(user("owner")),
-    board: await as(user("board")),
   };
 }
 
