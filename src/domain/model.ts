@@ -86,12 +86,25 @@ export interface Group {
   programAdmin?: boolean;
   /** Aircraft owner: a read-only portal for the covered aircraft. */
   owner?: boolean;
-  /** Board member: the read-only fleet summary (GLOSSARY "Board view"). */
+  /** A retired board group (ADR-0026): it grants nothing ({@link readsProgram})
+   * and is kept only so administrators can find and delete it. */
   board?: boolean;
   id: string;
   name: string;
   aircraftIds: string[];
   permissions: Permission[];
+}
+
+/**
+ * Whether a group reads its Flight Program: it holds `read`, the condition
+ * every permission it grants starts from. A retired board group never does,
+ * whatever it stores, so it grants no program, aircraft, record or screen
+ * (ADR-0026). Every read-access check goes through this one test.
+ *
+ * @param g - The group.
+ */
+export function readsProgram(g: Pick<Group, "board" | "permissions">) {
+  return !g.board && g.permissions.includes("read");
 }
 
 /** A user as the Flight Program sees them, with their own preferences. */
