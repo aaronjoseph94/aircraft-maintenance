@@ -20,11 +20,12 @@ import {
 import { requirementSchema, type Component } from "./components";
 import { aircraftInputSchema, applyFleet } from "./fleet";
 import { applyManagement } from "./management";
-import { totalSeconds, type Snapshot } from "./model";
+import { totalSeconds, type Inspection, type Snapshot } from "./model";
 
 const HOUR = 3600;
 const NOW = Date.parse("2026-11-10T15:00:00Z");
 const TODAY = "2026-11-10";
+const BASELINE_REASON = "Verified against the engine logbook";
 
 function compliance(
   taskUuid: string,
@@ -118,14 +119,19 @@ function requirement(engine: Component, last: object) {
   });
 }
 
-function setBaseline(s: Snapshot, engine: Component, hours: number) {
+function setBaseline(
+  s: Snapshot,
+  engine: Component,
+  hours: number,
+  reason = BASELINE_REASON,
+) {
   const a = s.aircraft[0];
   const current = s.management!.find((r) => r.uuid === engine.uuid)!;
   return applyManagement(
     s,
     {
       requestUuid: crypto.randomUUID(),
-      reason: "Verified against the engine logbook",
+      reason,
       action: "component.baseline",
       uuid: engine.uuid,
       version: current.version ?? 0,
@@ -137,9 +143,44 @@ function setBaseline(s: Snapshot, engine: Component, hours: number) {
       cyclesSinceNew: 390,
       serviceDaysBase: 0,
       installedDate: TODAY,
+      date: TODAY,
     },
     NOW,
   );
+}
+
+// An inspection of the engine, last complied with at 480 h and 380 cycles.
+function engineInspection(engine: Component): Inspection {
+  return {
+    uuid: "engine-check",
+    version: 1,
+    programUuid: "demo-program",
+    aircraftUuid: engine.aircraftUuid,
+    componentUuid: engine.uuid,
+    reference: "100H",
+    description: "Engine 100-hour check",
+    materials: "",
+    archived: false,
+    intervalSeconds: 100 * HOUR,
+    lastSeconds: 480 * HOUR,
+    lastCycles: 380,
+    dueSeconds: 580 * HOUR,
+  };
+}
+
+// The records that carry compliance, as a baseline must leave them.
+function complianceRecords(s: Snapshot) {
+  return structuredClone({
+    requirements: s.management!.filter(
+      (r) => r.kind === "componentRequirement",
+    ),
+    ads: s.airworthiness,
+    inspections: s.inspections,
+  });
+}
+
+function storedEngine(s: Snapshot, engine: Component) {
+  return s.management!.find((r) => r.uuid === engine.uuid);
 }
 
 describe("Set baseline", () => {
@@ -179,6 +220,58 @@ describe("Set baseline", () => {
     addCompliedAD(s, engine.uuid, { hours: 480, cycles: 380 });
     Object.assign(s.management![0], { trackTime: false });
     expect(() => setBaseline(s, engine, 300)).not.toThrow();
+  });
+
+  // Characterizes current behaviour: what a saved baseline writes.
+  it("appends one BASELINE movement and one change-log row holding the component before and after", () => {
+    const { s, engine } = engineSnapshot();
+    const before = structuredClone(storedEngine(s, engine));
+    setBaseline(s, engine, 480);
+    const movements = s.management!.filter(
+      (r) => r.kind === "componentMovement",
+    );
+    expect(movements).toHaveLength(1);
+    expect(movements[0]).toMatchObject({
+      componentUuid: engine.uuid,
+      action: "BASELINE",
+      note: BASELINE_REASON,
+      date: TODAY,
+      timeSinceNew: 480 * HOUR,
+    });
+    expect(s.audit[0]).toMatchObject({
+      action: "component.baseline",
+      entityUuid: engine.uuid,
+      actorId: s.user.id,
+      reason: BASELINE_REASON,
+      before: JSON.stringify(before),
+      after: JSON.stringify(storedEngine(s, engine)),
+    });
+  });
+
+  // Characterizes current behaviour: a baseline at the recorded compliance.
+  it("leaves a requirement, an AD and an inspection as recorded", () => {
+    const { s, engine } = engineSnapshot();
+    s.management!.push(
+      requirement(engine, {
+        lastSeconds: 480 * HOUR,
+        lastCycles: 380,
+        dueSeconds: 580 * HOUR,
+      }),
+    );
+    addCompliedAD(s, engine.uuid, { hours: 480, cycles: 380 });
+    s.inspections = [engineInspection(engine)];
+    const before = complianceRecords(s);
+    setBaseline(s, engine, 480);
+    expect(complianceRecords(s)).toEqual(before);
+  });
+
+  it("still needs a reason of at least 10 characters, and saves nothing without one", () => {
+    const { s, engine } = engineSnapshot();
+    const before = structuredClone({ m: s.management, a: s.audit });
+    expect(() => setBaseline(s, engine, 480, "Too short")).toThrow(
+      "Provide a baseline source or reason of at least 10 characters.",
+    );
+    expect({ m: s.management, a: s.audit }).toEqual(before);
   });
 });
 

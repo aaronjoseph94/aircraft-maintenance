@@ -1125,6 +1125,21 @@ describe.each(Object.entries(REFUSALS))("%s refusals", (_, refusals) => {
   });
 });
 
+// Characterizes current behaviour: a move is dated today, in any time zone.
+describe("installing or removing on another day", () => {
+  it.each(["install", "remove"] as const)("refuses %s", (operation) => {
+    const error = thrownBy(() =>
+      service({}, { operation, date: "2026-09-01" })(demoSnapshot()),
+    );
+    expect(error).toEqual(
+      new Error(
+        "Use today’s date for current reading snapshots. Set verified historical values through the baseline form.",
+      ),
+    );
+    expect(error).toBeInstanceOf(Rejection);
+  });
+});
+
 function thrownBy(run: () => unknown): unknown {
   try {
     run();
