@@ -3,7 +3,8 @@
  *   signoffs; a new card starting Ready with its completion date filled in,
  *   and a date entered by hand kept by the signoff; a filled-in date kept
  *   with "Keep this date", and a date after the device's refused; a signoff
- *   button that saves unsaved changes first; signoff buttons that stay
+ *   button that saves unsaved changes first; a completed card corrected, with
+ *   its notice before saving and its signoffs cleared; signoff buttons that stay
  *   clickable and say why a click cannot sign (a draft, the same person, no
  *   approved maintenance certificate on file) until the card changes; the
  *   stock picker's usable quantities and expired lots; and no unreachable
@@ -28,6 +29,17 @@ const DATE_ENTERED_HINT =
 const SIGNING_DATE =
   "Enter a completion date (today or earlier) before signing or completing this job card.";
 const DRAFT_REFUSAL = "Make the task ready before signing.";
+const COMPLETED_REFUSAL =
+  "Set this completed job card back to Ready before signing it.";
+const REOPEN_NOTICE =
+  "Saving these changes sets this job card back to Ready and clears its signoffs.";
+const CLOSED_CARD_STATUSES = [
+  "Draft",
+  "Ready",
+  "In progress",
+  "Completed",
+  "Canceled",
+];
 const SAME_PERSON =
   "Inspection signoff must be by a different person than the technician.";
 const INSPECTOR_HINT =
@@ -197,8 +209,12 @@ test("creates a linked job card with notes, execution, parts, evidence and signo
     .getByLabel("Task status", { exact: true })
     .selectOption("completed");
   await saveButton(editor).click();
-  // A completed card is closed and can no longer be edited.
-  await expect(saveButton(editor)).toBeDisabled();
+  // A completed card is not locked: once saved, its status offers the way back
+  // to work, and its form still saves.
+  await expect(
+    editor.getByLabel("Task status", { exact: true }).locator("option"),
+  ).toHaveText(CLOSED_CARD_STATUSES);
+  await expect(saveButton(editor)).toBeEnabled();
   await editor
     .getByRole("button", { name: "Close dialog", exact: true })
     .click();
@@ -226,6 +242,46 @@ test("creates a linked job card with notes, execution, parts, evidence and signo
   await expect(
     editor.getByLabel("Notes / remarks", { exact: true }),
   ).toHaveValue("Pressure stable at 15 psi.");
+});
+
+test("a completed job card can be corrected: it says so before saving, then goes back to Ready with its signoffs cleared", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/task-cards");
+  await page.getByRole("button", { name: "New job card", exact: true }).click();
+  const draft = page.getByRole("dialog", { name: "New job card", exact: true });
+  await draft.getByLabel("Card number (automatic if blank)").fill("TC-REOPEN");
+  await draft.getByLabel("Title", { exact: true }).fill("Fuel filter");
+  await saveButton(draft).click();
+  const editor = page.getByRole("dialog", {
+    name: "Job card TC-REOPEN",
+    exact: true,
+  });
+  const status = editor.getByLabel("Task status", { exact: true });
+  const technician = editor.getByRole("button", {
+    name: "Technician signoff",
+    exact: true,
+  });
+  await technician.click();
+  await expect(
+    editor.getByText(/Technician: Signed off by Alex Morgan/),
+  ).toBeVisible();
+  await status.selectOption("completed");
+  await saveButton(editor).click();
+  await expect(status.locator("option")).toHaveText(CLOSED_CARD_STATUSES);
+  // A completed card takes no signoff: the click says what to do.
+  await technician.click();
+  await expect(editor.getByRole("alert")).toHaveText(COMPLETED_REFUSAL);
+  const notes = editor.getByLabel("Notes / remarks", { exact: true });
+  await expect(editor.getByText(REOPEN_NOTICE)).toBeHidden();
+  await notes.fill("Seal re-torqued after the filter change.");
+  await expect(editor.getByText(REOPEN_NOTICE)).toBeVisible();
+  await saveButton(editor).click();
+  await expect(status).toHaveValue("ready");
+  await expect(editor.getByText("Technician: Pending")).toBeVisible();
+  await expect(editor.getByText(REOPEN_NOTICE)).toBeHidden();
+  await expect(notes).toHaveValue("Seal re-torqued after the filter change.");
 });
 
 test("a job card set back to Draft says why a click cannot sign, and signs from the list once Ready", async ({
