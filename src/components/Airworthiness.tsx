@@ -1715,7 +1715,7 @@ function ComplianceIntro({ compliance }: { compliance: ComplianceDraft }) {
   return (
     <p>
       {compliance.corrects
-        ? "The original entry stays in the compliance history. This correction replaces it in reports. The due limits are recalculated only when the change moves what the next due counts from: a date or counter the action repeats by, on the entry that sets the next due, that entry no longer ending the action, or a different entry setting it. Otherwise they stay as they are, including limits set by hand. Change history records it with your reason."
+        ? "The original entry stays in the compliance history. This correction replaces it in reports. The due limits are recalculated only when, after your change, the entry that sets the next due has a different date or counter the action repeats by than the one that set it before, or no longer ends the action. Otherwise they stay as they are, including limits set by hand. Change history records it with your reason."
         : "This records compliance evidence; it does not sign or close a work order."}
     </p>
   );

@@ -131,7 +131,7 @@ describe("who may change ADs", () => {
     expect(compliance).toContain("The original entry stays");
     // ADR-0027: what a correction does to the due limits, in plain words.
     expect(compliance).toContain(
-      "recalculated only when the change moves what the next due counts from: a date or counter the action repeats by, on the entry that sets the next due, that entry no longer ending the action, or a different entry setting it",
+      "recalculated only when, after your change, the entry that sets the next due has a different date or counter the action repeats by than the one that set it before, or no longer ends the action",
     );
     expect(compliance).toContain("including limits set by hand");
     expect(draftState()).toMatchObject({ corrects: "h1" });
