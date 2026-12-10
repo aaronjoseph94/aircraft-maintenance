@@ -482,7 +482,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Components.md",
     heading: "Rules",
     anchor: "rules",
-    text: '- Set baseline is refused if the new totals fall below the last compliance recorded on one of the component\'s inspections, requirements or ADs, for example "Baseline would precede recorded inspection compliance." Correct that record first.\n- Components are never deleted. Their history stays with the serial number. To fix a wrong entry, add a correction with a reason; do not look for edit or delete.\n- A component that changed since you opened it, or moved after a backdated close-out, needs review before close-out.',
+    text: '- Set baseline saves readings below the last compliance recorded on one of the component\'s inspections, requirements or ADs. A caution lists them as you type: "Recorded compliance is above this baseline on: …". Saving does not change those records, so review them afterwards.\n- Move / service dates an overhaul or repair of a stored component with Service date: today or earlier, never after today or before 17 December 1903. A requirement already complied with after that date is left as it is, and the form says so. The entry is refused if the component was installed or removed after that date; use Set baseline to correct its times instead.\n- Components are never deleted. Their history stays with the serial number. To fix a wrong entry, add a correction with a reason; do not look for edit or delete.\n- A component that changed since you opened it, or moved after a backdated close-out, needs review before close-out.',
   },
   {
     page: "Components",

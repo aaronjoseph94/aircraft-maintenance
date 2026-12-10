@@ -101,10 +101,16 @@ chosen at close-out ([Work orders](Work-Orders.md#close-out)).
 
 ## Rules
 
-- **Set baseline** is refused if the new totals fall below the last
-  compliance recorded on one of the component's inspections, requirements or
-  ADs, for example "Baseline would precede recorded inspection compliance."
-  Correct that record first.
+- **Set baseline** saves readings below the last compliance recorded on one
+  of the component's inspections, requirements or ADs. A caution lists them
+  as you type: "Recorded compliance is above this baseline on: …". Saving
+  does not change those records, so review them afterwards.
+- **Move / service** dates an overhaul or repair of a stored component with
+  **Service date**: today or earlier, never after today or before 17
+  December 1903. A requirement already complied with after that date is left
+  as it is, and the form says so. The entry is refused if the component was
+  installed or removed after that date; use **Set baseline** to correct its
+  times instead.
 - Components are never deleted. Their history stays with the serial number.
   To fix a wrong entry, add a correction with a reason; do not look for edit
   or delete.
