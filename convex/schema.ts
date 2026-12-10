@@ -231,6 +231,8 @@ export default defineSchema({
     programUuid: v.optional(v.string()),
     programAdmin: v.optional(v.boolean()),
     owner: v.optional(v.boolean()),
+    // Retired (ADR-0026): a stored `true` grants nothing and can only be
+    // deleted. Nothing writes it; the field stays so those rows still load.
     board: v.optional(v.boolean()),
     name: v.string(),
     aircraftIds: v.array(v.string()),
