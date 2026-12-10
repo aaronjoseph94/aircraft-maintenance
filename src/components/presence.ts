@@ -14,6 +14,8 @@ const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 // Unmounts a closing overlay whose animationend never comes (a hidden tab
 // pauses animations): the longest exit, --dur-exit, plus slack.
 const EXIT_FALLBACK_MS = 400;
+// Every exit keyframe in tokens.css (fade-out, pop-out, sheet-out, drop-out).
+const EXIT_ANIMATION_SUFFIX = "-out";
 
 /** An overlay's place in its open and close, from {@link usePresence}. */
 export interface Presence {
@@ -40,8 +42,9 @@ export interface Presence {
  * vanishing.
  *
  * @param open - Whether the overlay is open.
- * @returns `mounted` turns false when the root's own animation ends (a
- *   child's does not count), after 400ms if none ends, or at once under
+ * @returns `mounted` turns false when the root's own exit animation ends (a
+ *   child's or the enter animation's does not count), after 400ms if none
+ *   ends, or at once under
  *   prefers-reduced-motion, which stops every animation. Opening again
  *   during the exit cancels it and counts a new `generation`.
  */
@@ -66,14 +69,22 @@ export function usePresence(open: boolean): Presence {
     exitProps: {
       inert: closing,
       "aria-hidden": closing || undefined,
-      // Only while closing: the enter animation's own end also reaches here,
-      // and even a no-op update stays queued in React, then replays after
-      // the update that starts the exit and cancels it in the same frame.
+      // Only while closing: even a no-op update stays queued in React, then
+      // replays after the update that starts the exit and cancels it.
       onAnimationEnd: (e) => {
-        if (closing && e.target === e.currentTarget) setClosing(false);
+        if (closing && endsOwnExit(e)) setClosing(false);
       },
     },
   };
+}
+
+// The root's own exit, not a child's, and not the enter animation, whose end
+// is sometimes delivered late, after the exit has begun.
+function endsOwnExit(e: AnimationEvent<HTMLElement>): boolean {
+  return (
+    e.target === e.currentTarget &&
+    e.animationName.endsWith(EXIT_ANIMATION_SUFFIX)
+  );
 }
 
 // tokens.css turns every animation off under this query, so no exit would

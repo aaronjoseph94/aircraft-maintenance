@@ -136,8 +136,12 @@ const root = {};
 const child = {};
 // What React hands onAnimationEnd: the animated element, and the root that
 // carries the handler.
-const ended = (target: object) =>
-  ({ target, currentTarget: root }) as unknown as AnimationEvent<HTMLElement>;
+const ended = (target: object, animationName = "fade-out") =>
+  ({
+    target,
+    currentTarget: root,
+    animationName,
+  }) as unknown as AnimationEvent<HTMLElement>;
 
 beforeEach(() => {
   Object.assign(host, { slots: [], effects: [], pending: [], setCalls: 0 });
@@ -178,6 +182,15 @@ describe("usePresence", () => {
     const overlay = mount(true);
     overlay.reopen(false);
     overlay.presence.exitProps.onAnimationEnd(ended(child));
+    expect(overlay.presence).toMatchObject({ mounted: true, closing: true });
+  });
+
+  // Under load the enter animation's end can be delivered after the exit has
+  // begun; it must not end the exit.
+  it("stays mounted when the enter animation ends during the exit", () => {
+    const overlay = mount(true);
+    overlay.reopen(false);
+    overlay.presence.exitProps.onAnimationEnd(ended(root, "fade"));
     expect(overlay.presence).toMatchObject({ mounted: true, closing: true });
   });
 
