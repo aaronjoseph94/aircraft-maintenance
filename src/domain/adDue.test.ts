@@ -443,6 +443,66 @@ describe("dueAfterCorrection", () => {
     expect(after(0, { date: "2026-03-10" })).toBeUndefined();
   });
 
+  it("leaves the limits alone when the entry that takes over gives the limits the old setter gave", () => {
+    const hoursOnly = action({ intervalHours: 100 });
+    const take = (
+      at: number,
+      patch: Partial<ADCompliance>,
+      entries: ADCompliance[],
+    ) => after(at, patch, entries, hoursOnly);
+    // E1 dated past E2 at E2's hours: the date is not what the action counts.
+    expect(take(0, { date: "2026-04-01", hours: 1100 }, [E1, E2])).toBe(
+      undefined,
+    );
+    // E2 taken back before E1, whose hours are E2's.
+    const level = entry({ date: "2026-01-10", hours: 1100 });
+    expect(take(1, { date: "2026-01-05" }, [level, E2])).toBeUndefined();
+    // Both on one date, E2 winning the tie; E2 moved earlier hands it to E1.
+    const tied = [
+      entry({ date: "2026-03-10", hours: 1100 }),
+      entry({ date: "2026-03-10", hours: 1100 }),
+    ];
+    expect(take(1, { date: "2026-03-09" }, tied)).toBeUndefined();
+  });
+
+  it("recalculates when the entry that takes over gives other limits", () => {
+    const hoursOnly = action({ intervalHours: 100 });
+    expect(
+      after(0, { date: "2026-04-01", hours: 1150 }, [E1, E2], hoursOnly)
+        ?.dueHours,
+    ).toBe(1250);
+    // A counts days too, so a later date alone gives other limits.
+    expect(after(0, { date: "2026-04-01", hours: 1100 })).toEqual({
+      dueDate: "2027-04-01",
+      dueHours: 1200,
+      dueCycles: null,
+      dueLandings: null,
+    });
+    const tied = [E1, entry({ date: "2026-01-10", hours: 1100 })];
+    expect(after(1, { date: "2026-01-05" }, tied)).toEqual(LIMITS_FROM_E1);
+  });
+
+  it("recalculates when the entry that takes over has a counter the old setter lacked", () => {
+    const bare = entry({ date: "2026-03-10", hours: null });
+    expect(after(1, { date: "2026-01-05" }, [E1, bare])).toEqual(
+      LIMITS_FROM_E1,
+    );
+  });
+
+  it("still refuses an entry that takes over without a counter, though the old setter lacked it too", () => {
+    const hoursOnly = action({ intervalHours: 100 });
+    const bare = [
+      entry({ date: "2026-01-10", hours: null }),
+      entry({ date: "2026-03-10", hours: null }),
+    ];
+    expect(() => after(1, { date: "2026-01-05" }, bare, hoursOnly)).toThrow(
+      MISSING_HOURS,
+    );
+    expect(() => after(0, { date: "2026-04-01" }, bare, hoursOnly)).toThrow(
+      MISSING_COUNTER_MESSAGE,
+    );
+  });
+
   it("gives a tie to the later original", () => {
     expect(after(1, { date: "2026-01-10" })).toEqual({
       dueDate: "2027-01-10",

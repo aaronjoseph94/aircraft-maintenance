@@ -124,19 +124,22 @@ const INTERVAL_OF_INPUT = {
 } as const satisfies Record<Exclude<DueInput, "terminatedBy">, keyof ADTask>;
 
 /**
- * Whether a correction to the entry that sets an action's due moves the
- * limits that entry gives: it changes a field in {@link DUE_INPUT_FIELDS}
- * that one of the action's own intervals counts from, or it starts or stops
- * ending the action. The date counts for a day interval only, and each
- * counter for an interval in that counter only.
+ * Whether the entry that sets an action's due gives other limits after a
+ * correction than before it: it differs in a field in
+ * {@link DUE_INPUT_FIELDS} that one of the action's own intervals counts
+ * from, or in whether it ends the action. The date counts for a day interval
+ * only, and each counter for an interval in that counter only.
  *
  * @param t - The action.
- * @param before - The entry as it stood.
- * @param after - The correction that replaces it.
+ * @param before - The entry that set the due: the one a correction replaces,
+ *   or the one another entry takes the setting from.
+ * @param after - The entry that sets it now: the correction, or the other
+ *   entry that takes over.
  * @returns True when {@link dueFrom} would give other limits, or give limits
  *   where it gave none. Landings never recorded read as left blank, and an
  *   entry that ends the action differs only by whether it does, not by what
- *   it says ended it.
+ *   it says ended it. It compares the inputs, so unlike `dueFrom` it does not
+ *   throw for an entry that lacks a counter an interval needs.
  */
 export function movesDue(t: ADTask, before: ADCompliance, after: ADCompliance) {
   return DUE_INPUT_FIELDS.some((k) => {
@@ -147,12 +150,14 @@ export function movesDue(t: ADTask, before: ADCompliance, after: ADCompliance) {
 
 /**
  * The due limits an action takes when one of its entries is corrected. They
- * are recalculated only when the correction moves what the action's due is
- * worked out from: the corrected entry sets the due and {@link movesDue}, or
- * another entry takes over the setting. Any other correction leaves all four
- * limits as they are, even ones changed by hand since: one to the setter's
- * evidence or mechanic, or to a date or counter no interval of the action
- * counts from, cannot change the limits {@link dueFrom} gives.
+ * are recalculated only when the entry that sets the due after the correction
+ * would give other limits than the one that set it before ({@link movesDue}),
+ * whether that is the corrected entry or another that takes over the
+ * setting. Any other correction leaves all four limits as they are, even ones
+ * changed by hand since: one to the setter's evidence or mechanic, to a date
+ * or counter no interval of the action counts from, or one that hands the
+ * setting to an entry with the same date and counters the action counts from,
+ * cannot change the limits {@link dueFrom} gives.
  *
  * @param t - The action.
  * @param entries - Its compliance as corrected before this correction, in the
@@ -175,10 +180,9 @@ export function dueAfterCorrection(
 ) {
   const before = dueSettingEntry(entries);
   const after = dueSettingEntry(entries.map((h, i) => (i === at ? entry : h)));
-  if (!after || !hasInterval(t) || after.terminatedBy) return undefined;
-  const takenOver = !before || originalOf(after) !== originalOf(before);
-  const setterMoved = after === entry && movesDue(t, entries[at], entry);
-  if (!takenOver && !setterMoved) return undefined;
+  if (!before || !after || !hasInterval(t) || after.terminatedBy)
+    return undefined;
+  if (!settingMovesDue(t, before, after)) return undefined;
   const missing = missingDueCounters(t, after);
   if (missing.length && after === entry)
     throw new Rejection(MISSING_COUNTER_MESSAGE);
@@ -187,6 +191,15 @@ export function dueAfterCorrection(
       `This correction would make the entry of ${after.date} set the next due, and it lacks the ${listCounters(missing)} the interval needs. Correct that entry first.`,
     );
   return dueFrom(t, after);
+}
+
+// An entry that takes over without a counter its interval needs cannot give
+// limits to compare with the old setter's, so the correction is refused
+// afterwards, not left alone as if nothing moved.
+function settingMovesDue(t: ADTask, before: ADCompliance, after: ADCompliance) {
+  const takesOver = originalOf(after) !== originalOf(before);
+  if (takesOver && missingDueCounters(t, after).length) return true;
+  return movesDue(t, before, after);
 }
 
 // Every correction names its original entry, so the latest one wins.
