@@ -255,8 +255,8 @@ export function parseAdjustment(value: string) {
  * may be corrected below recorded compliance and installation readings: the
  * save changes no inspection, AD, requirement, work order or flight, and each
  * installed component keeps its own usage (ADR-0028). It still refuses to
- * take away the reading an inspection is measured on, because the
- * Inspections screen cannot show one without it.
+ * take away the collective hourmeter reading an installed component or an
+ * inspection is measured on, because neither can be shown without it.
  *
  * @param s - The working snapshot; its programs, aircraft, `management` and
  *   audit are updated.
@@ -278,9 +278,14 @@ export function parseAdjustment(value: string) {
  *   hourmeter reading to use it as the time source."; "Select Flight time log
  *   and enter its reading to use it as the time source."; "Registration
  *   already exists." (any case);
- *   "Aircraft total time must be nonnegative."; then, for an edit, an
- *   InspectionsLeftUnmeasurable naming the inspections the save would leave
- *   without a collective hourmeter reading, with nothing written.
+ *   "Aircraft total time must be nonnegative."; then, for an edit,
+ *   "Collective component tracking requires a helicopter collective hourmeter
+ *   reading." when an installed component tracks time on that meter and the
+ *   aircraft, as stored or as it would be saved, is not a helicopter with a
+ *   reading; then an InspectionsLeftUnmeasurable naming the inspections the
+ *   save would leave without it. Neither writes anything. Where one applies,
+ *   a command that leaves the reading out is refused here; on the server
+ *   JSON drops it and the stored reading is kept, so it saves.
  */
 export function applyFleet(
   s: Snapshot,
