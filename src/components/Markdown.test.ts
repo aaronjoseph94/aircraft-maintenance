@@ -412,6 +412,23 @@ describe("in-app links", () => {
     expect(canOpen).toHaveBeenCalledWith("/inspections?item=abc");
   });
 
+  // The type says boolean, but an async check or a loosely typed one can hand
+  // back anything; only true is a yes, so a person is never shown a link on a
+  // value that merely looks like one.
+  it.each([
+    ["a Promise", () => Promise.resolve(true)],
+    ["a string", () => "yes"],
+    ["a number", () => 1],
+    ["an object", () => ({})],
+    ["an array", () => []],
+    ["undefined", () => undefined],
+    ["null", () => null],
+  ])("show only their words when canOpen returns %s", (_what, canOpen) => {
+    expect(
+      html(SOURCE, { canOpen: canOpen as unknown as MarkdownProps["canOpen"] }),
+    ).toBe('<div class="md"><p>Open Inspections.</p></div>');
+  });
+
   it("are a link in the same tab when canOpen allows the path", () => {
     expect(html(SOURCE, { canOpen: () => true })).toBe(
       '<div class="md"><p>Open <a href="/inspections?item=abc">Inspections</a>.</p></div>',

@@ -56,8 +56,9 @@ export interface MarkdownProps {
   /** Opens an in-app path after a plain click; see `canOpen`. */
   onNavigate?: Navigate;
   /**
-   * Whether this person can open the in-app path. Without it, or when it
-   * returns false, an in-app link shows as its words alone.
+   * Whether this person can open the in-app path. Without it, when it throws,
+   * or when it returns anything but true (a Promise included), an in-app link
+   * shows as its words alone.
    */
   canOpen?: (path: string) => boolean;
 }
@@ -244,10 +245,11 @@ function InAppLinkView(props: InAppLink) {
 
 // `canOpen` is the caller's check. One that throws must not take the whole
 // answer down, and a person who cannot be shown to be allowed must not get a
-// link, so a throw counts as "no".
+// link, so a throw counts as "no", and so does any answer but true (a Promise
+// from an async check is truthy and is not a yes).
 function mayOpen(canOpen: LinkRules["canOpen"], path: string): boolean {
   try {
-    return Boolean(canOpen?.(path));
+    return canOpen?.(path) === true;
   } catch {
     return false;
   }
