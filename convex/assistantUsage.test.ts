@@ -75,6 +75,7 @@ const DAY_MESSAGE =
 const MICROS_PER_DOLLAR = 1_000_000;
 const MAX_QUESTION_LENGTH = 2000;
 const MAX_HISTORY_ANSWER_LENGTH = 4000;
+const EMOJI = "\u{1F600}";
 // Default prices are $4 and $20 a million tokens.
 const COST_1000_IN_100_OUT = 1000 * 4 + 100 * 20;
 
@@ -300,6 +301,11 @@ describe("the earlier turns of a chat", () => {
     ["an empty list", [], []],
     ["one turn", [TURN], [TURN]],
     ["three turns at the limits", THREE_AT_THE_LIMITS, THREE_AT_THE_LIMITS],
+    [
+      "an emoji answer of exactly 4,000 characters",
+      [{ ...TURN, answer: EMOJI.repeat(MAX_HISTORY_ANSWER_LENGTH / 2) }],
+      [{ ...TURN, answer: EMOJI.repeat(MAX_HISTORY_ANSWER_LENGTH / 2) }],
+    ],
   ])(
     "admits %s and hands the action what it takes",
     async (_what, history, taken) => {
@@ -327,6 +333,28 @@ describe("the earlier turns of a chat", () => {
     [
       "an answer of 4,001 characters",
       [{ ...TURN, answer: "a".repeat(MAX_HISTORY_ANSWER_LENGTH + 1) }],
+    ],
+    [
+      "an answer of 3,999 letters and an emoji, 4,001 characters",
+      [
+        {
+          ...TURN,
+          answer: "a".repeat(MAX_HISTORY_ANSWER_LENGTH - 1) + EMOJI,
+        },
+      ],
+    ],
+    [
+      "an answer of 4,000 emoji, 8,000 characters",
+      [{ ...TURN, answer: EMOJI.repeat(MAX_HISTORY_ANSWER_LENGTH) }],
+    ],
+    [
+      "a question of 1,999 letters and an emoji, 2,001 characters",
+      [
+        {
+          ...TURN,
+          question: "q".repeat(MAX_QUESTION_LENGTH - 1) + EMOJI,
+        },
+      ],
     ],
     ["an empty question", [{ ...TURN, question: "" }]],
     ["a whitespace question", [{ ...TURN, question: " \n\t" }]],

@@ -189,6 +189,22 @@ describe("assistantHistorySchema", () => {
     expect(message(history)).toBe(REFUSAL);
   });
 
+  // zod's own .max() counts an emoji once; the request counts it twice.
+  it.each([
+    ["an answer", "answer", MAX_ANSWER],
+    ["a question", "question", MAX_QUESTION],
+  ] as const)(
+    "counts %s in UTF-16 characters: exactly the limit is taken, one more is refused",
+    (_what, field, max) => {
+      const turnWith = (text: string) => [{ ...turn(1), [field]: text }];
+      expect(message(turnWith("a".repeat(max - 2) + EMOJI))).toBeUndefined();
+      expect(message(turnWith(EMOJI.repeat(max / 2)))).toBeUndefined();
+      expect(message(turnWith("a".repeat(max - 1) + EMOJI))).toBe(REFUSAL);
+      expect(message(turnWith(EMOJI.repeat(max / 2 + 1)))).toBe(REFUSAL);
+      expect(message(turnWith(EMOJI.repeat(max)))).toBe(REFUSAL);
+    },
+  );
+
   it("counts the length after trimming, as it does for the question", () => {
     const padded = { question: ` ${"q".repeat(MAX_QUESTION)} `, answer: "A." };
     expect(assistantHistorySchema.parse([padded])[0].question).toBe(

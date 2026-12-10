@@ -3,14 +3,17 @@
  *   server: the earlier turns a question may carry, their limits, and where
  *   an answer came from.
  * Layer: Domain. Pure rules shared by the browser and Convex; no I/O.
- * Dependencies: zod, ./assistantSettings (question length).
+ * Dependencies: zod, ./assistantSettings (question length, text bounds).
  *
  * The chat lives only in the browser's memory and the server stores none of
  * it. A follow-up carries a few earlier turns so "and the next one?" makes
  * sense; every token they add is billed and metered like the question's.
  */
 import { z } from "zod";
-import { ASSISTANT_QUESTION_MAX_LENGTH } from "./assistantSettings";
+import {
+  ASSISTANT_QUESTION_MAX_LENGTH,
+  boundedText,
+} from "./assistantSettings";
 
 /** The most earlier turns a question carries; older ones are dropped. */
 export const ASSISTANT_HISTORY_MAX_TURNS = 3;
@@ -56,9 +59,11 @@ export const ASSISTANT_SOURCES: readonly AssistantSource[] = [
  */
 export const assistantHistorySchema = z
   .array(
+    // A provider answers an empty message with an error, after the question
+    // has been counted, so a blank turn is refused here rather than sent.
     z.object({
-      question: turnText(ASSISTANT_QUESTION_MAX_LENGTH),
-      answer: turnText(ASSISTANT_HISTORY_ANSWER_MAX_LENGTH),
+      question: boundedText(ASSISTANT_QUESTION_MAX_LENGTH, HISTORY_MESSAGE),
+      answer: boundedText(ASSISTANT_HISTORY_ANSWER_MAX_LENGTH, HISTORY_MESSAGE),
     }),
   )
   .max(ASSISTANT_HISTORY_MAX_TURNS, HISTORY_MESSAGE);
@@ -100,12 +105,6 @@ export function recentHistory(
  */
 export function toolSource(toolName: string): AssistantSource {
   return toolName === GUIDE_TOOL ? "guide" : "records";
-}
-
-// A provider answers an empty message with an error, after the question has
-// been counted, so a blank turn is refused here rather than sent.
-function turnText(max: number) {
-  return z.string().trim().min(1, HISTORY_MESSAGE).max(max, HISTORY_MESSAGE);
 }
 
 // A cut through an emoji leaves half of it, which cannot be sent as text.
