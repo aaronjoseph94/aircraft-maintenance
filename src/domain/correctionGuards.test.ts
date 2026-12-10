@@ -1,12 +1,14 @@
 /**
- * Responsibility: Pins that a component baseline is refused below the
- *   recorded compliance of a component requirement or an AD, naming the
- *   record that blocks it, and accepted at exactly that compliance; and that
- *   an aircraft total-time correction below an aircraft AD's recorded
- *   compliance is saved with the AD as recorded.
+ * Responsibility: Pins that a component baseline below the recorded
+ *   compliance of a requirement, an AD or an inspection is saved with that
+ *   compliance as recorded, and listed by complianceAboveBaseline; that it
+ *   still needs its reason and writes its movement entry and change-log row;
+ *   and that an aircraft total-time correction below an aircraft AD's
+ *   recorded compliance is saved with the AD as recorded.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/airworthiness.ts, components.ts, fleet.ts,
- *   management.ts, model.ts, src/data/demo.ts, tests/fixtures/workOrders.ts.
+ * Dependencies: src/domain/airworthiness.ts, baselineReview.ts, components.ts,
+ *   fleet.ts, management.ts, model.ts, src/data/demo.ts,
+ *   tests/fixtures/workOrders.ts.
  */
 import { describe, expect, it } from "vitest";
 import { workOrderComponent } from "../../tests/fixtures/workOrders";
@@ -18,6 +20,7 @@ import {
   type ADCompliance,
 } from "./airworthiness";
 import { requirementSchema, type Component } from "./components";
+import { complianceAboveBaseline } from "./baselineReview";
 import { aircraftInputSchema, applyFleet } from "./fleet";
 import { applyManagement } from "./management";
 import { totalSeconds, type Inspection, type Snapshot } from "./model";
@@ -183,8 +186,13 @@ function storedEngine(s: Snapshot, engine: Component) {
   return s.management!.find((r) => r.uuid === engine.uuid);
 }
 
-describe("Set baseline", () => {
-  it("is refused below a requirement's last compliance, naming it", () => {
+// What the record is left above, as the Set baseline form lists it.
+function listedAbove(s: Snapshot, engine: Component) {
+  return complianceAboveBaseline(s, storedEngine(s, engine) as Component, NOW);
+}
+
+describe("Set baseline below recorded compliance", () => {
+  it("is saved below a requirement's last compliance, which stays as recorded", () => {
     const { s, engine } = engineSnapshot();
     s.management!.push(
       requirement(engine, {
@@ -192,64 +200,61 @@ describe("Set baseline", () => {
         dueSeconds: 580 * HOUR,
       }),
     );
-    expect(() => setBaseline(s, engine, 300)).toThrow(
-      'Baseline would precede the last compliance of requirement "Inspect every 100 h".',
-    );
-    expect(() => setBaseline(s, engine, 480)).not.toThrow();
+    const before = complianceRecords(s);
+    setBaseline(s, engine, 300);
+    expect(storedEngine(s, engine)).toMatchObject({ timeSinceNew: 300 * HOUR });
+    expect(complianceRecords(s)).toEqual(before);
+    expect(listedAbove(s, engine)).toEqual([
+      {
+        kind: "requirement",
+        uuid: "every-100",
+        name: "Inspect every 100 h",
+        measure: "hours",
+      },
+    ]);
   });
 
-  it("is refused below a requirement's last cycles", () => {
+  it("is saved at a requirement's last compliance, with nothing listed", () => {
+    const { s, engine } = engineSnapshot();
+    s.management!.push(requirement(engine, { lastSeconds: 480 * HOUR }));
+    setBaseline(s, engine, 480);
+    expect(listedAbove(s, engine)).toEqual([]);
+  });
+
+  it("is saved below a requirement's last cycles, listed on cycles", () => {
     const { s, engine } = engineSnapshot();
     s.management!.push(requirement(engine, { lastCycles: 395 }));
-    expect(() => setBaseline(s, engine, 490)).toThrow(
-      "Baseline would precede the last compliance of requirement",
-    );
+    setBaseline(s, engine, 490);
+    expect(listedAbove(s, engine)).toMatchObject([
+      { kind: "requirement", measure: "cycles" },
+    ]);
   });
 
-  it("is refused below a component AD's compliance hours, naming the AD", () => {
+  it("is saved below a component AD's compliance hours, listed by its number", () => {
     const { s, engine } = engineSnapshot();
     addCompliedAD(s, engine.uuid, { hours: 480, cycles: 380 });
-    expect(() => setBaseline(s, engine, 300)).toThrow(
-      "Baseline would precede the last compliance of AD 2026-01-01.",
-    );
-    expect(() => setBaseline(s, engine, 480)).not.toThrow();
+    const history = structuredClone(s.airworthiness![0].history);
+    setBaseline(s, engine, 300);
+    expect(s.airworthiness![0].history).toEqual(history);
+    expect(listedAbove(s, engine)).toEqual([
+      {
+        kind: "ad",
+        uuid: s.airworthiness![0].uuid,
+        name: "2026-01-01",
+        measure: "hours",
+      },
+    ]);
   });
 
-  it("ignores AD hours on a component that does not track time", () => {
+  it("does not list AD hours on a component that does not track time", () => {
     const { s, engine } = engineSnapshot();
     addCompliedAD(s, engine.uuid, { hours: 480, cycles: 380 });
     Object.assign(s.management![0], { trackTime: false });
-    expect(() => setBaseline(s, engine, 300)).not.toThrow();
+    setBaseline(s, engine, 300);
+    expect(listedAbove(s, engine)).toEqual([]);
   });
 
-  // Characterizes current behaviour: what a saved baseline writes.
-  it("appends one BASELINE movement and one change-log row holding the component before and after", () => {
-    const { s, engine } = engineSnapshot();
-    const before = structuredClone(storedEngine(s, engine));
-    setBaseline(s, engine, 480);
-    const movements = s.management!.filter(
-      (r) => r.kind === "componentMovement",
-    );
-    expect(movements).toHaveLength(1);
-    expect(movements[0]).toMatchObject({
-      componentUuid: engine.uuid,
-      action: "BASELINE",
-      note: BASELINE_REASON,
-      date: TODAY,
-      timeSinceNew: 480 * HOUR,
-    });
-    expect(s.audit[0]).toMatchObject({
-      action: "component.baseline",
-      entityUuid: engine.uuid,
-      actorId: s.user.id,
-      reason: BASELINE_REASON,
-      before: JSON.stringify(before),
-      after: JSON.stringify(storedEngine(s, engine)),
-    });
-  });
-
-  // Characterizes current behaviour: a baseline at the recorded compliance.
-  it("leaves a requirement, an AD and an inspection as recorded", () => {
+  it("leaves a requirement, an AD and an inspection as recorded, and lists all three", () => {
     const { s, engine } = engineSnapshot();
     s.management!.push(
       requirement(engine, {
@@ -261,17 +266,49 @@ describe("Set baseline", () => {
     addCompliedAD(s, engine.uuid, { hours: 480, cycles: 380 });
     s.inspections = [engineInspection(engine)];
     const before = complianceRecords(s);
-    setBaseline(s, engine, 480);
+    setBaseline(s, engine, 300);
     expect(complianceRecords(s)).toEqual(before);
+    expect(listedAbove(s, engine).map((r) => r.kind)).toEqual([
+      "requirement",
+      "ad",
+      "inspection",
+    ]);
   });
 
-  it("still needs a reason of at least 10 characters, and saves nothing without one", () => {
+  it("still needs a reason of at least 10 characters below the compliance", () => {
     const { s, engine } = engineSnapshot();
+    s.management!.push(requirement(engine, { lastSeconds: 480 * HOUR }));
     const before = structuredClone({ m: s.management, a: s.audit });
-    expect(() => setBaseline(s, engine, 480, "Too short")).toThrow(
+    expect(() => setBaseline(s, engine, 300, "Too short")).toThrow(
       "Provide a baseline source or reason of at least 10 characters.",
     );
     expect({ m: s.management, a: s.audit }).toEqual(before);
+  });
+
+  it("writes its movement entry and change-log row below the compliance too", () => {
+    const { s, engine } = engineSnapshot();
+    s.management!.push(requirement(engine, { lastSeconds: 480 * HOUR }));
+    const before = structuredClone(storedEngine(s, engine));
+    setBaseline(s, engine, 300);
+    const [entry, ...rest] = s.management!.filter(
+      (r) => r.kind === "componentMovement",
+    );
+    expect(rest).toEqual([]);
+    expect(entry).toMatchObject({
+      componentUuid: engine.uuid,
+      action: "BASELINE",
+      note: BASELINE_REASON,
+      date: TODAY,
+      timeSinceNew: 300 * HOUR,
+    });
+    expect(s.audit[0]).toMatchObject({
+      action: "component.baseline",
+      entityUuid: engine.uuid,
+      actorId: s.user.id,
+      reason: BASELINE_REASON,
+      before: JSON.stringify(before),
+      after: JSON.stringify(storedEngine(s, engine)),
+    });
   });
 });
 
