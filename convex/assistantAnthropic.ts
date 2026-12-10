@@ -29,6 +29,7 @@ import {
   isOversizeTurn,
   isTokenCount,
   meteredUsage,
+  openingMessages,
   providerFailure,
   unusableTurn,
   type AssistantConversation,
@@ -76,9 +77,7 @@ export function anthropicConversation(
     logLevel: "off",
   });
   const tools = start.tools.map(toAnthropicTool);
-  const messages: BetaMessageParam[] = [
-    { role: "user", content: start.question },
-  ];
+  const messages: BetaMessageParam[] = openingMessages(start);
   return {
     async next(allowTools) {
       const body = requestBody(start, tools, messages, allowTools);

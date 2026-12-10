@@ -17,6 +17,7 @@ import {
   ASSISTANT_REQUEST_TIMEOUT_MS,
   isOversizeTurn,
   meteredUsage,
+  openingMessages,
   providerFailure,
   unusableTurn,
   type AssistantConversation,
@@ -92,7 +93,7 @@ export function openAiConversation(
   }));
   const messages: ChatMessage[] = [
     { role: "system", content: start.system },
-    { role: "user", content: start.question },
+    ...openingMessages(start),
   ];
   return {
     async next(allowTools) {
