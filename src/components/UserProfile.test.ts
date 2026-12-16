@@ -3,7 +3,7 @@
  *   user form shows, and what saving it sends to the backend.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/UserProfile.tsx, react-dom/server,
- *   src/data/demo.ts (seed).
+ *   src/data/demo.ts (seed), tests/fixtures/retiredBoardGroups.ts.
  */
 // @vitest-environment node
 import { createElement as h } from "react";
@@ -11,6 +11,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import type { Member, Snapshot } from "../domain/model";
+import {
+  RETIRED_BOARD_KINDS,
+  retiredBoardGroup,
+} from "../../tests/fixtures/retiredBoardGroups";
 import { MyCertifications, UserProfileForm } from "./UserProfile";
 
 const workspace = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
@@ -102,6 +106,27 @@ describe("access and certification fields", () => {
   it("says when a program has no permission groups", () => {
     snapshot.groups = [];
     expect(render(other())).toContain("No permission groups are available.");
+  });
+
+  // ADR-0026: the form where an administrator ticks a person's groups must
+  // not say a stored board group reads or administers anything.
+  it.each(RETIRED_BOARD_KINDS)(
+    "lists retired board group %s as granting no access, never its stored permissions",
+    (kind) => {
+      const program = snapshot.programs![0];
+      const retired = retiredBoardGroup(kind, program.uuid, "any-aircraft");
+      snapshot.groups = [retired];
+      const html = render(other());
+      expect(html).toContain(
+        `${retired.name} (Retired board group: no access)`,
+      );
+      expect(html).not.toContain(`${retired.name} ·`);
+    },
+  );
+
+  it("still lists an ordinary group with its permissions", () => {
+    const html = render(other());
+    expect(html).toContain("Pilots · read, flight, discrepancy");
   });
 
   it("keeps a legacy license visible until certifications are saved", () => {

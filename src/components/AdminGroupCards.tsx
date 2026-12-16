@@ -15,7 +15,12 @@ import {
   groupAircraftNames,
 } from "../domain/adminOverview";
 import { groupAircraftLabel, listsAllAircraft } from "../domain/groupAircraft";
-import type { Aircraft, Group, Member } from "../domain/model";
+import {
+  RETIRED_BOARD_LABEL,
+  type Aircraft,
+  type Group,
+  type Member,
+} from "../domain/model";
 import { Pager, usePagedList } from "./DataTable";
 import { DeleteGroupButton } from "./DeleteGroupButton";
 import { IconTile, StatusPill } from "./design";
@@ -36,7 +41,7 @@ const OWNER: Kind = {
 // A board group stored before board groups were retired (ADR-0026): it grants
 // nothing and cannot be edited, so the card says so and offers only Delete.
 const RETIRED_BOARD: Kind = {
-  pill: "Retired board group: no access",
+  pill: RETIRED_BOARD_LABEL,
   means: "Members get nothing from this group. Delete it.",
   retired: true,
 };
