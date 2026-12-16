@@ -1,6 +1,6 @@
 # Aircraft maintenance records
 
-An installable web app that keeps the maintenance and status records an FAA-regulated operator must hold under 14 CFR Part 91, and runs the daily work that produces them: flights, discrepancies, inspections, work orders, parts and airworthiness directives. It is for the pilots, mechanics and inspectors, program administrators, aircraft owners and board members of one organization. Pilots can log flights and report problems with no signal, and because the records are safety-critical, the change log is append-only and every correction keeps the original with a reason.
+An installable web app that keeps the maintenance and status records an FAA-regulated operator must hold under 14 CFR Part 91, and runs the daily work that produces them: flights, discrepancies, inspections, work orders, parts and airworthiness directives. It is for the pilots, mechanics and inspectors, program administrators and aircraft owners of one organization. Pilots can log flights and report problems with no signal, and because the records are safety-critical, the change log is append-only and every correction keeps the original with a reason.
 
 <p align="center">
   <img src="docs/images/overview.png" alt="The Overview on a desktop: the sidebar grouped under Fly and Maintain, and three demo aircraft cards, each with its status, OK to fly line, meter readings and the next inspection due" width="880">
@@ -58,7 +58,7 @@ A completed work order produces unsigned 14 CFR 43.9 or 43.11 wording, as text o
 
 ### Give an aircraft's owner a read-only portal
 
-The **owner portal** shows an owner their aircraft's totals, what falls due next, open discrepancies and recently completed work, read-only ([owner portal](docs/wiki/Owner-and-Board.md#owner-portal)).
+The **owner portal** shows an owner their aircraft's totals, what falls due next, open discrepancies and recently completed work, read-only ([owner portal](docs/wiki/Owner-Portal.md)).
 
 <img src="docs/wiki/images/owner-portal.png" alt="The owner portal's Your aircraft page: N206DF with its status, total time, cycles and landings, what is due next, open discrepancies and recently completed work" width="720">
 

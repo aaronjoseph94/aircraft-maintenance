@@ -1,6 +1,6 @@
 # Features by who uses them
 
-> **In short.** Every feature, grouped by the people who use it: pilots, mechanics and inspectors, program administrators, and owners and board members, with a link to the page that holds its rules. The [handbook's feature table](handbook/2-how-it-works/features.md) lists the same features one line each.
+> **In short.** Every feature, grouped by the people who use it: pilots, mechanics and inspectors, program administrators, and aircraft owners, with a link to the page that holds its rules. The [handbook's feature table](handbook/2-how-it-works/features.md) lists the same features one line each.
 
 <p align="center">
   <img src="previews/mobile.png" alt="The Overview on a phone, with the fleet counts and the bottom tab bar around the Log flight button" width="260">
@@ -10,9 +10,9 @@
 
 ## Everyone
 
-- **Change your own password** in Settings → My account: the current password, then a new one. Other devices sign out and alerts turn off on every device. A system administrator resets a forgotten one, and owners and board members, who have no Settings page, ask one ([sign-in](handbook/2-how-it-works/how-it-works.md#sign-in), [ADR-0009](adr/0009-password-for-everyone-plus-google-and-microsoft.md#amendment-2026-12-06-people-change-their-own-password)).
-- **Ask AI**, the speech-bubble button in the top bar: search the records on your device as you type and, when a system administrator has switched it on, ask a question that the customer's provider answers from the user guide and your own records. It only reads, answers can be wrong, and nothing is saved; each person may ask 20 questions an hour and 100 a day, under a monthly cap set in Settings → System. Owners and board members can search but not ask ([Ask AI](wiki/Ask-AI.md), [ADR-0024](adr/0024-ask-ai-sends-questions-to-an-outside-provider.md)).
-- **Connect an AI tool (MCP)** in Settings → My account: make a token so an AI tool on your computer can read your records, read only, as you and in the Flight Program you have selected. It is shown once, lasts 90 days, can be revoked, and stops when you change your password. Off until a system administrator allows it; owners and board members have no Settings page, so they make none ([Connecting an AI tool](wiki/Connecting-an-AI-Tool.md), [ADR-0025](adr/0025-read-only-mcp-server-with-personal-access-tokens.md)).
+- **Change your own password** in Settings → My account: the current password, then a new one. Other devices sign out and alerts turn off on every device. A system administrator resets a forgotten one, and owners, who have no Settings page, ask one ([sign-in](handbook/2-how-it-works/how-it-works.md#sign-in), [ADR-0009](adr/0009-password-for-everyone-plus-google-and-microsoft.md#amendment-2026-12-06-people-change-their-own-password)).
+- **Ask AI**, the speech-bubble button in the top bar: search the records on your device as you type and, when a system administrator has switched it on, ask a question that the customer's provider answers from the user guide and your own records. It only reads, answers can be wrong, and nothing is saved; each person may ask 20 questions an hour and 100 a day, under a monthly cap set in Settings → System. Owners can search but not ask ([Ask AI](wiki/Ask-AI.md), [ADR-0024](adr/0024-ask-ai-sends-questions-to-an-outside-provider.md)).
+- **Connect an AI tool (MCP)** in Settings → My account: make a token so an AI tool on your computer can read your records, read only, as you and in the Flight Program you have selected. It is shown once, lasts 90 days, can be revoked, and stops when you change your password. Off until a system administrator allows it; owners have no Settings page, so they make none ([Connecting an AI tool](wiki/Connecting-an-AI-Tool.md), [ADR-0025](adr/0025-read-only-mcp-server-with-personal-access-tokens.md)).
 
 ## Pilots
 
@@ -52,11 +52,9 @@
 - **Addresses**: saved shipping addresses and address lookup ([saved addresses](saved-addresses.md), [addresses](address-verification.md)).
 - **AI tool connections switch**: the **Allow MCP connections** switch under Settings → System, for system administrators. It is off until turned on, turning it off refuses every request at once without revoking a token, and each change is in the change log ([ADR-0025](adr/0025-read-only-mcp-server-with-personal-access-tokens.md)).
 
-## Owners and board members
+## Owners
 
-- **Owner portal**: a reduced, read-only view of the aircraft an owner group names ([Flight Program access](flight-program-access.md)).
-- **Board view**: a read-only fleet summary with a PDF to take to the meeting ([board view](board-view.md)).
-- A member who holds both an owner group and a board group sees those two views side by side, never the full workspace.
+- **Owner portal**: a reduced, read-only view of the aircraft an owner group names ([Flight Program access](flight-program-access.md)). There is no board view; a board group saved before it was retired grants nothing ([Administration](wiki/Administration.md#retired-board-groups)).
 
 ## The look
 

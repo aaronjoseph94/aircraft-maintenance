@@ -1,9 +1,9 @@
-# Owner and board member guide
+# Owner portal guide
 
 [User guide](Home.md)
 
-**What this is for:** owners and board members get a read-only view of the
-fleet. You can look and download. You cannot change anything.
+**What this is for:** aircraft owners get a read-only view of their aircraft.
+You can look and download. You cannot change anything.
 
 **Example:** Sam Rivera owns N206DF. Before a trip, Sam opens the owner
 portal to see if the aircraft is airworthy and what is due next.
@@ -11,13 +11,16 @@ portal to see if the aircraft is airworthy and what is due next.
 | You are in                | You see                                              |
 | ------------------------- | ---------------------------------------------------- |
 | An aircraft owner group   | The **owner portal**, for the aircraft the group has |
-| A board group             | The **board view**, for the whole program            |
-| Both                      | The owner portal, and **Board view** in the menu     |
 | An ordinary group as well | The full workspace instead                           |
+
+Board groups no longer give a view. A board group saved before they were
+retired gives nothing, and a person who needs to read a whole Flight Program is
+added to a group with real permissions
+([Administration](Administration.md#retired-board-groups)).
 
 There is no Settings page. Ask your administrator to change your name,
 email, password or access. If you try a change, the app says "Aircraft owner
-access is read-only." or "Board access is read-only."
+access is read-only."
 
 **About these records**, linked at the foot of every page, says who keeps the
 records and which time zone dates are counted in, with each change to it and
@@ -47,22 +50,6 @@ Two buttons save a PDF: **Export status sheet** and **AD compliance
 report**. The portal does not show flights, logbook photos or the change
 history.
 
-## Board view
-
-1. Open **Board view**. It opens on **Fleet summary**.
-2. Check the tiles: Airworthy, Due soon, Setup incomplete, Grounded and
-   Overdue items.
-3. Check **Due in the next 30 days**, worst first.
-4. Choose **Download board summary (PDF)** to take to a meeting.
-
-| Section         | Shows                                                                         |
-| --------------- | ----------------------------------------------------------------------------- |
-| Aircraft        | Status, overdue and due-soon counts, open discrepancies, spend against budget |
-| Off-site backup | When the newest backup was made                                               |
-
-The board sees cost totals only. It never sees prices, vendors, invoices,
-flights, people, files or problem descriptions.
-
 ## What you'll see afterwards
 
 A PDF in your downloads. It matches the screen at that moment.
@@ -71,8 +58,7 @@ A PDF in your downloads. It matches the screen at that moment.
 
 - Your aircraft is missing: your group has no aircraft yet. Ask your
   administrator.
-- "No off-site backup has been recorded yet.": tell your administrator.
 - A status reads "Setup incomplete": the aircraft's history is not fully
   loaded. The app never treats missing data as ready to fly.
 
-Both views show recorded status only. They are not a maintenance release.
+The portal shows recorded status only. It is not a maintenance release.

@@ -60,12 +60,12 @@ The few rules that matter most, by who you are. Each links to the page with the 
 - **A lost device:** a system administrator resets that user's password; lock or erase the device remotely if you can; tell your administrator, who tells the vendor ([incident runbook](../../runbooks/incident-response.md#lost-or-stolen-device)).
 - **Transfers between programs** are for system administrators, need a reason, and leave cost records with the program that paid ([Flight Program access](../../flight-program-access.md#explicit-transfers)).
 
-## Owners and board members
+## Aircraft owners
 
-- **Your view is read-only** and shows recorded status only. It is not a maintenance release ([board view](../../board-view.md)).
+- **Your view is read-only** and shows recorded status only. It is not a maintenance release ([owner portal](../../wiki/Owner-Portal.md)).
 - **Owners** see their aircraft's status records, current Form 337 copies and recent completed work.
-- **Board members** see fleet status, what falls due, open problem reports, spend against budget and the last backup, with a PDF for meetings.
-- **Questions about a record** go to the Flight Program administrator; owners and board members cannot correct it.
+- **Someone who needs to read a whole Flight Program** is added to a group with real permissions, such as Observers. There is no board view: a board group saved before it was retired gives nothing ([Administration](../../wiki/Administration.md#retired-board-groups)).
+- **Questions about a record** go to the Flight Program administrator; owners cannot correct it.
 
 ## The install's administrator
 

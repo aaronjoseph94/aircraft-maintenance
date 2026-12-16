@@ -8,8 +8,8 @@
 **Example:** Jordan Lee turns on **Larger text** for gloved hands, and Alex
 Morgan stores the program's labor rate.
 
-Each section shows only to those allowed to change it. Owners and board
-members have no Settings page.
+Each section shows only to those allowed to change it. Owners have no
+Settings page.
 
 On a wide screen the sections are listed down the left, stay in view while
 you scroll and mark the section you are reading; on a narrower one they are a
@@ -84,14 +84,14 @@ These settings stay on this device and do not follow your account.
 
 Install-wide settings every Flight Program shares.
 
-| Item              | Does                                                                                                                                                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Getting started   | Every setup step and whether it is done, each linking to where it is done; **Hide from the overview** or **Show on the overview** for the whole install                                    |
-| Details           | The organization's name, short name, address with contact, website and certificate number (**Save details**)                                                                               |
-| Look              | The install's accent color, chosen from six presets with a preview (**Save accent color**), and its logo, icons and default aircraft photo ([Look](../organization.md#look))               |
-| Flight types      | What the flight form offers as **Type of operation**: **Add a flight type**, **Make default**, move up or down, **Retire…** and **Restore**                                                |
-| Records time zone | The calendar the server keeps for overdue alerts, new work order and job card number years, board quarters and exports: **Change time zone**, or **Keep this time zone** while unconfirmed |
-| Privacy and terms | Each text's current version, date and publisher; **Edit privacy notice** and **Edit terms of use** open the editor, which publishes the next version (**Publish version N**)               |
+| Item              | Does                                                                                                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Getting started   | Every setup step and whether it is done, each linking to where it is done; **Hide from the overview** or **Show on the overview** for the whole install                      |
+| Details           | The organization's name, short name, address with contact, website and certificate number (**Save details**)                                                                 |
+| Look              | The install's accent color, chosen from six presets with a preview (**Save accent color**), and its logo, icons and default aircraft photo ([Look](../organization.md#look)) |
+| Flight types      | What the flight form offers as **Type of operation**: **Add a flight type**, **Make default**, move up or down, **Retire…** and **Restore**                                  |
+| Records time zone | The calendar the server keeps for overdue alerts, new work order and job card number years and exports: **Change time zone**, or **Keep this time zone** while unconfirmed   |
+| Privacy and terms | Each text's current version, date and publisher; **Edit privacy notice** and **Edit terms of use** open the editor, which publishes the next version (**Publish version N**) |
 
 Getting started is checked from the server when the block opens and after
 each hide or show, so it needs a connection; a change saved in another block

@@ -109,19 +109,20 @@ monthly budget below.
 ### Who can ask
 
 People who may read the active Flight Program, and system administrators.
-Aircraft owners and board members can search but not ask: asking sends record
-text out, and their access is read-only. Asking needs a connection, and a
+Aircraft owners can search but not ask: asking sends record text out, and
+their access is read-only. A member whose only group is a retired board group
+has no read access, so they cannot ask either. Asking needs a connection, and a
 system administrator must have switched Ask AI on with the provider's key.
 Anyone who may ask can learn that Ask AI is on and which provider it uses, and
-nothing more about how it is set up. The server tells an aircraft owner or a
-board member that it is off.
+nothing more about how it is set up. The server tells an aircraft owner, or
+a member without read access, that it is off.
 
 ### Messages
 
 | Message                                                                                                  | Why                                                           |
 | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | "Ask AI needs a connection and a provider key from a system administrator. Search still works."          | You are offline or in the demo                                |
-| "Ask AI is not available with your access. Search still works."                                          | An owner's portal, a board view, or no read permission        |
+| "Ask AI is not available with your access. Search still works."                                          | An owner's portal, or no read permission                      |
 | "Ask AI is not set up. A system administrator can switch it on in Settings → System."                    | It is off, or has no key for the chosen provider              |
 | "You've asked Ask AI 20 questions this hour. Try again later."                                           | The hourly limit                                              |
 | "You've asked Ask AI 100 questions today. Try again tomorrow."                                           | The daily limit                                               |

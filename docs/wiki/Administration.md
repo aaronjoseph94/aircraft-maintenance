@@ -133,22 +133,22 @@ became empty. **Edit group** and choose aircraft or all aircraft to clear it.
 
 ## Retired board groups
 
-The board view and board member groups were retired on 10 Dec 2026. A board
-group saved before then is still listed under **Permission groups**, marked
-**Retired board group: no access**, with the line "Members get nothing from
-this group. Delete it." and **Can: Nothing**. It gives its members no screen,
-no record, no aircraft, no alert email, no flight tracking and no Ask AI. A
-member whose only group it was belongs to no Flight Program and sees an empty
-workspace; a member who also holds another group keeps exactly what that group
-gives. Their account, password and Settings stay as they were.
+Board groups, and the fleet summary they once gave, were retired in December 2026. A board group saved before then is still listed under **Permission
+groups**, marked **Retired board group: no access**, with the line "Members get
+nothing from this group. Delete it." and **Can: Nothing**. It gives its members
+no screen, no record, no aircraft, no alert email, no flight tracking and no
+Ask AI. A member whose only group it was belongs to no Flight Program and sees
+an empty workspace; a member who also holds another group keeps exactly what
+that group gives. Their account, password and Settings stay as they were.
 
 A retired board group cannot be edited, and no new one can be made: the form
-has no board role, and an out-of-date app that tries to save one is refused
-with "Board groups are no longer available." Delete it: **Delete group** lists
-who is in it first, and the deletion is recorded in **Change history** like any
-other. Nothing is converted for you. Give each person who still needs to see
-the fleet an ordinary group (for example **Observers**) or an aircraft owner
-group.
+has no board role. An out-of-date app that tries to save one is refused with
+"Board groups are no longer available.", and an edit of a stored one with
+"Board groups no longer grant access. Delete this group instead of editing
+it." Delete it: **Delete group** lists who is in it first, and the deletion is
+recorded in **Change history** like any other. Nothing is converted for you.
+Give each person who still needs to see the fleet an ordinary group (for
+example **Observers**) or an aircraft owner group.
 
 ## Aircraft
 
