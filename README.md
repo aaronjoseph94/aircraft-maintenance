@@ -146,7 +146,7 @@ Some settings are set on the Convex deployment, not in the app's **Settings** pa
 | `RECORDS_TIME_ZONE`                                      | Read only until the records time zone is saved in Settings → Organization (an IANA name). Default `America/New_York` (US Eastern) | [Monitoring runbook](docs/runbooks/monitoring.md#alerts-by-email-and-on-devices) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Urgent alerts on devices (Web Push)                                                                                               | [Monitoring runbook](docs/runbooks/monitoring.md#alerts-by-email-and-on-devices) |
 
-In the app, **Settings → System** shows which of these features are on (Deployment status) and holds the FAA and Geoapify keys, the deployment's expiring dates, the off-site backup status and a partial CSV extract (not a backup); **Settings → Flight Program** holds each program's details, labor rate, expiring dates, Aircraft Spruce account and partial CSV extract.
+In the app, **Settings → System** shows which of these features are on (Deployment status) and holds the FAA and Geoapify keys, the deployment's expiring dates, the off-site backup status and a partial CSV extract (not a backup); **Settings → Flight Program** holds each program's details, labor rate, expiring dates, Aircraft Spruce account and partial CSV extract. **Settings → AI** holds the Ask AI settings and the **Allow MCP connections** switch for system administrators, and each person's AI tool connections.
 
 ## Setting up a customer install
 
