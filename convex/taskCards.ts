@@ -68,7 +68,7 @@ import {
   type TaskLink,
 } from "../src/domain/taskCards";
 
-const NO_OPEN_CARD =
+const NO_EVIDENCE_ACCESS =
   "Maintenance access to this aircraft and an unarchived job card are required.";
 const NO_EVIDENCE = "Evidence not found.";
 
@@ -136,8 +136,10 @@ const category = v.union(
  * or canceled card takes evidence (ADR-0028).
  *
  * @returns The caller's user id.
- * @throws {ConvexError} "Maintenance access to this aircraft and an unarchived job card are required." for a missing or archived card; the refusals of checkContext
- *   and authorized.
+ * @throws {ConvexError} NO_EVIDENCE_ACCESS ("Maintenance access to this
+ *   aircraft and an unarchived job card are required.") for a missing or
+ *   archived card, and for a caller without maintenance access; the refusals
+ *   of checkContext and authorized.
  */
 export const checkUpload = internalQuery({
   args: fileArgs,
@@ -145,7 +147,7 @@ export const checkUpload = internalQuery({
     const state = await checkContext(ctx, args.programUuid);
     const s = await withCard(ctx, state, args.taskCardUuid);
     const t = s.taskCards.find((t) => t.uuid === args.taskCardUuid);
-    if (!t || !taskWritable(s, t)) throw new ConvexError(NO_OPEN_CARD);
+    if (!t || !taskWritable(s, t)) throw new ConvexError(NO_EVIDENCE_ACCESS);
     return (await authorized(ctx, t.aircraftUuid, "maintenance", s))._id;
   },
 });
@@ -154,8 +156,10 @@ export const checkUpload = internalQuery({
  * card's signoffs and sets a completed card back to Ready, so the card is
  * saved with a new version and a "taskCard.evidence" change-log row.
  *
- * @throws {ConvexError} "Maintenance access to this aircraft and an unarchived job card are required." for a missing or archived card; the attachment limit;
- *   checkContext's refusals.
+ * @throws {ConvexError} NO_EVIDENCE_ACCESS ("Maintenance access to this
+ *   aircraft and an unarchived job card are required.") for a missing or
+ *   archived card, and for a caller without maintenance access; the
+ *   attachment limit; checkContext's refusals.
  */
 export const finishUpload = internalMutation({
   args: {
@@ -169,7 +173,7 @@ export const finishUpload = internalMutation({
     const state = await checkContext(ctx, args.programUuid);
     const s = await withCard(ctx, state, args.taskCardUuid);
     const t = s.taskCards.find((t) => t.uuid === args.taskCardUuid);
-    if (!t || !taskWritable(s, t)) throw new ConvexError(NO_OPEN_CARD);
+    if (!t || !taskWritable(s, t)) throw new ConvexError(NO_EVIDENCE_ACCESS);
     assertAttachmentRoom(
       await ctx.db
         .query("taskEvidence")
