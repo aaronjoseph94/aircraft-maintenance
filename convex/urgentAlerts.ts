@@ -44,7 +44,7 @@ import {
 } from "./alerts";
 import { loadMailerSettings } from "./emailSettings";
 import { createMailer, type MailerSettings } from "./mailer";
-import { programUsers } from "./memberships";
+import { activeReadersOf } from "./memberships";
 import { readVapidKeys } from "./pushSubscriptions";
 import { recordsZone } from "./recordsZone";
 import { consume, DAY, HOUR, MINUTE, refund } from "./rateLimits";
@@ -482,12 +482,12 @@ async function reserveDaily(ctx: MutationCtx, key: string, limit: number) {
   }
 }
 
-// A program counts once an active member holds one of its groups: only they
-// can be emailed, and an empty program's share would sit unused.
+// A program counts once an active member holds a group that reads it: only
+// they can be emailed, and an empty program's share would sit unused.
 async function activeProgramCount(ctx: QueryCtx) {
   let count = 0;
   for (const program of await ctx.db.query("programs").collect())
-    if ((await programUsers(ctx, program.uuid)).some((u) => u.active)) count++;
+    if ((await activeReadersOf(ctx, program.uuid)).length) count++;
   return count;
 }
 
