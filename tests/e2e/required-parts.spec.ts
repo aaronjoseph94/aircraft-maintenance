@@ -94,6 +94,65 @@ test("unifies saved required parts with recurring requests, work-order occurrenc
   ).toBeVisible();
 });
 
+const DESKTOP = { width: 1440, height: 900 };
+const NO_FILL = "rgba(0, 0, 0, 0)";
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`an inspection's parts panel turns to the card colour with its hovered row, in the ${colorScheme} theme`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+    await page.goto("/inspections");
+    // The device copy exists only once the page has rendered.
+    await expect(
+      page.getByRole("heading", { name: "Inspections", exact: true }),
+    ).toBeVisible();
+    const fixture = partsFixture();
+    fixture.inspections[0].requiredParts = [neededPart];
+    await storeFixture(page, fixture);
+    await page.reload();
+    const row = page
+      .getByRole("row")
+      .filter({ hasText: "100-hour inspection" })
+      .filter({ hasText: "N206DF" });
+    const panel = row.locator(".mx-insp-parts > .parts-availability");
+    const line = panel.locator(".parts-table tbody tr").first();
+    await expect(line).toBeVisible();
+    const read = () =>
+      row.evaluate((target) => {
+        const probe = document.createElement("i");
+        probe.style.background = "var(--surface)";
+        document.body.append(probe);
+        const surface = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        const fill = (el: Element | null) =>
+          el ? getComputedStyle(el).backgroundColor : "missing";
+        return {
+          surface,
+          row: fill(target.querySelector("td")),
+          panel: fill(
+            target.querySelector(".mx-insp-parts > .parts-availability"),
+          ),
+          line: fill(target.querySelector(".parts-table tbody tr > td")),
+        };
+      });
+    await page.mouse.move(0, 0);
+    await expect.poll(async () => (await read()).row).toBe(NO_FILL);
+    const resting = await read();
+    expect(resting.panel).not.toBe(resting.surface);
+    // Hovering a parts line hovers its row too.
+    await line.hover();
+    await expect.poll(async () => (await read()).panel).toBe(resting.surface);
+    const hovered = await read();
+    expect(hovered.row).not.toBe(NO_FILL);
+    expect(hovered.line).toBe(NO_FILL);
+    await page.mouse.move(0, 0);
+    await expect.poll(async () => (await read()).panel).toBe(resting.panel);
+  });
+}
+
 /**
  * The parts fixture with FILTER-1 required by N206DF's 100-hour inspection,
  * a recurring AD task, and an open work order performing both.
