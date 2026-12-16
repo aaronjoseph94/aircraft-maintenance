@@ -247,7 +247,11 @@ test("focus moves to the next group, then to the heading, as groups are deleted"
   await groupsTab(page);
   const cards = page.locator(".adm-group");
   expect(await cards.count()).toBeGreaterThan(1);
+  // The line is on the page from the start, empty, so a screen reader is
+  // already watching it when the first deletion sets its text.
   const status = page.locator("#group-deleted-announcer");
+  await expect(status).toHaveCount(1);
+  await expect(status).toHaveText("");
   while ((await cards.count()) > 1) {
     const name = await cards.first().locator(".adm-group-name").innerText();
     await deleteFirstGroup(page);
@@ -275,6 +279,15 @@ test("focus moves to the next group, then to the heading, as groups are deleted"
       ),
     )
     .toBe(true);
+  // Leaving Administration takes the line, and its last message, with it.
+  await page
+    .getByRole("link", { name: "Overview", exact: true })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Fleet overview" }),
+  ).toBeVisible();
+  await expect(status).toHaveCount(0);
 });
 
 // A deletion the server refuses (its members changed since the preview)
@@ -325,7 +338,7 @@ test("a refused deletion keeps the group, the focus and the silence", async ({
   await expect(
     page.locator(".adm-group").filter({ hasText: name }),
   ).toHaveCount(1);
-  await expect(page.locator("#group-deleted-announcer")).toHaveCount(0);
+  await expect(page.locator("#group-deleted-announcer")).toHaveText("");
 });
 
 async function deleteFirstGroup(page: Page) {

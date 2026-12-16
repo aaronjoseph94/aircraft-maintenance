@@ -13,7 +13,7 @@
  */
 import { AdminOverview } from "./AdminOverview";
 import { AircraftAccessTable } from "./AdminAircraftAccess";
-import { GroupCards } from "./AdminGroupCards";
+import { DeletionAnnouncer, GroupCards } from "./AdminGroupCards";
 import { PeopleTable, PeopleToolbar, usePeopleView } from "./AdminPeople";
 import { CertificateApprovals } from "./CertificateApprovals";
 import { Link } from "@tanstack/react-router";
@@ -125,6 +125,7 @@ export function ProgramUsers() {
   const props = { roster: programRoster(s!), enabled, dialogs };
   return (
     <div className="adm-page">
+      <DeletionAnnouncer />
       <AdministrationHeader {...props} />
       <ConnectionNotices enabled={enabled} demo={demo} />
       <AdminOverview

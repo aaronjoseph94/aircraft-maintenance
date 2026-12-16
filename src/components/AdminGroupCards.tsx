@@ -264,21 +264,27 @@ function useFocusAfterDeletion(items: readonly Group[]) {
   };
 }
 
-// The status line lives on the page, not in the list: the list unmounts when
-// its last card is deleted, and an unchanged line is not read again, so it is
-// emptied first and set a moment later.
-function announce(text: string) {
-  let line = document.getElementById(ANNOUNCER_ID);
-  if (!line) {
-    line = document.createElement("p");
-    line.id = ANNOUNCER_ID;
-    line.className = "sr-only";
-    line.setAttribute("role", "status");
-    document.body.append(line);
-  }
-  line.textContent = "";
-  window.setTimeout(() => (line.textContent = text), ANNOUNCE_DELAY_MS);
+/**
+ * The status line that says which permission group was deleted. Render it
+ * once, empty, with the Administration page: a live region added just before
+ * its text is often not spoken, and one left on the body would keep a stale
+ * message after the person leaves.
+ */
+export function DeletionAnnouncer() {
+  return <p id={ANNOUNCER_ID} className="sr-only" role="status" />;
 }
+
+// An unchanged line is not read again, so it is emptied first and set a
+// moment later. Nothing is said when the page that holds the line is gone.
+function announce(text: string) {
+  const line = document.getElementById(ANNOUNCER_ID);
+  if (!line) return;
+  line.textContent = "";
+  window.setTimeout(() => {
+    if (line.isConnected) line.textContent = text;
+  }, ANNOUNCE_DELAY_MS);
+}
+
 function focusCardAt(root: HTMLElement | null, p: PendingDeletion) {
   const cards = root?.querySelectorAll<HTMLElement>("article.adm-group");
   const card = cards?.[Math.min(p.index, cards.length - 1)];
