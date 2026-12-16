@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins what the Set baseline caution says: nothing for no
- *   records, each name with its sentence, the first five then a count, and no
- *   live region.
+ *   records, each name with its sentence, the first five then a count, and
+ *   that it sits in a status region that is present even when empty.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/BaselineReviewNotice.tsx,
  *   src/domain/baselineReview.ts (type), react-dom/server.
@@ -29,7 +29,7 @@ const sentence = (names: string) =>
 
 describe("BaselineReviewNotice", () => {
   it("shows nothing when no recorded compliance is above the baseline", () => {
-    expect(render(0)).toBe("");
+    expect(render(0)).toBe('<div role="status"></div>');
   });
   it("names each record, comma separated, in the order given", () => {
     expect(render(2)).toContain(sentence("Item 1, Item 2"));
@@ -41,9 +41,9 @@ describe("BaselineReviewNotice", () => {
   ])("with %i records names %s", (count, names) => {
     expect(render(count)).toContain(sentence(names));
   });
-  it("is a plain caution, not a live region", () => {
+  it("is announced: the caution is inside a status region", () => {
     const html = render(1);
     expect(html).toContain("ds-tone-warn");
-    expect(html).not.toContain("role=");
+    expect(html.startsWith('<div role="status">')).toBe(true);
   });
 });

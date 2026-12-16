@@ -8,8 +8,8 @@
  *
  * The notice is advice only: saving never changes the records it names, so
  * the person is told to review them afterwards (ADR-0028 "Component
- * baseline"). It sets no live region, because it is rewritten on every
- * keystroke.
+ * baseline"). It sits in a status region that is always present, so the text
+ * arriving in it is announced to a screen-reader user typing a reading.
  */
 import { Warning } from "@phosphor-icons/react";
 import type { ComplianceAboveBaseline } from "../domain/baselineReview";
@@ -24,21 +24,23 @@ const MAX_NAMED_IN_NOTICE = 5;
  *
  * @param props.above - The records the readings fall below, as
  *   `reviewBaseline` lists them; none while a reading is still being typed.
- * @returns Nothing when `above` is empty.
+ * @returns The status region, empty when `above` is empty.
  */
 export function BaselineReviewNotice({
   above,
 }: {
   above: ComplianceAboveBaseline[];
 }) {
-  if (above.length === 0) return null;
+  if (above.length === 0) return <div role="status" />;
   const shown = above.slice(0, MAX_NAMED_IN_NOTICE).map((a) => a.name);
   const more = above.length - MAX_NAMED_IN_NOTICE;
   const names =
     more > 0 ? `${shown.join(", ")} and ${more} more` : shown.join(", ");
   return (
-    <NoticeBar tone="warn" icon={Warning}>
-      {`Recorded compliance is above this baseline on: ${names}. Saving does not change those records. Review them afterwards.`}
-    </NoticeBar>
+    <div role="status">
+      <NoticeBar tone="warn" icon={Warning}>
+        {`Recorded compliance is above this baseline on: ${names}. Saving does not change those records. Review them afterwards.`}
+      </NoticeBar>
+    </div>
   );
 }
