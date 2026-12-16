@@ -17,9 +17,9 @@ button works. The demo has three aircraft: N206DF, N208DF and N182DF.
 
 These are safety records. To fix a mistake, add a **correction** with a
 **reason**. The original stays visible. That is why a closed work order is
-read-only and a cleared signoff stays in the card's history. A work order's
-number cannot change after its first save. You will meet this as **Revise work
-order**, **Correct entry** and **Reason for change**.
+corrected with a reason and a cleared signoff stays in the card's history. A
+work order's number cannot change after its first save. You will meet this as
+**Save correction**, **Correct entry** and **Reason for change**.
 
 ## A work order's life
 
@@ -32,11 +32,11 @@ flowchart LR
   E --> F["Logbook entry, signed on paper"]
   F --> R["Record resolution on the problem report"]
   R --> M["Mark resolved"]
-  E -.->|"mistake found later"| G["Revise with a reason"]
+  E -.->|"mistake found later"| G["Correct with a reason"]
 ```
 
 Before closing, you can still change tasks and cards. After it, you can only
-add a revision.
+save a correction with a reason.
 
 ## See what is due
 

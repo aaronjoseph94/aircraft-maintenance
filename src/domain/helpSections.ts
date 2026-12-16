@@ -1259,7 +1259,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Logbook-Entries.md",
     heading: "If something goes wrong",
     anchor: "if-something-goes-wrong",
-    text: "- Save as PDF is off: a required field is empty. The form names it.\n- Your certificate is not offered: it is still waiting for approval.\n- The wording is wrong after closing: use Revise work order (Work orders).",
+    text: "- Save as PDF is off: a required field is empty. The form names it.\n- Your certificate is not offered: it is still waiting for approval.\n- The wording is wrong after closing: edit Work performed / logbook wording and choose Save correction (Work orders).",
   },
   {
     page: "Mechanic and inspector guide",
@@ -1273,14 +1273,14 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Mechanic.md",
     heading: "The rule that matters most: you add, you never change",
     anchor: "the-rule-that-matters-most-you-add-you-never-change",
-    text: "These are safety records. To fix a mistake, add a correction with a reason. The original stays visible. That is why a closed work order is read-only and a cleared signoff stays in the card's history. A work order's number cannot change after its first save. You will meet this as Revise work order, Correct entry and Reason for change.",
+    text: "These are safety records. To fix a mistake, add a correction with a reason. The original stays visible. That is why a closed work order is corrected with a reason and a cleared signoff stays in the card's history. A work order's number cannot change after its first save. You will meet this as Save correction, Correct entry and Reason for change.",
   },
   {
     page: "Mechanic and inspector guide",
     file: "Mechanic.md",
     heading: "A work order's life",
     anchor: "a-work-orders-life",
-    text: "Before closing, you can still change tasks and cards. After it, you can only add a revision.",
+    text: "Before closing, you can still change tasks and cards. After it, you can only save a correction with a reason.",
   },
   {
     page: "Mechanic and inspector guide",
@@ -2099,7 +2099,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Work-Orders.md",
     heading: "Cancel a work order",
     anchor: "cancel-a-work-order",
-    text: "1. Open the order and set Status to cancelled.\n2. Choose Save work order.\n3. Confirm the warning. Cancelling is permanent, like closing.\nEvery job card must be completed or canceled first. A cancelled order is read-only; fix it later with Revise work order.",
+    text: "1. Open the order and set Status to cancelled.\n2. Choose Save work order.\n3. Confirm the warning. Cancelling is permanent, like closing.\nEvery job card must be completed or canceled first. A cancelled order keeps its status and items; correct its header, notes or wording later with Save correction.",
   },
   {
     page: "Work orders",
@@ -2118,9 +2118,9 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
   {
     page: "Work orders",
     file: "Work-Orders.md",
-    heading: "Revise a closed order",
-    anchor: "revise-a-closed-order",
-    text: "What this is for: fixing a typo without changing history.\nClosed orders are never edited. Choose Revise work order and enter a Reason for revision. You can correct the supervisor, scope, release outcome and Work performed / logbook wording. A revision can't clear work performed wording that was recorded. The original is kept and each revision is listed. Dates, readings, task completion, compliance and component tracking stay as recorded.",
+    heading: "Correct a closed order",
+    anchor: "correct-a-closed-order",
+    text: 'What this is for: fixing a typo without changing history.\nA closed order is corrected in its own form, never reopened. Turn on Include closed work orders, choose Details, change what is wrong and enter a Reason for the change, then choose Save correction.\n- You can change: the date opened, supervisor, scope, priority, completion date, release statement, each task\'s notes, parts delay and manual reference, and Work performed / logbook wording.\n- You can\'t change: the status, number, aircraft, the task list and each task\'s status, component work, header components and close-out figures. They are shown grayed out with "Recorded at close-out. It cannot change."\n- A completed order keeps its completion date, release statement and recorded wording: clearing one is refused.\n- The original is kept. Each correction is listed under Revisions with its reason, and the logbook entry prints the corrected wording. Compliance, component tracking, job cards, parts and costs stay as recorded.\n- After 100 corrections, or when the order\'s record is full, the next save is refused: "This work order has reached 100 revisions. No further corrections can be saved." Ask an administrator.\n- If a job card was set back after the order closed, a notice names it: "Job card TC-… was set back to Ready after this work order was closed." Correct the card on its own.',
   },
   {
     page: "Work orders",

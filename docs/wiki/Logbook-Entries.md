@@ -43,5 +43,6 @@ account.
 
 - **Save as PDF is off:** a required field is empty. The form names it.
 - **Your certificate is not offered:** it is still waiting for approval.
-- **The wording is wrong after closing:** use **Revise work order**
-  ([Work orders](Work-Orders.md#revise-a-closed-order)).
+- **The wording is wrong after closing:** edit **Work performed / logbook
+  wording** and choose **Save correction**
+  ([Work orders](Work-Orders.md#correct-a-closed-order)).
