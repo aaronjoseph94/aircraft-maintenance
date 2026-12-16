@@ -9,7 +9,7 @@
  *   ./FlightLogList, ./FlightLogCharts, ./FlightSession, ./FlightLogImport,
  *   ./LogbookPhotos, ./PaperCheck.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ArrowsClockwise, Plus } from "@phosphor-icons/react";
 import { useWorkspace, type Workspace } from "../data/store";
@@ -44,6 +44,7 @@ import { AircraftSelect } from "./AircraftSelect";
 import { FlightForm } from "./FlightForm";
 import {
   FlightList,
+  photoTarget,
   pilotOf,
   type CorrectAction,
   type FlightLog,
@@ -71,9 +72,11 @@ type FlightLogView = ReturnType<typeof useFlightLogView>;
 type QueuedEntry = Workspace["queue"][number];
 
 /**
- * The flight log: the program's flights, newest first, narrowed by a search,
- * an aircraft and a status, with a link to the Sync center while the user's
- * flights wait on this device.
+ * The flight log: Start flight and Log a completed flight in the header
+ * (for a person who may fly an aircraft), any flight in progress under it,
+ * then the program's flights, newest first, narrowed by a search, an aircraft
+ * and a status, with a link to the Sync center while the user's flights wait
+ * on this device.
  *
  * @returns Summary figures, then the flights, 10 a page: stacked rows on a
  *   phone, otherwise a sortable table followed by two weekly charts (Hobbs
@@ -97,18 +100,17 @@ export function Flights() {
     open: setModal,
   });
   const offerPhoto = (f: { uuid: string; aircraftUuid: string }) =>
-    setSaved({
-      aircraftUuid: f.aircraftUuid,
-      linkedKind: "flight",
-      linkedUuid: f.uuid,
-    });
+    setSaved(photoTarget(f));
   return (
     <HistoryRecordsContext.Provider value={view.s}>
-      <FlightLogHeader s={s!} onNew={() => setModal("new")} />
+      <FlightLogTop
+        s={s!}
+        onNew={() => setModal("new")}
+        onFlightSaved={offerPhoto}
+      />
       {saved && (
         <LogbookPhotoPrompt target={saved} onDismiss={() => setSaved(null)} />
       )}
-      <FlightSessions onFlightSaved={offerPhoto} />
       <FlightLogSummary flights={view.rows.flights} />
       <FlightToolbar
         s={s!}
@@ -234,7 +236,40 @@ function pendingFlightCount(s: Snapshot, queue: QueuedEntry[]) {
   ).length;
 }
 
-function FlightLogHeader({ s, onNew }: { s: Snapshot; onNew: () => void }) {
+// The header carries Start flight, and any flight in progress follows it.
+function FlightLogTop({
+  s,
+  onNew,
+  onFlightSaved,
+}: {
+  s: Snapshot;
+  onNew: () => void;
+  onFlightSaved: (flight: { uuid: string; aircraftUuid: string }) => void;
+}) {
+  return (
+    <FlightSessions onFlightSaved={onFlightSaved}>
+      {({ start, inFlight }) => (
+        <>
+          <FlightLogHeader s={s} start={start} onNew={onNew} />
+          {inFlight}
+        </>
+      )}
+    </FlightSessions>
+  );
+}
+
+// Start flight and Log a completed flight show only to a person who may fly
+// an aircraft here; the server refuses anyone else's flight either way.
+function FlightLogHeader({
+  s,
+  start,
+  onNew,
+}: {
+  s: Snapshot;
+  start: ReactNode;
+  onNew: () => void;
+}) {
+  const flies = s.aircraft.some((a) => can(s, a.uuid, "flight"));
   return (
     <PageHeader
       eyebrow="FLIGHT OPERATIONS"
@@ -244,13 +279,12 @@ function FlightLogHeader({ s, onNew }: { s: Snapshot; onNew: () => void }) {
       actions={
         <>
           <PaperCheckButton state={s} />
-          {s.aircraft.some((a) => can(s, a.uuid, "flight")) && (
-            <>
-              <FlightLogImportButton />
-              <button type="button" className="button primary" onClick={onNew}>
-                <Plus size={18} aria-hidden="true" /> Log a completed flight
-              </button>
-            </>
+          {flies && <FlightLogImportButton />}
+          {start}
+          {flies && (
+            <button type="button" className="button primary" onClick={onNew}>
+              <Plus size={18} aria-hidden="true" /> Log a completed flight
+            </button>
           )}
         </>
       }

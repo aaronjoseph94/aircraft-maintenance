@@ -49,8 +49,18 @@ vi.mock("./design", async (original) => ({
   useBreakpoint: () => ui.breakpoint,
 }));
 vi.mock("./FlightForm", () => ({ FlightForm: () => null }));
-vi.mock("./FlightSession", () => ({ FlightSessions: () => null }));
-vi.mock("./FlightLogImport", () => ({ FlightLogImportButton: () => null }));
+// The real component decides start (its own suite); here it hands over both
+// parts so the screen's placement of them can be read.
+vi.mock("./FlightSession", () => ({
+  FlightSessions: ({
+    children,
+  }: {
+    children: (parts: { start: ReactNode; inFlight: ReactNode }) => ReactNode;
+  }) => children({ start: "START-FLIGHT", inFlight: "IN-FLIGHT" }),
+}));
+vi.mock("./FlightLogImport", () => ({
+  FlightLogImportButton: () => "IMPORT-LOGBOOK",
+}));
 vi.mock("./LogbookPhotos", () => ({
   LogbookPhotoStrip: () => null,
   LogbookPhotoPrompt: () => null,
@@ -370,6 +380,43 @@ describe("Flights empty states and override marks", () => {
     expect(render(Flights)).not.toContain(">Correct<");
     setWorkspace(s);
     expect(render(Flights)).toContain(">Correct<");
+  });
+});
+
+describe("Flights header", () => {
+  const readOnly = (s: Snapshot): Snapshot => ({
+    ...s,
+    user: { ...s.user, isAdmin: false, groupIds: [] },
+  });
+
+  it("puts Start flight before Log a completed flight, and flights in progress under the header", () => {
+    const html = render(Flights);
+    const header = html.slice(0, html.indexOf("</header>"));
+    expect(header.indexOf("START-FLIGHT")).toBeGreaterThan(-1);
+    expect(header.indexOf("START-FLIGHT")).toBeLessThan(
+      header.indexOf("Log a completed flight"),
+    );
+    expect(html.indexOf("IN-FLIGHT")).toBeGreaterThan(
+      html.indexOf("</header>"),
+    );
+    expect(html.indexOf("IN-FLIGHT")).toBeLessThan(
+      html.indexOf("Search flights"),
+    );
+  });
+
+  // Display only: flights:log refuses a person who may not fly, whatever the
+  // screen shows.
+  it("offers Log a completed flight and Import only to a person who may fly an aircraft", () => {
+    for (const s of [ADMIN, asPilot(ADMIN)]) {
+      setWorkspace(s);
+      const html = render(Flights);
+      expect(html).toContain("Log a completed flight");
+      expect(html).toContain("IMPORT-LOGBOOK");
+    }
+    setWorkspace(readOnly(ADMIN));
+    const html = render(Flights);
+    expect(html).not.toContain("Log a completed flight");
+    expect(html).not.toContain("IMPORT-LOGBOOK");
   });
 });
 

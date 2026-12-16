@@ -446,9 +446,12 @@ export const pilotOf = (s: Snapshot, f: Flight) =>
 /**
  * The logbook photos of a flight, as a target for the photo controls.
  *
- * @param f - The flight.
+ * @param f - The flight, or one just saved.
  */
-export const photoTarget = (f: Flight): LogbookPhotoTarget => ({
+export const photoTarget = (f: {
+  uuid: string;
+  aircraftUuid: string;
+}): LogbookPhotoTarget => ({
   aircraftUuid: f.aircraftUuid,
   linkedKind: "flight",
   linkedUuid: f.uuid,
