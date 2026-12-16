@@ -375,10 +375,12 @@ export function ServiceForm({
     c.installed ? "remove" : "install",
   );
   const [serviceDate, setServiceDate] = useState(today());
-  // The date field is remounted at today's date when the action changes.
+  // Going through Install or Remove remounts the date field at today's date;
+  // between Overhaul and Repair it keeps its value, so the date state is reset
+  // only for the first.
   const choose = (next: ServiceOperation) => {
     setOperation(next);
-    setServiceDate(today());
+    if (next === "install" || next === "remove") setServiceDate(today());
   };
   if (operation === "install" || operation === "remove")
     return (
@@ -1442,7 +1444,7 @@ function IncomingTagFields({ record }: { record?: Component }) {
 
 /**
  * Corrects a component's verified usage and installation readings. As the
- * readings are typed, a caution names the requirements, ADs and inspections
+ * readings are typed, and when the form opens, a caution names the requirements, ADs and inspections
  * whose recorded compliance is above them; saving is never refused over them
  * and leaves them as recorded.
  *

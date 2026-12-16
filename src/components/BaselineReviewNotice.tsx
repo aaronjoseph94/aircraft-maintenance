@@ -19,8 +19,8 @@ import { NoticeBar } from "./design";
 const MAX_NAMED_IN_NOTICE = 5;
 
 /**
- * The caution when a component's typed baseline falls below recorded
- * compliance.
+ * The caution when a component's baseline, as stored or as typed, falls
+ * below recorded compliance.
  *
  * @param props.above - The records the readings fall below, as
  *   `reviewBaseline` lists them; none while a reading is still being typed.

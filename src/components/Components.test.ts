@@ -500,6 +500,8 @@ describe("ServiceForm's service date", () => {
     }>;
     shown.props.onOperation("repair");
     expect(hooks.updates[0]).toEqual(["repair"]);
+    expect(hooks.updates[1]).toEqual([]);
+    shown.props.onOperation("install");
     expect(hooks.updates[1]).toEqual([localDate()]);
   });
   it("follows the date typed, falling back to today when it is cleared", () => {
