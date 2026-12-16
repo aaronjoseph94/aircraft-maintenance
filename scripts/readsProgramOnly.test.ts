@@ -187,6 +187,10 @@ const FLAG_READERS: readonly FlagReader[] = [
       "groupCoversAircraft, programPermission and the scoping, each behind readsProgram.",
   },
   {
+    file: "src/domain/usersByGroup.ts",
+    reason: "Chart label: a retired group is named as granting no access.",
+  },
+  {
     file: "src/domain/trackingAccess.ts",
     reason: "Tracking visibility; readsProgram comes first in the chain.",
   },
