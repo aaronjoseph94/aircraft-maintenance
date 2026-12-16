@@ -160,7 +160,7 @@ import {
 import {
   applyTaskCardCommand,
   taskWritable,
-  evidenceRemovable,
+  evidenceRemovalRefusal,
 } from "../domain/taskCards";
 import {
   saveWorkOrder,
@@ -471,7 +471,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
         const t = s.taskCards?.find((t) => t.uuid === taskCardUuid);
         if (!t || !taskWritable(s, t))
           throw new Error(
-            "An open job card and maintenance access are required.",
+            "Maintenance access to this aircraft and an unarchived job card are required.",
           );
         assertRoomAmong(s.taskEvidence, (f) => f.taskCardUuid === t.uuid);
         const now = Date.now();
@@ -501,10 +501,8 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
         const file = s.taskEvidence?.find((f) => f.uuid === id);
         const t = s.taskCards?.find((t) => t.uuid === file?.taskCardUuid);
         if (!file || !t) throw new Error("Evidence not found.");
-        if (!evidenceRemovable(s, t))
-          throw new Error(
-            "Evidence can be deleted only from an open, unsigned job card.",
-          );
+        const refusal = evidenceRemovalRefusal(s, t);
+        if (refusal) throw new Error(refusal);
         s.taskEvidence = s.taskEvidence!.filter((f) => f.uuid !== id);
         audit(
           s,

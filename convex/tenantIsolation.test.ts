@@ -428,7 +428,9 @@ const CASES: Case[] = [
       category: "supporting-document",
       ...PDF_FILE,
     }),
-  ).refuses("An open job card and maintenance access are required."),
+  ).refuses(
+    "Maintenance access to this aircraft and an unarchived job card are required.",
+  ),
   callMutation(api.taskImports.save, "job cards into A's inspection", (a) =>
     sendInB({
       csv: "Item,Instruction\n1,Inspect",

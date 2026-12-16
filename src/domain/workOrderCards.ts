@@ -1,16 +1,19 @@
 /**
  * Responsibility: Job cards on a work order: copying task-card templates for
- *   new work items, whether the order is still preparing them, and whether an
- *   item's job cards let it be completed.
+ *   new work items, whether the order is still preparing them, whether an
+ *   item's job cards let it be completed, and which cards of a closed order
+ *   are open again.
  * Layer: Domain. Mutates a working snapshot; no I/O, no React.
- * Dependencies: src/domain/model.ts and workOrders.ts (types), taskCards.ts.
+ * Dependencies: src/domain/model.ts (types), workOrders.ts (isOpenWorkOrder,
+ *   types), taskCards.ts.
  *
  * A job card is an independent copy: later template edits never reach it.
  */
 import type { Snapshot } from "./model";
-import type { WorkOrder } from "./workOrders";
+import { isOpenWorkOrder, type WorkOrder } from "./workOrders";
 import {
   copyTemplateSteps,
+  isTaskClosed,
   isTaskTemplate,
   linkField,
   saveTaskCard,
@@ -94,6 +97,9 @@ export function isPreparingJobCards(w: WorkOrder): boolean {
 
 /**
  * Explains why a work item cannot be marked completed yet, or "" when it can.
+ * A canceled card is work called off: it waits on nothing and counts as no
+ * signoff, so an item whose cards are all canceled is judged as an item with
+ * no job card.
  *
  * @param s - The snapshot.
  * @param orderUuid - The item's work order.
@@ -112,15 +118,44 @@ export function workItemCompletionIssue(
   if (order && isPreparingJobCards(order))
     return "Finish preparing the job cards before completing this item.";
   const cards = (s.taskCards ?? []).filter(
-    (t) => t.workOrderUuid === orderUuid && taskCardMatchesWorkItem(t, item),
+    (t) =>
+      t.workOrderUuid === orderUuid &&
+      t.status !== "canceled" &&
+      taskCardMatchesWorkItem(t, item),
   );
-  // Only an item with no job cards at all waits for templates: copies stay
-  // fixed when the template library later gains tasks.
+  // Only an item with no job cards, or only canceled ones, waits for
+  // templates: copies stay fixed when the template library later gains tasks.
   if (!cards.length && hasActiveTemplate(s, item))
     return "Add the associated job card templates to this work order before completing this item.";
   if (cards.some((t) => !isSignedOff(t)))
     return "Complete and sign off every job card for this item on this work order before marking it completed.";
   return "";
+}
+
+/**
+ * The job cards of a closed work order that are no longer completed or
+ * canceled: cards set back to Ready or beyond after the order closed.
+ *
+ * @param s - The snapshot.
+ * @param workOrderUuid - The work order.
+ * @returns By card number, ascending, digits compared as numbers; archived
+ *   cards are left out. Empty for an open order, and for an order the
+ *   snapshot does not hold.
+ */
+export function reopenedCards(s: Snapshot, workOrderUuid: string): TaskCard[] {
+  const order = s.workOrders?.find((w) => w.uuid === workOrderUuid);
+  if (!order || isOpenWorkOrder(order)) return [];
+  const archived = new Set((s.archivedTaskCards ?? []).map((t) => t.uuid));
+  return (s.taskCards ?? [])
+    .filter(
+      (t) =>
+        t.workOrderUuid === workOrderUuid &&
+        !isTaskClosed(t) &&
+        !archived.has(t.uuid),
+    )
+    .sort((a, b) =>
+      a.cardNumber.localeCompare(b.cardNumber, "en", { numeric: true }),
+    );
 }
 
 /**

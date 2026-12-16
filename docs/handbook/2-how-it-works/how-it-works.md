@@ -115,12 +115,13 @@ stateDiagram-v2
   Tech --> Ready: content edit or new evidence
   Insp --> Ready: content edit or new evidence
   Ready --> Draft: set back to Draft
+  Completed --> Ready: content edit or new evidence
   Completed --> [*]
 ```
 
 - A saved completion date (today or earlier) is needed before the technician or inspection signoff; until then both signoff buttons are disabled, with the reason beside them.
 - A content edit or new evidence clears every signoff; a new technician signoff clears the inspection signoff; setting a card back to Draft clears them all (OD-1). Any other status change keeps them. Cleared signoffs stay in the change log.
-- Completed and canceled cards are read-only. A work order cannot close while a card on it is neither.
+- A completed or canceled card can still be corrected: a content edit or new evidence sets a completed card back to Ready and clears its signoffs, and a card in either state takes no signoff until it is Ready. A work order cannot close while a card on it is neither completed nor canceled.
 
 ## The life of a parts request to a purchase order
 

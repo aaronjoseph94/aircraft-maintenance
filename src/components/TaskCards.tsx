@@ -21,6 +21,8 @@ import { optionLabel } from "../domain/optionLabels";
 import { WorkOrderRevisions } from "./WorkOrderRevisions";
 import { taskCardZone as cardZone } from "../domain/taskCardZone";
 import {
+  evidenceSignoffNotice,
+  taskCardReopenNotice,
   taskCardSaveWarnings,
   taskCardSignoffRefusal,
   taskCardValidationMessages,
@@ -85,7 +87,6 @@ import {
   evidenceRemovable,
   hasEnteredCompletionDate,
   isResultTextField,
-  isTaskClosed,
   isTaskTemplate,
   latestCompletionDate,
   linkableTaskCards,
@@ -726,7 +727,7 @@ function JobCardStatus({ card }: { card: TaskCard }) {
   const [error, setError] = useState("");
   const { backend } = workspace;
   const writable = summaryWritable(workspace, card);
-  const statuses = taskStatusChoices(card);
+  const statuses = taskStatusChoices(card, card.status);
   const choose = async (status: string) => {
     if (!backend || !writable || status === card.status) return;
     setBusy(true);
@@ -1485,8 +1486,20 @@ function CardForm(props: {
         onSubmit={() => saveCard(e, saving, props.onSaved)}
       >
         <CardFields e={e} />
+        <ReopenNotice e={e} />
       </AsyncForm>
     </>
+  );
+}
+
+// The live region is always present, so a reader hears the notice when a
+// change makes it appear; a box shows only while it applies.
+function ReopenNotice({ e }: { e: Editor }) {
+  const notice = e.writable
+    ? taskCardReopenNotice(e.s, saveCommand(e))
+    : undefined;
+  return (
+    <div role="status">{notice && <p className="notice">{notice}</p>}</div>
   );
 }
 
@@ -1602,7 +1615,7 @@ function StatusField({ e }: { e: Editor }) {
           e.change("status", event.target.value as TaskCardFields["status"])
         }
       >
-        {taskStatusChoices(e.f).map((v) => (
+        {taskStatusChoices(e.f, e.initial?.status).map((v) => (
           <option key={v} value={v}>
             {optionLabel(v)}
           </option>
@@ -2140,14 +2153,12 @@ function Evidence({ card, writable }: { card: TaskCard; writable: boolean }) {
         ))}
       </ul>
       {!files.length && <p>No evidence attached.</p>}
-      {!isTaskClosed(card) && (
-        <EvidenceUpload
-          card={card}
-          file={file}
-          onFile={setFile}
-          writable={writable}
-        />
-      )}
+      <EvidenceUpload
+        card={card}
+        file={file}
+        onFile={setFile}
+        writable={writable}
+      />
     </section>
   );
 }
@@ -2160,6 +2171,9 @@ function EvidenceUpload(props: {
 }) {
   const { backend } = useWorkspace();
   const { file } = props;
+  // Said before the click, as the Save notice is: filing evidence is a
+  // change to what was signed.
+  const notice = props.writable ? evidenceSignoffNotice(props.card) : undefined;
   return (
     <AsyncForm
       submitLabel="Upload evidence"
@@ -2182,6 +2196,7 @@ function EvidenceUpload(props: {
           onChange={(event) => props.onFile(event.target.files?.[0])}
         />
       </Field>
+      <div role="status">{notice && <p className="notice">{notice}</p>}</div>
     </AsyncForm>
   );
 }

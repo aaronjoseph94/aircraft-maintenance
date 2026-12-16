@@ -85,16 +85,25 @@ export function moveRequirement(
  * time on the reset counter.
  *
  * @param before - The component's usage just before the work.
+ * @param work - With `keepLaterCompliance`, a requirement recorded as
+ *   complied after `work.date` is left as it is (neither reset nor renewed)
+ *   instead of refusing the work. Only the shop-service form sets it.
  * @returns Only the changed requirements, each at its next version.
  * @throws {Rejection} "A component requirement has later compliance. Review
- *   its tracking before backdating this repair or overhaul."; as
- *   {@link saveRequirement} for a renewal.
+ *   its tracking before backdating this repair or overhaul." unless
+ *   `keepLaterCompliance`; as {@link saveRequirement} for a renewal.
  */
 export function rebaseServicedRequirements(
   s: Snapshot,
   next: Component,
   before: UsageBefore,
-  work: { overhaul: boolean; repair: boolean; date: string; landings?: number },
+  work: {
+    overhaul: boolean;
+    repair: boolean;
+    date: string;
+    landings?: number;
+    keepLaterCompliance?: boolean;
+  },
   now: number,
 ): ComponentRequirement[] {
   const view = {
@@ -108,7 +117,10 @@ export function rebaseServicedRequirements(
       (r.timeBasis === "TSO" && work.overhaul) ||
       (r.timeBasis === "TSR" && work.repair);
     const renew = work.overhaul && r.requirementType === "Overhaul Requirement";
-    if ((reset || renew) && r.lastDate && r.lastDate > work.date)
+    const hasLaterCompliance =
+      (reset || renew) && r.lastDate && r.lastDate > work.date;
+    if (hasLaterCompliance && work.keepLaterCompliance) return [];
+    if (hasLaterCompliance)
       throw new Rejection(
         "A component requirement has later compliance. Review its tracking before backdating this repair or overhaul.",
       );
