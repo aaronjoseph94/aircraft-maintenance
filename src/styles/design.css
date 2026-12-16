@@ -1072,15 +1072,36 @@ dialog.ds-dialog {
   margin: 0;
   padding: 24px;
   border: 0;
-  background: var(--scrim);
+  background: transparent;
   display: grid;
   place-items: center;
+  /* Hidden, not clip: lazy images in the panel load only while their
+   * clipping ancestors are scroll containers. Focus can still scroll it,
+   * which DialogInner undoes (keepUnscrolled in design.tsx). */
   overflow: hidden;
   color: var(--text);
-  animation: fade var(--dur) both;
+}
+/* The scrim fades on its own layer: fading the whole dialog also faded the
+ * panel, which looked see-through while it slid in. */
+dialog.ds-dialog::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  animation: fade var(--dur) var(--ease) both;
+}
+dialog.ds-dialog.closing::before {
+  animation: fade-out var(--dur-exit) var(--ease-exit) both;
 }
 dialog.ds-dialog:not([open]) {
   display: none;
+}
+/* Its exit starts with close(), so the page behind takes input at once; it
+ * still paints, out of the top layer, above the bars (z-index 20 to 31). */
+dialog.ds-dialog.closing {
+  display: grid;
+  z-index: 40;
+  pointer-events: none;
 }
 dialog.ds-dialog::backdrop {
   background: transparent;
@@ -1101,6 +1122,9 @@ html:has(dialog.ds-dialog[open]) {
   box-shadow: var(--shadow-overlay);
   animation: pop var(--dur-slow) var(--ease) both;
   text-align: left;
+}
+.ds-dialog.closing .ds-dialog-panel {
+  animation: pop-out var(--dur-exit) var(--ease-exit) both;
 }
 .ds-dialog.narrow .ds-dialog-panel {
   width: min(560px, 100%);
@@ -1160,7 +1184,10 @@ html:has(dialog.ds-dialog[open]) {
     width: 100%;
     max-height: 92vh;
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-    animation: sheet var(--dur-slow) var(--ease) both;
+    animation: sheet var(--dur-sheet) var(--ease) both;
+  }
+  .ds-dialog.closing .ds-dialog-panel {
+    animation: sheet-out var(--dur-exit) var(--ease-exit) both;
   }
   .ds-dialog-header {
     padding: 20px 18px 8px;
