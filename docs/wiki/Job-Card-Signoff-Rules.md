@@ -23,7 +23,7 @@ them again whatever the screen allowed.
 | "Sign the work-order job card, not the reusable template."                                                                                                         | Open the copy in the work order                                  |
 | "You are offline. Reconnect to sign this job card."                                                                                                                | Reconnect                                                        |
 | "You need maintenance access to this aircraft to change or sign its job cards."                                                                                    | Ask an administrator for maintenance access                      |
-| "This job card's work order is closed, so the card is read-only."                                                                                                  | Nothing: a closed work order's cards are final                   |
+| "Set this completed job card back to Ready before signing it." (or "canceled")                                                                                     | Set the status to Ready and save, then sign                      |
 | "Your unsaved changes would set the job card to completed, and a completed job card cannot be signed. Sign it before changing the status, or set the status back." | Sign first, then complete                                        |
 
 ## What clears a signoff
@@ -31,6 +31,7 @@ them again whatever the screen allowed.
 | Change                                                  | Signoffs                      |
 | ------------------------------------------------------- | ----------------------------- |
 | Editing the content, or new evidence                    | Cleared; sign again           |
+| The same, on a completed card                           | Cleared; the card is Ready    |
 | A status change                                         | Kept                          |
 | Back to draft                                           | Cleared                       |
 | The completion date filled in, kept or moved at signoff | Kept                          |

@@ -78,7 +78,7 @@ If something goes wrong:
   rule.
 - **A field is refused:** the message names the field. Fix it and save again.
 - **A signoff vanished:** you changed the content or added evidence. Sign
-  again.
+  again. A completed card whose signoffs vanish goes back to **Ready**.
 
 | Status              | Means                                                 |
 | ------------------- | ----------------------------------------------------- |
@@ -86,7 +86,25 @@ If something goes wrong:
 | ready, in progress  | Can be signed                                         |
 | awaiting parts      | Waiting for parts                                     |
 | awaiting inspection | Waiting for the inspection signoff                    |
-| completed, canceled | Read-only                                             |
+| completed, canceled | Can be corrected; a completed card goes back to Ready |
+
+## Correct a completed or canceled card
+
+Open the card and change what is wrong, whether its work order is open or
+closed. Before you save, the form says "Saving these changes sets this job
+card back to Ready and clears its signoffs." when that is what the save will
+do. After the save, sign the corrected card again.
+
+- Changing the content, or adding evidence, clears the signoffs and sets a
+  completed card back to **Ready**. Changing only the status keeps them,
+  except **Draft**.
+- A completed or canceled card cannot be signed: set it to **Ready**, save,
+  then sign.
+- On a closed work order's card, **Parts used** cannot change; the order's
+  logbook entry already lists them.
+- Evidence can be removed only from a card with no signoff. An archived card
+  stays read-only.
+- The work order, its logbook entry and its compliance records do not change.
 
 ## Who can sign
 
