@@ -10,6 +10,7 @@
 import { describe, expect, it } from "vitest";
 import {
   FULL_PROGRAM,
+  MEMBER_ID,
   fullProgram,
   memberFacts,
   readAs,
@@ -18,7 +19,8 @@ import {
   RETIRED_BOARD_KINDS,
   retiredBoardGroup,
 } from "../../tests/fixtures/retiredBoardGroups";
-import { readsProgram, type Group } from "./model";
+import { readsProgram, type Group, type Member } from "./model";
+import { scopedSnapshot } from "./programs";
 
 const PROGRAM = "program-a";
 const AIRCRAFT = "aircraft-a";
@@ -98,4 +100,97 @@ describe("a retired board group in a program that has records", () => {
       expect(memberFacts(readAs([reader, retired(kind)]))).toEqual(alone);
     },
   );
+});
+
+// A retired group's holders are not program members, but the program's own
+// administrators must still see who holds it, to delete it. Name and status
+// only: the email stays blank.
+describe("who a program administrator sees holding a retired board group", () => {
+  const OTHER_PROGRAM = "other-program";
+  const aircraft = fullProgram().aircraft[0].uuid;
+  const administrators = (programUuid: string): Group => ({
+    id: `admins-${programUuid}`,
+    name: "Administrators",
+    programUuid,
+    aircraftIds: [],
+    permissions: ["read"],
+    programAdmin: true,
+  });
+  const HOLDER: Member = {
+    id: "holder-1",
+    name: "Pat Holder",
+    email: "pat@example.test",
+    isAdmin: false,
+    active: true,
+    groupIds: [],
+  };
+  const holderOf = (
+    kind: (typeof RETIRED_BOARD_KINDS)[number],
+    programUuid: string,
+    viewerProgram: string,
+  ) => {
+    const s = readAs([administrators(viewerProgram)], {
+      activeProgramUuid: viewerProgram,
+    });
+    const retired = retiredBoardGroup(kind, programUuid, aircraft);
+    const holder: Member = { ...HOLDER, groupIds: [retired.id] };
+    s.members.push(holder);
+    s.groups.push(retired);
+    return { seen: scopedSnapshot(s), holder, retired };
+  };
+
+  it.each(RETIRED_BOARD_KINDS)(
+    "lists the holder of %s to the program's administrator, by name and without an email",
+    (kind) => {
+      const { seen, holder, retired } = holderOf(
+        kind,
+        FULL_PROGRAM,
+        FULL_PROGRAM,
+      );
+      const listed = seen.members.find((m) => m.id === holder.id);
+      expect(listed?.name).toBe(holder.name);
+      expect(listed?.email).toBe("");
+      expect(listed?.groupIds).toEqual([retired.id]);
+      expect(listed?.availableAsPilot).toBe(false);
+    },
+  );
+
+  it.each(RETIRED_BOARD_KINDS)(
+    "does not list the holder of %s to an administrator of another program",
+    (kind) => {
+      const { seen, holder, retired } = holderOf(
+        kind,
+        FULL_PROGRAM,
+        OTHER_PROGRAM,
+      );
+      expect(seen.members.map((m) => m.id)).not.toContain(holder.id);
+      expect(seen.groups.map((g) => g.id)).not.toContain(retired.id);
+    },
+  );
+
+  it("does not list the holder to an ordinary member of the program", () => {
+    const s = readAs([
+      {
+        id: "readers",
+        name: "Readers",
+        programUuid: FULL_PROGRAM,
+        aircraftIds: [],
+        permissions: ["read"],
+      },
+    ]);
+    const retired = retiredBoardGroup("B1", FULL_PROGRAM, aircraft);
+    s.groups.push(retired);
+    s.members.push({ ...HOLDER, groupIds: [retired.id] });
+    expect(scopedSnapshot(s).members.map((m) => m.id)).not.toContain(HOLDER.id);
+  });
+
+  it("does not list a holder of a retired group who is disabled", () => {
+    const { seen, holder } = holderOf("B1", FULL_PROGRAM, FULL_PROGRAM);
+    const s = readAs([administrators(FULL_PROGRAM)]);
+    const retired = retiredBoardGroup("B1", FULL_PROGRAM, aircraft);
+    s.groups.push(retired);
+    s.members.push({ ...HOLDER, groupIds: [retired.id], active: false });
+    expect(scopedSnapshot(s).members.map((m) => m.id)).not.toContain(holder.id);
+    expect(seen.members.map((m) => m.id)).toContain(holder.id);
+  });
 });

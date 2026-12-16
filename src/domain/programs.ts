@@ -680,10 +680,24 @@ function scopePeople(s: Snapshot, scope: VisibleScope): Partial<Snapshot> {
           s.user.isAdmin ||
           m.id === s.user.id ||
           historicalPilots.has(m.id) ||
-          (m.active && programIds(m, s.groups).includes(active ?? "")),
+          (m.active && programIds(m, s.groups).includes(active ?? "")) ||
+          (admin && m.active && holdsRetiredGroup(s.groups, m, active)),
       )
       .map((m) => redactMember(s, scope, m)),
   };
+}
+
+// A retired board group grants nothing (ADR-0026), so its holders are not
+// program members, yet the program's administrators must still see who holds
+// it to delete it: name and status only (redactMember blanks the email).
+function holdsRetiredGroup(
+  groups: Group[],
+  m: Member,
+  active: string | undefined,
+): boolean {
+  return groups.some(
+    (g) => g.board && g.programUuid === active && m.groupIds.includes(g.id),
+  );
 }
 
 // Other members keep their name, status and pilot availability; their email
