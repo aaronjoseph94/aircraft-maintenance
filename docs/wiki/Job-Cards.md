@@ -102,8 +102,13 @@ do. After the save, sign the corrected card again.
   then sign.
 - On a closed work order's card, **Parts used** cannot change; the order's
   logbook entry already lists them.
-- Evidence can be removed only from a card with no signoff. An archived card
-  stays read-only.
+- Evidence can be added. Beside **Upload evidence** the form says when the
+  upload clears the signoffs ("Adding evidence sets this job card back to
+  Ready and clears its signoffs."). Evidence is never removed from a closed
+  work order's card, and on an open order's card only when it has no
+  signoff. An archived card stays read-only.
+- A completed or canceled card cannot be linked to another record until it is
+  set back to **Ready**.
 - The work order, its logbook entry and its compliance records do not change.
 
 ## Who can sign
