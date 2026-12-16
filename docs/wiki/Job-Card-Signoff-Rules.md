@@ -38,9 +38,10 @@ them again whatever the screen allowed.
 | A new technician signoff                                | Clears the inspection signoff |
 | A repeat technician signoff                             | Keeps the completion date     |
 
-The card form says before you save, and beside **Upload evidence**, when the
-change will clear the signoffs of a signed card ("Saving these changes sets
-this job card back to Ready and clears its signoffs.").
+For a signed completed or canceled card, the form says before you save, and
+beside **Upload evidence**, when the change will clear the signoffs ("Saving
+these changes sets this job card back to Ready and clears its signoffs.").
+An open card shows the fixed line "Edits clear signoffs."
 
 In the card form a signoff button saves your unsaved changes first; nothing is
 saved if the app can tell the signoff could not follow. If the server refuses
