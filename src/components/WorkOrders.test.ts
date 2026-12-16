@@ -433,6 +433,11 @@ describe("work order form", () => {
     expect(completedOption([completed, { status: "canceled" }])).toBe(
       '<option value="completed">',
     );
+    // An item whose cards are all canceled is judged as one with no card.
+    ui.states.clear();
+    const noCard = completedOption([]);
+    ui.states.clear();
+    expect(completedOption([{ status: "canceled" }])).toBe(noCard);
   });
 
   it("labels an archived task's status at removal", () => {

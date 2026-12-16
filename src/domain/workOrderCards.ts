@@ -97,14 +97,13 @@ export function isPreparingJobCards(w: WorkOrder): boolean {
 
 /**
  * Explains why a work item cannot be marked completed yet, or "" when it can.
- *
- * @param s - The snapshot.
- * @param orderUuid - The item's work order.
- * @param item - The work item.
  * A canceled card is work called off: it waits on nothing and counts as no
  * signoff, so an item whose cards are all canceled is judged as an item with
  * no job card.
  *
+ * @param s - The snapshot.
+ * @param orderUuid - The item's work order.
+ * @param item - The work item.
  * @returns The first that applies: "Finish preparing the job cards before
  *   completing this item."; "Add the associated job card templates to this
  *   work order before completing this item."; "Complete and sign off every
@@ -124,8 +123,8 @@ export function workItemCompletionIssue(
       t.status !== "canceled" &&
       taskCardMatchesWorkItem(t, item),
   );
-  // Only an item with no job cards at all waits for templates: copies stay
-  // fixed when the template library later gains tasks.
+  // Only an item with no job cards, or only canceled ones, waits for
+  // templates: copies stay fixed when the template library later gains tasks.
   if (!cards.length && hasActiveTemplate(s, item))
     return "Add the associated job card templates to this work order before completing this item.";
   if (cards.some((t) => !isSignedOff(t)))
