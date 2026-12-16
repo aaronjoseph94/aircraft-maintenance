@@ -137,7 +137,11 @@ function FlightCard({ log, flight: f }: FlightProps) {
       )}
       <div className="rec-card-extra">
         <h3>Logbook page</h3>
-        <LogbookPhotoStrip target={photoTarget(f)} label={FLIGHT_PHOTO_LABEL} />
+        <LogbookPhotoStrip
+          target={photoTarget(f)}
+          label={FLIGHT_PHOTO_LABEL}
+          compact
+        />
       </div>
       <FlightCardActions log={log} flight={f} />
     </>
@@ -309,7 +313,11 @@ function FlightRow({ log, flight: f }: FlightProps) {
         <FluidSummary log={log} flight={f} aircraft={aircraft} />
       </td>
       <td className="rec-photos">
-        <LogbookPhotoStrip target={photoTarget(f)} label={FLIGHT_PHOTO_LABEL} />
+        <LogbookPhotoStrip
+          target={photoTarget(f)}
+          label={FLIGHT_PHOTO_LABEL}
+          compact
+        />
       </td>
       <td className={statusClass(log)}>
         <FlightStatus flight={f} />

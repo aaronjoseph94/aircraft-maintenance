@@ -62,7 +62,8 @@ vi.mock("./FlightLogImport", () => ({
   FlightLogImportButton: () => "IMPORT-LOGBOOK",
 }));
 vi.mock("./LogbookPhotos", () => ({
-  LogbookPhotoStrip: () => null,
+  LogbookPhotoStrip: ({ compact }: { compact?: boolean }) =>
+    compact ? "PHOTOS-COMPACT" : "PHOTOS-FULL",
   LogbookPhotoPrompt: () => null,
   PendingThumbnail: () => null,
 }));
@@ -314,6 +315,21 @@ describe("Flights order and sorts", () => {
     expect(order(render(Flights))).toEqual(ascending);
     handler(`button ${label}`)();
     expect(order(render(Flights))).toEqual(descending);
+  });
+});
+
+describe("Flights logbook photos", () => {
+  it("shows each row's and card's photo control compact", () => {
+    setWorkspace(
+      withFlights(flight("a", "2026-10-01"), flight("b", "2026-10-02")),
+    );
+    const row = render(Flights);
+    expect(row.match(/PHOTOS-COMPACT/g)).toHaveLength(2);
+    expect(row).not.toContain("PHOTOS-FULL");
+    ui.breakpoint = "phone";
+    const card = render(Flights);
+    expect(card.match(/PHOTOS-COMPACT/g)).toHaveLength(2);
+    expect(card).not.toContain("PHOTOS-FULL");
   });
 });
 
