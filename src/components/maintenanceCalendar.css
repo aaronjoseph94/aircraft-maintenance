@@ -6,8 +6,9 @@
  *   src/styles.css (.sr-only, .icon-button, .button, .table-wrap),
  *   src/styles/dataTable.css (.data-table, .dt-pager).
  *
- * An item is ink on a wash with a dot in its status colour; an overdue item
- * also says "Overdue", so the status never rests on colour alone.
+ * An item is ink on a neutral wash with a dot in its status colour and no
+ * tinted fill or edge; an overdue item also says "Overdue", so the status
+ * never rests on colour alone.
  */
 .mcal-toolbar {
   justify-content: space-between;
@@ -137,7 +138,6 @@
  * view; blue would mark it as an action or the active state. */
 .mcal-item {
   --mcal-dot: var(--neutral-dot);
-  --mcal-edge: transparent;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
@@ -145,7 +145,6 @@
   padding: 6px 8px;
   border-radius: 10px;
   background: var(--neutral-bg);
-  box-shadow: inset 0 0 0 1px var(--mcal-edge);
   color: var(--text);
   font-size: 12.5px;
   line-height: 1.35;
@@ -181,12 +180,9 @@
 }
 .mcal-tone-warn {
   --mcal-dot: var(--warn-dot);
-  --mcal-edge: var(--warn-line);
-  background: var(--warn-bg);
 }
 .mcal-tone-danger {
   --mcal-dot: var(--danger-dot);
-  background: var(--danger-bg);
 }
 .mcal-overdue {
   font-weight: var(--fw-semibold);
@@ -327,9 +323,7 @@
 @media (hover: hover) and (pointer: fine) {
   .mcal-item:hover {
     transform: translateY(-1px);
-    box-shadow:
-      inset 0 0 0 1px var(--mcal-edge),
-      var(--shadow-xs);
+    box-shadow: var(--shadow-xs);
   }
 }
 .mcal-item:active {
