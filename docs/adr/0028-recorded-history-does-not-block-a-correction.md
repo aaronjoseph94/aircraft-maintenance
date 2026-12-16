@@ -50,4 +50,4 @@ A stored component's overhaul or repair may carry the date the shop did the work
 ## Consequences for components
 
 - **Records may disagree after a correction.** A baseline below recorded compliance, like lowered aircraft totals above, leaves a requirement, AD or inspection saying the component was complied with at a reading it has not yet reached. That is the logbook's disagreement, not a fault to prevent: the forms list the records, and the person corrects them with a reason of their own.
-- **Set baseline is the way to correct a time that service dates cannot.** Where a past service date is refused because the component moved after it, the message points to Set baseline, which fixes the readings without rewriting history.
+- **Set baseline is the way to correct a time that service dates cannot.** Where a past service date is refused because the component moved, or had its readings set or corrected, after it, the message points to Set baseline, which fixes the readings without rewriting history.
