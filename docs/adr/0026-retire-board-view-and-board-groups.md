@@ -75,10 +75,15 @@ something useful to a person with no Flight Program as a later item.
   `groupCoversAircraft` and every `programAdmin` and `owner` test sit behind
   `readsProgram`, so a stored flag cannot grant through them.
 - **A structural test.** `scripts/readsProgramOnly.test.ts` fails when any
-  other shipped file under `src/` or `convex/` tests a permission for
-  `"read"`, and when a migration names a board group. Two input checks are
-  listed, each with its reason: the group form's "a group that writes must
-  also read" and the owner group's "no permission but read".
+  other shipped file under `src/`, `convex/`, `scripts/` or `worker/` tests a
+  permission for `"read"` (in any spelling: `includes`, `indexOf`, `Set.has`,
+  `==` and `===`, a constant bound to `"read"`, a template literal, a call
+  over several lines), and when a migration names a board group. Two input
+  checks are listed, each with its reason: the group form's "a group that
+  writes must also read" and the owner group's "no permission but read". A
+  grant that never says `read` cannot be seen as one, so the test also pins
+  which files read a group's `programAdmin`, `owner` or `board` flag: a new
+  reader has to be looked at and listed with its reason.
 - **One oracle.** A member whose only group is a retired board group gets
   exactly what the same member with no group gets, the same value or the same
   refusal, from every exported Convex function
@@ -93,6 +98,14 @@ something useful to a person with no Flight Program as a later item.
 
 ## Consequences
 
+- A Flight Program administrator still sees who holds a retired group of
+  their program (name and status, no email), so the card and Program users can
+  say who deletion affects; people in no group that reads a program are
+  counted as having no group, and a program whose only members hold a retired
+  group takes no share of the day's urgent emails and counts no one as
+  assigned in Getting started.
+- The records workbook and the user access form list a retired group as
+  "Retired board group: no access", never with the permissions it stores.
 - Administrators delete leftover board groups in Administration, where the
   card says what the group gives (nothing), and give anyone who still needs
   the fleet an ordinary or owner group

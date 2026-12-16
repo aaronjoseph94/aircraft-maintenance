@@ -5,6 +5,8 @@ date: 2026-12-06
 
 # Flight tracking on demand, under a budget, with Flightradar24 as a positions-only provider
 
+> Amended by [ADR-0026](0026-retire-board-view-and-board-groups.md): the board view is retired; a stored board group grants nothing, so its member sees no tracking, and only the owner portal remains of the "owner and board views" below.
+
 > Amended by [ADR-0023](0023-flight-tracking-cap-set-in-settings.md): the monthly budget's dollar limit is a cap a system administrator sets in Settings (up to $200, $50 by default), and the price table is no longer edited there.
 
 The owner asked for flight tracking in the app: where an aircraft is now, where a finished flight went, and one screen that shows where the fleet was last seen. The answers come from paid flight-tracking services. Each install belongs to one customer ([ADR-0016](0016-one-release-for-every-install-and-a-staging-install.md)), so the customer holds the provider account and pays for it, and nothing may spend money or send data to a provider until that customer chooses to. Records here are safety-critical, so tracking must never become, or change, the record.
