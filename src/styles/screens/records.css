@@ -1,7 +1,7 @@
 /*
- * Responsibility: Styles the Records screens in src/components/Records.tsx
- *   (Flight log, Sync center, Change history), the weekly summary and their
- *   dialogs.
+ * Responsibility: Styles the Flight log (FlightLog.tsx, FlightLogList.tsx),
+ *   the Sync center and Change history (Records.tsx), the weekly summary and
+ *   their dialogs.
  * Layer: UI. Screen styles; every selector is scoped by a `rec-` class.
  * Dependencies: src/styles/tokens.css, src/styles/design.css (`ds-*`),
  *   src/styles.css (table, .button), src/styles/rows.css (--row-fill).
