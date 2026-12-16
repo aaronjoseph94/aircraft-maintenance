@@ -398,6 +398,21 @@ describe("saving the settings", () => {
     expect(backend.saveAssistantSettings).not.toHaveBeenCalled();
   });
 
+  it("keeps an emptied cap empty while typing, refuses it on Save, and never sends NaN or 0", async () => {
+    render(status());
+    choose("monthlyCapUsd", "");
+    expect(valueOf(render(), "monthlyCapUsd")).toBe("");
+    await submit("Ask AI settings");
+    expect(alerts(render())).toEqual([CAP_MESSAGE]);
+    expect(valueOf(render(), "monthlyCapUsd")).toBe("");
+    expect(backend.saveAssistantSettings).not.toHaveBeenCalled();
+    choose("monthlyCapUsd", "30");
+    await submit("Ask AI settings");
+    expect(backend.saveAssistantSettings).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ monthlyCapUsd: 30 }),
+    );
+  });
+
   it("refuses a price of $0 the same way", async () => {
     render(status());
     choose("model", "a-model-the-list-lacks");
