@@ -29,10 +29,21 @@ export function Group({ children }: { children: ReactNode }) {
  * panel keeps its own markup; settings.css drops its card chrome, and hides
  * the row when the panel renders nothing.
  *
+ * @param props.id - The row's anchor, for a link to /settings#<id>.
  * @param props.children - The panel.
  */
-export function Embed({ children }: { children: ReactNode }) {
-  return <div className="set-block set-embed">{children}</div>;
+export function Embed({
+  id,
+  children,
+}: {
+  id?: SettingsAnchor;
+  children: ReactNode;
+}) {
+  return (
+    <div id={id} className="set-block set-embed">
+      {children}
+    </div>
+  );
 }
 
 /**
