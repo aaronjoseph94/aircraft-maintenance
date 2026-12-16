@@ -1,6 +1,6 @@
 # Work orders
 
-> **In short:** a work order (`WO-YYYY-NNNN`) records the aircraft's readings when it opens, gathers the requested work and its job cards, and at close-out records inspection compliance in one transaction. Completed and cancelled orders are read-only; a later mistake is fixed with **Revise work order**, which keeps the earlier wording. The recorded compliance can move the aircraft's computed status, for example from due soon back to airworthy. Closing never resolves a discrepancy, and never changes the operational status stored on the aircraft's profile ("Profile status").
+> **In short:** a work order (`WO-YYYY-NNNN`) records the aircraft's readings when it opens, gathers the requested work and its job cards, and at close-out records inspection compliance in one transaction. Completed and cancelled orders keep their close-out fixed; a later mistake in the header, item notes or wording is corrected in the order's own form, with a reason, which keeps the record before it ([Correcting a closed order](#correcting-a-closed-order)). The recorded compliance can move the aircraft's computed status, for example from due soon back to airworthy. Closing never resolves a discrepancy, and never changes the operational status stored on the aircraft's profile ("Profile status").
 
 <img src="images/work-order.png" alt="Work order WO-2026-0001 for demo aircraft N206DF: supervisor, priority and status, the requested 100-hour inspection, and the aircraft readings captured when the order opened" width="720">
 
@@ -10,8 +10,8 @@ stateDiagram-v2
   [*] --> Working: Open work order (starts open)
   Working --> Completed: every task and job card closed,<br/>completion date, release outcome,<br/>logbook wording
   Working --> Cancelled
-  Completed --> Completed: Revise work order (appended)
-  Cancelled --> Cancelled: Revise work order (appended)
+  Completed --> Completed: Save correction (appended)
+  Cancelled --> Cancelled: Save correction (appended)
 ```
 
 Open **Work orders → Open work order**, select an aircraft, and enter the scope, supervisor and priority. Leave the number blank to assign the next available `WO-YYYY-NNNN` number within the aircraft’s current Flight Program, or enter your own unique number. `YYYY` is the year in the [records time zone](records-time-zone.md), not UTC's, so an order opened late on 31 December still takes that year; demo mode uses the device's own date. A change of zone near New Year can move new numbers to the other year: an install moved from Chicago to Auckland on the morning of 31 December numbers its next order `WO-2027-0001`, and moved back, `WO-2026-0008` after `WO-2026-0007`. Numbers never repeat: a blank number takes the first number of that year not yet used. A number, once saved, never changes: the field is read-only on a saved order, and saving a different number (even in another case) is refused with "A work order number cannot change after the order is saved."
@@ -36,11 +36,37 @@ Closeout saves an immutable snapshot of completion readings, serviced component 
 
 For a completed order, open **Details → Generate logbook entry**, select a format, enter your license/certificate number and type, review the editable text, then choose **Save as PDF** or **Copy text**. An approved certificate from **My certifications** fills in the number and type, and **Use saved certification** offers each one for the entry's date; a certificate you file or change waits for an administrator's approval before it appears here ([user certifications](user-certifications.md)). The text includes recorded work, parts, references, completion readings, serviced component data and next-due values. It uses the recorded release outcome and leaves a signature line for the certifying person; exporting is not a signature. Historical closed orders without a closeout snapshot show their opening readings with a review note and do not trigger retroactive compliance changes.
 
-Completed and cancelled orders are read-only and excluded from the list unless **Include closed work orders** is selected. The list's search matches the work order number, aircraft registration, supervisor, scope and requested-work descriptions; the counts above it follow the aircraft select only. Work-order completion does not change the aircraft’s operational status. **Revise work order** appends a revision, keeping the earlier wording in its history; on a completed order, a revision can't clear recorded work performed wording to blank ("A completed work order requires a description of the work performed."), but wording stored blank may stay blank while another field is corrected.
+Completed and cancelled orders are excluded from the list unless **Include closed work orders** is selected; their form corrects only what [Correcting a closed order](#correcting-a-closed-order) lists. The list's search matches the work order number, aircraft registration, supervisor, scope and requested-work descriptions; the counts above it follow the aircraft select only. Work-order completion does not change the aircraft’s operational status.
 
 Maintenance permission and an online connection are required to create or change an order or upload an attachment. Readable orders are scoped to the aircraft’s current Flight Program and aircraft access. Concurrent edits are rejected with a request to reopen the order. Saved orders and attachments persist in the demo cache; connected deployments store orders and file references in Convex, with files in Convex storage. Downloads require a connection outside demo mode.
 
-Closed orders retain a view-only requested-work list with nested job cards that can still be opened. Saving a completed or cancelled status shows a permanent-close warning and confirmation; dismissing it leaves the order unsaved and editable. The form first checks what closing needs (every task and linked job card completed or cancelled, a completion date and release outcome, and log book wording for a completion) and shows the refusal instead of asking; readings are checked when the order saves.
+Closed orders retain a requested-work list with nested job cards that can still be opened; its notes, parts delay and manual reference are corrected in the form. Saving a completed or cancelled status shows a permanent-close warning and confirmation; dismissing it leaves the order unsaved and editable. The form first checks what closing needs (every task and linked job card completed or cancelled, a completion date and release outcome, and log book wording for a completion) and shows the refusal instead of asking; readings are checked when the order saves.
+
+## Correcting a closed order
+
+A completed or cancelled order is corrected through its own form, never reopened or replayed ([ADR-0028](adr/0028-recorded-history-does-not-block-a-correction.md)). Open it from **Include closed work orders → Details**; the button reads **Save correction** and a **Reason for the change** is required.
+
+**What can change:** the date opened, supervisor, scope, priority, completion date, release statement, each item's notes, parts delay and manual reference, and the **Work performed / logbook wording** (kept as the latest revision's wording, which the logbook entry and the records package print). **What cannot:** the status, number, aircraft, the item list and each item's status, source and description, the logbook selection, component work, header component readings, close-out figures and earlier revisions. Those fields are shown disabled with "Recorded at close-out. It cannot change." A save that names any of them is refused, never trimmed.
+
+A correction is documentary. It changes no inspection, AD, requirement, component, stock lot, parts request, flight or cost record, and it creates no job card or parts request. The server decides that an order is closed from the stored order, never from the request. Who may save is who may save the order when open: maintenance on the aircraft, in the order's Flight Program, with a connection. Files on a closed order stay locked.
+
+Each stored correction appends one revision (number, time, author, reason, and the whole previous record without its own revisions) and one Change history entry `workOrder.revise` with the reason and the order before and after. The old **Revise work order** command still works for one release and writes the same row; the form no longer offers it, and a job card's **Revise** dialog still opens it.
+
+If a job card was set back after the order closed, the order names it: "Job card TC-… was set back to Ready after this work order was closed." The close-out and logbook entry do not change.
+
+| Refusal                                       | Text                                                                                                                       |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| No reason (missing, empty or spaces)          | A reason is required to change a closed work order.                                                                        |
+| Status differs                                | A closed work order's status cannot change.                                                                                |
+| Anything else outside the list above          | Only the header, item notes, parts delay, manual reference and work performed wording can change on a closed work order.   |
+| Nothing changed                               | Change at least one field before saving a revision.                                                                        |
+| Completed, no release statement               | A completed work order requires a release statement.                                                                       |
+| Completed, no completion date                 | Complete or cancel every task and enter a completion date and release outcome before closing.                              |
+| Completed, recorded wording cleared           | A completed work order requires a description of the work performed. (Wording stored blank before closing may stay blank.) |
+| 100 revisions stored                          | This work order has reached 100 revisions. No further corrections can be saved.                                            |
+| The order document would exceed 450,000 bytes | This work order's correction history is full. No further corrections can be saved.                                         |
+
+Nothing is dropped or rotated at either limit. The size bound is half of Convex's 1 MiB document limit because the Change history row holds the order twice, before and after. The date checks are the open form's: "Date opened cannot be in the future." and "Completion date must be between opening and today."
 
 ## Component repair and overhaul at closeout
 

@@ -34,7 +34,7 @@ Work-order tasks and inspection, discrepancy, and service job-card templates hav
 
 Closing a work order needs something for the entry to describe: at least one completed task or job card included in the log book entry, or component work that writes its own line (repaired, overhauled, installed or removed). Without it, closing is refused with "Include a completed task or job card in the log book entry before closing." A placeholder is never frozen as the work performed.
 
-Older records without an explicit selection retain their original summaries. Closed work orders retain their frozen entry text. A close-out saved before closing required wording may hold none; it stays as stored, and its generated entry and the records package print "No description of the work performed was recorded." in its place. **Revise work order** adds the wording. Phrase and inclusion changes apply when saving open work and do not change compliance tracking.
+Older records without an explicit selection retain their original summaries. Closed work orders retain their frozen entry text. A close-out saved before closing required wording may hold none; it stays as stored, and its generated entry and the records package print "No description of the work performed was recorded." in its place. **Save correction** on the closed order adds the wording, with a reason. Phrase and inclusion changes apply when saving open work and do not change compliance tracking.
 
 ## Live sample in the work-order form
 

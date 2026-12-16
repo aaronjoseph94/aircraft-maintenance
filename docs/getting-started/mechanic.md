@@ -56,7 +56,7 @@ Anyone with discrepancy permission can report a problem, on a phone and offline 
 
 To complete an order, complete or cancel every task, include at least one completed task or job card in the log book entry, and enter a completion date and release outcome. Close-out records compliance for the completed inspections in the same transaction. Then **Details → Generate logbook entry** gives the unsigned 14 CFR 43.9 or 43.11 wording as text or a PDF ([logbook entries](../logbook-entries.md)).
 
-A closed order is read-only. A mistake found later is fixed with **Revise work order**, which keeps the earlier wording in its history.
+A closed order keeps its close-out. A mistake found later is fixed with **Save correction** and a reason, which keeps the earlier record in its history ([Work orders](../work-orders.md#correcting-a-closed-order)).
 
 ## More
 
