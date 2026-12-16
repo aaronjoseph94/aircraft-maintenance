@@ -18,6 +18,7 @@ import {
 import { groupAircraftLabel, listsAllAircraft } from "../domain/groupAircraft";
 import {
   RETIRED_BOARD_LABEL,
+  RETIRED_BOARD_MEANS,
   type Aircraft,
   type Group,
   type Member,
@@ -43,7 +44,7 @@ const OWNER: Kind = {
 // nothing and cannot be edited, so the card says so and offers only Delete.
 const RETIRED_BOARD: Kind = {
   pill: RETIRED_BOARD_LABEL,
-  means: "Members get nothing from this group. Delete it.",
+  means: RETIRED_BOARD_MEANS,
   retired: true,
 };
 const ORDINARY: Kind = {

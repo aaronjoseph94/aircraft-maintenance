@@ -101,6 +101,10 @@ export interface Group {
  */
 export const RETIRED_BOARD_LABEL = "Retired board group: no access";
 
+/** The line under a retired board group's card in Administration. */
+export const RETIRED_BOARD_MEANS =
+  "Members get nothing from this group. Delete it.";
+
 /**
  * Whether a group reads its Flight Program: it holds `read`, the condition
  * every permission it grants starts from. A retired board group never does,
