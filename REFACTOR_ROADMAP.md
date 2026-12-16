@@ -140,3 +140,4 @@ Read [CONTEXT.md](CONTEXT.md) and [CLAUDE.md](CLAUDE.md) first, then take items 
 - A read-only member or mechanic on an empty Flight log is told "Log your first flight to start building the aircraft record." (`FlightList` in `src/components/FlightLogList.tsx`), although they cannot log one; say who can instead, or say nothing.
 - `flightSorts` (`src/components/FlightLog.tsx`) repeats the aircraft lookup that `FlightLogList.tsx` keeps private as `aircraftOf`; export that one and use it.
 - Add `src/components/FlightLogList.tsx` (about 540 lines, and the fluids brief will grow it) to the over-500 split list above, beside `Records.tsx`.
+- Regenerate these screenshots, which show screens this branch changed (the Flight log header and saved flights, calendar items, Overview tiles): `docs/wiki/images/flight-log.png`, `maintenance-calendar.png`, `overview.png` and `home-dark-theme.png`, `docs/images/overview.png`, and `docs/previews/desktop.png` and `mobile.png`.
