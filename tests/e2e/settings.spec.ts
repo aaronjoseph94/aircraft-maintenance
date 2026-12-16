@@ -452,7 +452,7 @@ test("a member whose only group is a retired board group sees what a member with
   await expectSettings(page);
   await becomeMember(page, RETIRED_BOARD);
   await expectSettings(page);
-  await expectSections(page, ["My account", "Alerts", "This device"]);
+  await expectSections(page, ["My account", "Alerts", "This device", "AI"]);
   const manage = await openMenuGroup(page, "Manage");
   await expect(menuLink(manage, "Administration")).toHaveCount(0);
   await expect(manage.getByRole("link").last()).toHaveAccessibleName(
