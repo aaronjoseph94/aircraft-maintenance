@@ -16,7 +16,7 @@ type Person = Pick<
   Member,
   "id" | "name" | "email" | "active" | "isAdmin" | "groupIds"
 >;
-type GroupName = Pick<Group, "id" | "name">;
+type GroupName = Pick<Group, "id" | "name" | "board" | "permissions">;
 
 /** An account's standing, as its badge says it. */
 export type MemberStatus = "disabled" | "administrator" | "active";
@@ -51,8 +51,8 @@ export function memberStatus(
 
 /**
  * Tells whether an account can sign in but reach nothing: active, not a
- * system administrator (whose access does not come from groups), and in none
- * of the groups.
+ * system administrator (whose access does not come from groups), and in no
+ * group that reads a program (a retired board group gives nothing).
  *
  * @param member - The account.
  * @param groups - Every group the account could belong to.
@@ -60,12 +60,12 @@ export function memberStatus(
  */
 export function hasNoGroup(
   member: Pick<Member, "active" | "isAdmin" | "groupIds">,
-  groups: readonly Pick<Group, "id">[],
+  groups: readonly Pick<Group, "id" | "board" | "permissions">[],
 ): boolean {
   return (
     member.active &&
     !member.isAdmin &&
-    !groups.some((g) => member.groupIds.includes(g.id))
+    !groups.some((g) => member.groupIds.includes(g.id) && readsProgram(g))
   );
 }
 
