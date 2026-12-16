@@ -120,11 +120,14 @@ export async function activeReadersOf(
     .query("memberships")
     .withIndex("program", (q) => q.eq("programUuid", programUuid))
     .collect();
-  const reading = new Set<Id<"users">>();
-  for (const row of rows) {
-    const group = await ctx.db.get(row.groupId);
-    if (group && readsProgram(group)) reading.add(row.userId);
-  }
+  const groupIds = [...new Set(rows.map((r) => r.groupId))];
+  const groups = await Promise.all(groupIds.map((id) => ctx.db.get(id)));
+  const reads = new Set(
+    groups.flatMap((g) => (g && readsProgram(g) ? [g._id] : [])),
+  );
+  const reading = new Set(
+    rows.filter((r) => reads.has(r.groupId)).map((r) => r.userId),
+  );
   const users = await Promise.all([...reading].map((id) => ctx.db.get(id)));
   return users.filter((u): u is Doc<"users"> => !!u?.active);
 }

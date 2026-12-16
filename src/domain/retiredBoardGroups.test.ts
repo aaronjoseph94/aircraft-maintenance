@@ -10,7 +10,6 @@
 import { describe, expect, it } from "vitest";
 import {
   FULL_PROGRAM,
-  MEMBER_ID,
   fullProgram,
   memberFacts,
   readAs,
@@ -181,6 +180,22 @@ describe("who a program administrator sees holding a retired board group", () =>
     const retired = retiredBoardGroup("B1", FULL_PROGRAM, aircraft);
     s.groups.push(retired);
     s.members.push({ ...HOLDER, groupIds: [retired.id] });
+    expect(scopedSnapshot(s).members.map((m) => m.id)).not.toContain(HOLDER.id);
+  });
+
+  // Only a retired group's holders are added to the list: a group that merely
+  // lacks read is not a reason to name its holders to the program's administrator.
+  it("does not list the holder of an ordinary group that lacks read", () => {
+    const s = readAs([administrators(FULL_PROGRAM)]);
+    const noRead: Group = {
+      id: "no-read",
+      name: "Flyers",
+      programUuid: FULL_PROGRAM,
+      aircraftIds: [],
+      permissions: ["flight"],
+    };
+    s.groups.push(noRead);
+    s.members.push({ ...HOLDER, groupIds: [noRead.id] });
     expect(scopedSnapshot(s).members.map((m) => m.id)).not.toContain(HOLDER.id);
   });
 
