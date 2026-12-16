@@ -595,3 +595,145 @@ describe("Add to work order", () => {
     expect(backend.resumeWorkOrderTemplates).toHaveBeenCalledWith(target.uuid);
   });
 });
+
+describe("a closed work order's form", () => {
+  // A real completed order, so what the form sends can be run through the
+  // domain's save.
+  function closedOrder(status: "completed" | "cancelled" = "completed") {
+    const cmd = workOrderCommand();
+    const task = {
+      ...newWorkTask({ kind: "manual", uuid: "wash" }, "Wash"),
+      includeInLogbook: true,
+      notes: "Old note",
+    };
+    cmd.tasks = [task];
+    const open = saveWorkOrder(s, cmd, now);
+    const done = status === "completed";
+    return saveWorkOrder(
+      s,
+      {
+        ...cmd,
+        version: open.version,
+        tasks: [{ ...task, status: done ? "completed" : "cancelled" }],
+        fields: {
+          ...cmd.fields,
+          status,
+          completionDate: "2026-10-02",
+          releaseOutcome: done ? "Released" : "",
+        },
+      },
+      now,
+    );
+  }
+
+  function openDetails() {
+    ui.states.set("WorkOrders", [null, "", true]);
+    return act("Details");
+  }
+
+  // The fields the form shows, as its inputs hold them.
+  function fieldsOf(w: WorkOrder, over: [string, string][] = []) {
+    const base: [string, string][] = [
+      ["number", w.number],
+      ["dateOpened", w.dateOpened],
+      ["supervisor", w.supervisor],
+      ["priority", w.priority],
+      ["scope", w.scope],
+      ["completionDate", w.completionDate],
+      ["releaseOutcome", w.releaseOutcome],
+      ["workPerformed", w.closeout?.workPerformed ?? ""],
+      ["reason", "Typo correction"],
+    ];
+    return formData(
+      base.map(([k, v]) => [k, over.find(([o]) => o === k)?.[1] ?? v]),
+    );
+  }
+
+  it("offers a correction: a required reason, the wording, locked status, and its own button", () => {
+    closedOrder();
+    const html = openDetails();
+    expect(html).toContain("Save correction");
+    expect(html).not.toContain("Save work order");
+    expect(html).toMatch(/<textarea name="reason" required=""/);
+    expect(html).toContain("Work performed / logbook wording");
+    expect(html).toContain("Recorded at close-out. It cannot change.");
+    expect(html).toMatch(/aria-label="Work order status"[^>]*disabled=""/);
+    expect(html).toMatch(/<label[^>]*>Task 1 work notes/);
+    expect(html).toContain("Task 1 maintenance manual reference");
+  });
+
+  it("sends the correction with its reason, and no component work or close-out readings", async () => {
+    const w = closedOrder();
+    openDetails();
+    await ui.forms.get("Save correction")!(
+      fieldsOf(w, [
+        ["supervisor", "New supervisor"],
+        ["workPerformed", "Corrected wording"],
+      ]),
+    );
+    const [command] = backend.workOrder.mock.calls[0];
+    expect(command).toMatchObject({
+      action: "save",
+      uuid: w.uuid,
+      version: w.version,
+      reason: "Typo correction",
+      workPerformed: "Corrected wording",
+      fields: { supervisor: "New supervisor", status: "completed" },
+      tasks: w.tasks,
+    });
+    expect(command).not.toHaveProperty("componentWork");
+    expect(command).not.toHaveProperty("completionReadings");
+    const saved = saveWorkOrder(s, command, now + 1000);
+    expect(saved.revisions).toHaveLength(1);
+    expect(saved.supervisor).toBe("New supervisor");
+  });
+
+  // Each status in its own test: the harness keeps the form's state between
+  // renders of one test.
+  it.each(["completed", "cancelled"] as const)(
+    "reads an untouched form of a %s order as no change, so the domain says so rather than refusing a locked field",
+    async (status) => {
+      const w = closedOrder(status);
+      openDetails();
+      await ui.forms.get("Save correction")!(fieldsOf(w));
+      const [command] = backend.workOrder.mock.calls.at(-1)!;
+      expect(command.workPerformed).toBeUndefined();
+      expect(() => saveWorkOrder(s, command, now + 1000)).toThrow(
+        "Change at least one field before saving a revision.",
+      );
+    },
+  );
+
+  it("names the job cards set back after close-out, on a closed order only", () => {
+    const w = closedOrder();
+    const card = taskCardSchema.parse({
+      ...taskCardDefaults(w.aircraftUuid),
+      uuid: crypto.randomUUID(),
+      version: 1,
+      cardNumber: "TC-7",
+      title: "Item card",
+      workOrderUuid: w.uuid,
+      workTaskUuid: w.tasks[0].uuid,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: "seed",
+      technicianSignoff: null,
+      inspectionSignoff: null,
+      stepSignoffs: {},
+      status: "ready",
+    });
+    s.taskCards = [card];
+    expect(openDetails()).toContain(
+      "Job card TC-7 was set back to Ready after this work order was closed.",
+    );
+    s.workOrders = [];
+    s.taskCards = [{ ...card, workOrderUuid: order(["Wash"]).uuid }];
+    expect(openDetails()).not.toContain("was set back to");
+  });
+
+  it("is read-only offline", () => {
+    closedOrder();
+    ui.workspace = { ...ui.workspace, online: false };
+    expect(openDetails()).toMatch(/<fieldset disabled="">/);
+  });
+});

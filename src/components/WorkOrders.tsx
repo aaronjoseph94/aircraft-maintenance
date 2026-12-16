@@ -9,7 +9,8 @@
  *   ./RequestedComponentMovement, ./TaskCards, ./WorkOrderCosts,
  *   ./WorkOrderComponentWork, ./WorkOrderRevisions, ./ReleaseStatements,
  *   ./LogbookEntry, ./LogbookSample, ./LogbookWording,
- *   ./ComponentCloseoutCorrection, ./ShopList, ./WorkOrderList, ./design,
+ *   ./ComponentCloseoutCorrection, ./WorkOrderCorrection, ./ShopList,
+ *   ./WorkOrderList, ./design,
  *   ./FileLink, ./ui, src/domain/shopCharts,
  *   src/styles/screens/work-orders.css.
  */
@@ -22,6 +23,16 @@ import { workOrderMatches } from "../domain/listSearch";
 import { RequestedComponentMovement } from "./RequestedComponentMovement";
 import { ComponentCloseoutCorrection } from "./ComponentCloseoutCorrection";
 import { WorkOrderRevisions } from "./WorkOrderRevisions";
+import {
+  changedWording,
+  CorrectionItems,
+  CorrectionReason,
+  CorrectionScope,
+  CorrectionWording,
+  LOCKED_HINT,
+  ReopenedCardsNotice,
+} from "./WorkOrderCorrection";
+import { recordedWorkPerformed } from "../domain/workOrderCorrection";
 import { WorkOrderCosts } from "./WorkOrderCosts";
 import { WorkOrderComponentWork } from "./WorkOrderComponentWork";
 import {
@@ -951,15 +962,18 @@ function WorkOrderForm({
   const stale = useStaleSave(WORK_ORDER_STALE_SAVE);
   return (
     <>
+      {initial && <ReopenedCardsNotice s={s} order={initial} />}
       {draft.confirmTaskRemoval &&
         createPortal(<ConfirmTaskRemoval {...props} />, document.body)}
       <DraftForm
         {...props}
         onDone={onDone}
         onSubmit={async (data) =>
-          stale.run(
-            workOrderAttempt(props, data, { backend, onDone, onReload }),
-          )
+          initial && !isOpenWorkOrder(initial)
+            ? submitCorrection(backend!, { ...props, initial }, data, onDone)
+            : stale.run(
+                workOrderAttempt(props, data, { backend, onDone, onReload }),
+              )
         }
       />
       <WorkOrderRecords {...props} onDone={onDone} />
@@ -1004,8 +1018,9 @@ function useWorkOrderDraft(s: Snapshot, initial: WorkOrder | undefined) {
   };
 }
 
-// The form is read-only while job cards are being prepared, once the order is
-// closed, offline, or without maintenance permission on the aircraft.
+// The form is read-only while job cards are being prepared, offline, or
+// without maintenance permission on the aircraft. A closed order is not
+// writable but can be corrected: its form edits only what a correction may.
 function describeDraft(
   s: Snapshot,
   initial: WorkOrder | undefined,
@@ -1014,11 +1029,12 @@ function describeDraft(
 ) {
   const { aircraftUuid, tasks, componentWork, status, uuid } = draft;
   const stored = s.workOrders?.find((w) => w.uuid === uuid);
-  const writable =
+  const permitted =
     (!stored || !isPreparingJobCards(stored)) &&
     online &&
-    can(s, aircraftUuid, "maintenance") &&
-    (!initial || isOpenWorkOrder(initial));
+    can(s, aircraftUuid, "maintenance");
+  const closed = !!initial && !isOpenWorkOrder(initial);
+  const writable = permitted && !closed;
   const closeoutComponentIds = workOrderComponentIds(
     s,
     {
@@ -1033,6 +1049,7 @@ function describeDraft(
   );
   return {
     writable,
+    correcting: permitted && closed,
     closing: writable && (status === "completed" || status === "cancelled"),
     closeoutComponentIds,
     selectedComponentWork: componentWork.filter((item) =>
@@ -1268,6 +1285,34 @@ function readWorkOrderFields({ draft }: FormProps, data: FormData) {
   });
 }
 
+// A closed order is corrected with a reason, from the stored order's own
+// header components and item list; component work and close-out readings are
+// left out, so the save names nothing the correction cannot change. The wording
+// goes only when it was edited. A stale version is refused with the usual
+// message and the form reopens on the current order; Keep mine does not apply.
+async function submitCorrection(
+  backend: Backend,
+  props: FormProps & { initial: WorkOrder },
+  data: FormData,
+  onDone: () => void,
+) {
+  const { s, initial, draft } = props;
+  await backend.workOrder({
+    action: "save",
+    uuid: initial.uuid,
+    version: initial.version,
+    fields: readWorkOrderFields(props, data),
+    componentUuids: initial.componentReadings.map((c) => c.componentUuid),
+    tasks: draft.tasks,
+    reason: value(data, "reason"),
+    workPerformed: changedWording(
+      recordedWorkPerformed(s, initial),
+      value(data, "workPerformed"),
+    ),
+  });
+  onDone();
+}
+
 function closeConfirmation(draft: Draft, view: DraftView) {
   const resets =
     draft.status === "completed"
@@ -1317,15 +1362,34 @@ function DraftForm(
   },
 ) {
   const { initial, draft, view } = props;
+  const closed = !!initial && !isOpenWorkOrder(initial);
   return (
     <AsyncForm
       onChange={draft.setPreviewFields}
-      submitLabel={initial ? "Save work order" : "Open work order"}
+      submitLabel={submitLabel(initial)}
       onClose={props.onDone}
-      disabled={!view.writable}
+      disabled={!view.writable && !view.correcting}
       onSubmit={props.onSubmit}
     >
       <WorkOrderHeaderFields {...props} />
+      {closed ? (
+        <ClosedOrderFields {...props} order={initial} />
+      ) : (
+        <OpenOrderFields {...props} />
+      )}
+    </AsyncForm>
+  );
+}
+
+function submitLabel(initial: WorkOrder | undefined) {
+  if (!initial) return "Open work order";
+  return isOpenWorkOrder(initial) ? "Save work order" : "Save correction";
+}
+
+function OpenOrderFields(props: FormProps) {
+  const { draft, view } = props;
+  return (
+    <>
       <div className="work-order-workspace">
         <RequestedWorkPanel {...props} />
         <ReadingsPanel {...props} />
@@ -1345,7 +1409,31 @@ function DraftForm(
       </p>
       <CloseoutPanel {...props} />
       <DraftLogbookSample {...props} />
-    </AsyncForm>
+    </>
+  );
+}
+
+// What a correction of a closed order may change is listed in
+// src/domain/workOrderCorrection.ts; the readings and close-out figures stay
+// visible and locked.
+function ClosedOrderFields(props: FormProps & { order: WorkOrder }) {
+  const { s, draft, order } = props;
+  return (
+    <>
+      <CorrectionScope order={order} />
+      <CorrectionItems
+        tasks={draft.tasks}
+        onChange={(uuid, patch) => updateTask(draft, uuid, patch)}
+      />
+      <fieldset disabled className="work-order-locked">
+        <legend>Header components</legend>
+        <p className="muted">{LOCKED_HINT}</p>
+        <ReadingsPanel {...props} />
+      </fieldset>
+      <CloseoutPanel {...props} />
+      <CorrectionWording s={s} order={order} />
+      <CorrectionReason />
+    </>
   );
 }
 
@@ -1471,12 +1559,13 @@ function PriorityField({ initial }: { initial?: WorkOrder }) {
 }
 
 function StatusField({ initial, draft }: Pick<FormProps, "initial" | "draft">) {
+  const closed = !!initial && !isOpenWorkOrder(initial);
   return (
-    <Field label="Status">
+    <Field label="Status" hint={closed ? LOCKED_HINT : undefined}>
       <select
         aria-label="Work order status"
         value={draft.status}
-        disabled={!initial}
+        disabled={!initial || closed}
         onChange={(e) => draft.setStatus(e.target.value as WorkOrder["status"])}
       >
         {workOrderStatuses.map((v) => (
@@ -1970,10 +2059,16 @@ function CloseoutPanel(props: FormProps) {
   const completing = draft.status === "completed";
   const showReadings =
     completing && (!initial || isOpenWorkOrder(initial) || initial.closeout);
+  const closed = !!initial && !isOpenWorkOrder(initial);
   return (
     <details className="work-order-panel work-order-closeout" open={completing}>
       <summary>Closeout</summary>
-      {showReadings && <CompletionReadings {...props} />}
+      {showReadings && (
+        <fieldset disabled={closed} className="work-order-locked">
+          {closed && <p className="muted">{LOCKED_HINT}</p>}
+          <CompletionReadings {...props} />
+        </fieldset>
+      )}
 
       <Field label="Completion date">
         <input
@@ -1987,7 +2082,7 @@ function CloseoutPanel(props: FormProps) {
       <ReleaseStatements
         value={draft.releaseOutcome}
         onChange={draft.setReleaseOutcome}
-        editable={view.writable}
+        editable={view.writable || view.correcting}
       />
     </details>
   );
