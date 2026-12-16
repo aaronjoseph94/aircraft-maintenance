@@ -1623,7 +1623,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Planning-and-Due-Items.md",
     heading: "Maintenance calendar",
     anchor: "maintenance-calendar",
-    text: "A month of inspections, component requirements and AD actions on the day each falls due.\nItem · Shown on\nCalendar limit · Its due date\nUsage limit · The date projected from recent flights\nOverdue item · Today, marked Overdue\nUsage limit with no history · Due by hours, no date, beside the month (under it when narrower)\nUse the previous and next month buttons, Today, and the aircraft filter. On a phone the month becomes a list by day. Each item opens its own screen.",
+    text: "A month of inspections, component requirements and AD actions on the day each falls due.\nItem · Shown on\nCalendar limit · Its due date\nUsage limit · The date projected from recent flights\nItem due soon · Its date, marked Due soon\nOverdue item · Today, marked Overdue\nUsage limit with no history · Due by hours, no date, beside the month (under it when narrower)\nUse the previous and next month buttons, Today, and the aircraft filter. On a phone the month becomes a list by day. Each item opens its own screen.",
   },
   {
     page: "Planning and due items",
