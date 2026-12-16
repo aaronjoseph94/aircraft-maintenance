@@ -92,12 +92,12 @@ One reactive query feeds every screen.
 | 3    | [convex/programContext.ts](../../../convex/programContext.ts) `context`                                                                                                   | The caller's programs, groups and aircraft; loaders such as `managementDocs` and `inspectionDocs` read by program or aircraft              |
 | 4    | [convex/historyWindow.ts](../../../convex/historyWindow.ts) `windowedHistory`, [convex/windowedPurchasing.ts](../../../convex/windowedPurchasing.ts) `windowedPurchasing` | History and purchasing read by the window's indexes, never in full ([ADR-0013](../../adr/0013-history-retention-window.md))                |
 | 5    | [src/domain/retention.ts](../../../src/domain/retention.ts) `workspaceWindow`                                                                                             | Narrows history to the retention window                                                                                                    |
-| 6    | [src/domain/programs.ts](../../../src/domain/programs.ts) `scopedSnapshot`                                                                                                | Called inside `workspaceWindow`: strips what the caller may not see; owners and board members get `reducedSnapshot`                        |
+| 6    | [src/domain/programs.ts](../../../src/domain/programs.ts) `scopedSnapshot`                                                                                                | Called inside `workspaceWindow`: strips what the caller may not see; owners get `ownerSnapshot`                                            |
 | 7    | `workspaceSnapshot` in operations.ts                                                                                                                                      | Adds photo flags and file lists                                                                                                            |
 | 8    | [src/data/store.ts](../../../src/data/store.ts) `receive`                                                                                                                 | Stores the `Snapshot` and saves it to IndexedDB ([local.ts](../../../src/data/local.ts) `saveSnapshot`)                                    |
 | 9    | Screens                                                                                                                                                                   | Read `useWorkspace().snapshot`                                                                                                             |
 
-Owners and board members take a shorter path: `reducedViewRecords` reads only what their whitelists use. The board's cost totals come from the `costLedger`.
+Owners take a shorter path: `ownerViewRecords` (`convex/operations.ts`) reads only what the owner whitelist uses.
 
 ### 3.2 Write: one command transaction
 
@@ -129,7 +129,7 @@ The steps in detail:
 1. A screen calls one `Backend` method, for example `backend.workOrder(command)`.
 2. [convexBackend](../../../src/data/backend.ts) calls the mutation with the JSON payload and the active `programUuid`.
 3. The mutation calls `runCommand` ([convex/runCommand.ts](../../../convex/runCommand.ts)). In order:
-   - `checkContext`: active session, read permission, not an owner or board view, `programUuid` still active;
+   - `checkContext`: active session, read permission, not an owner view, `programUuid` still active;
    - `parse` the command;
    - a request id already in `commandRequests` with the same payload returns early (replay); with another payload it is refused;
    - `load` the working set: `hydrate(needs)` or the bounded reads in [convex/workingSet.ts](../../../convex/workingSet.ts);
@@ -315,7 +315,7 @@ How each kind of call is checked:
 | File links    | The caller's scoped view; unlisted files return `null`                                 |
 | Actions       | Call an internal function that checks first                                            |
 
-`checkContext` refuses, in order: no read permission, an owner view, a board view, a stale `programUuid`. The only public functions without a check are listed in CONTEXT.md §5 (invariant 2).
+`checkContext` refuses, in order: no read permission (a stored board group never gives it: `readsProgram`), an owner view, a stale `programUuid`. The only public functions without a check are listed in CONTEXT.md §5 (invariant 2).
 
 ## 8. Tests
 

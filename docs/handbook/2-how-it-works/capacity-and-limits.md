@@ -47,7 +47,7 @@ The load test's model ([`scripts/loadtest/profile.json`](../../../scripts/loadte
 | Recurring AD compliances        | 20  |                    |     |                   |     |
 
 - **6 aircraft**, 20 years: 36,000 flights and 21,600 job cards in all.
-- People: 12 pilots, 3 mechanics, 1 owner, 1 board member.
+- People: 12 pilots, 3 mechanics, 1 owner. (The measurements were first taken with one board member too; the board view was retired in ADR-0026 and its row is gone.)
 - One change-log row per write the app would have made.
 
 ## Convex's limits, per function call
@@ -95,7 +95,6 @@ MiB read / index ranges / milliseconds, from [history paging](../../history-pagi
 | Workspace, mechanic                     | 7.24 / 650 / 507 | 8.80 / 674 / 632      |
 | Workspace, pilot of two aircraft        | 4.45 / 306 / 282 | 6.00 / 318 / 382      |
 | Workspace, owner                        | 1.78 / 116 / 216 | 3.88 / 116 / 248      |
-| Board view                              | 1.82 / 122 / 257 | 3.92 / 122 / 320      |
 | Work order save                         | 1.20 / 102 / 157 | 3.31 / 102 / 269      |
 | Parts request save                      | 1.22 / 70 / 181  | 3.33 / 70 / 321       |
 | Purchase order save                     | 0.86 / 46 / 140  | 1.69 / 46 / 175       |
