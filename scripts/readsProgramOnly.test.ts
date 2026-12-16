@@ -170,6 +170,10 @@ const FLAG_READERS: readonly FlagReader[] = [
     reason: "The aircraft choice of a group in a form; grants nothing.",
   },
   {
+    file: "src/domain/groupExtract.ts",
+    reason: "The spreadsheet extract writes a retired group as no access.",
+  },
+  {
     file: "src/domain/model.ts",
     reason: "readsProgram itself, and can() after it.",
   },
