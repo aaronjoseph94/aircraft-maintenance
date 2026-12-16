@@ -115,6 +115,15 @@ describe("AsyncForm's submit button", () => {
     expect(button({ secondarySubmit: true })).toBe('<button class="button">');
   });
 
+  it("keeps a secondary submit disabled while the form is busy or offline", () => {
+    expect(button({ secondarySubmit: true, disabled: true })).toBe(
+      '<button class="button" disabled="">',
+    );
+    expect(button({ disabled: true })).toBe(
+      '<button class="button primary" disabled="">',
+    );
+  });
+
   it("takes its accessible name from submitName and keeps the visible label", () => {
     const html = render(
       h(AsyncForm, {
@@ -163,12 +172,16 @@ describe("submitNameFits", () => {
 });
 
 describe("every submitName in src", () => {
-  const uses = submitNameUses();
+  const uses = submitNameUsesInSrc();
 
   it("is found beside its label, so this check cannot pass by finding nothing", () => {
     expect(uses.map((u) => u.name)).toEqual(
       expect.arrayContaining(["Save engine summary", "Save limits"]),
     );
+  });
+
+  it("is a string literal beside a literal label, so it can be compared", () => {
+    expect(uses.flatMap((u) => u.problems)).toEqual([]);
   });
 
   it.each(uses.map((u) => [`${u.file}: ${u.name}`, u] as const))(
@@ -177,6 +190,40 @@ describe("every submitName in src", () => {
       expect(submitNameFits(use.label, use.name)).toBe(true);
     },
   );
+});
+
+describe("the submitName scan", () => {
+  const scan = (tag: string) => submitNameUsesIn(`<AsyncForm ${tag}>`, "f.tsx");
+
+  it("reads a literal name beside a literal label, or the default", () => {
+    expect(scan('submitLabel="Send" submitName="Send a test"')).toMatchObject([
+      { name: "Send a test", label: "Send", problems: [] },
+    ]);
+    expect(scan('submitName="Save limits"')).toMatchObject([
+      { name: "Save limits", label: "Save", problems: [] },
+    ]);
+  });
+
+  it("fails a submitName that is an expression", () => {
+    const [use] = scan('submitName={"Register a new aircraft"}');
+    expect(use.problems).toEqual(["f.tsx: submitName is not a string literal"]);
+  });
+
+  it("fails a literal submitName beside a submitLabel expression", () => {
+    const [use] = scan(
+      'submitLabel={initial ? "Save aircraft" : "Add aircraft"} submitName="Save aircraft and close"',
+    );
+    expect(use.problems).toEqual([
+      "f.tsx: submitName sits beside a submitLabel that is not a string literal",
+    ]);
+  });
+
+  it("ignores a form with no submitName, and reads the tag past an arrow", () => {
+    expect(scan("submitLabel={x}")).toEqual([]);
+    expect(scan('onSubmit={(d) => go(d)} submitName="Save a"')).toMatchObject([
+      { name: "Save a" },
+    ]);
+  });
 });
 
 describe("Field", () => {
@@ -326,19 +373,45 @@ describe("errorText", () => {
 const SRC = join(import.meta.dirname, "..");
 const DEFAULT_SUBMIT_LABEL = "Save";
 
-// Each AsyncForm in src that sets submitName, with the label it shows. The
-// opening tag is read to its closing ">" outside braces and quotes, because
-// an arrow function in a prop holds a ">" of its own.
-function submitNameUses() {
-  return sourceFiles(SRC).flatMap((file) => {
-    const text = readFileSync(file, "utf8");
-    return openingTags(text, "<AsyncForm").flatMap((tag) => {
-      const name = /\bsubmitName="([^"]*)"/.exec(tag)?.[1];
-      const label = /\bsubmitLabel="([^"]*)"/.exec(tag)?.[1];
-      return name === undefined
-        ? []
-        : [{ file, name, label: label ?? DEFAULT_SUBMIT_LABEL }];
-    });
+type SubmitNameUse = {
+  file: string;
+  name: string;
+  label: string;
+  problems: string[];
+};
+
+function submitNameUsesInSrc(): SubmitNameUse[] {
+  return sourceFiles(SRC).flatMap((file) =>
+    submitNameUsesIn(readFileSync(file, "utf8"), file),
+  );
+}
+
+// Each AsyncForm in the text that sets submitName, with the label it shows.
+// The opening tag is read to its closing ">" outside braces and quotes,
+// because an arrow function in a prop holds a ">" of its own. A name or a
+// label that is not a string literal cannot be compared, so it is a problem
+// the scan reports, not a form it skips.
+function submitNameUsesIn(text: string, file: string): SubmitNameUse[] {
+  return openingTags(text, "<AsyncForm").flatMap((tag) => {
+    if (!/\bsubmitName=/.test(tag)) return [];
+    const name = /\bsubmitName="([^"]*)"/.exec(tag)?.[1];
+    const hasLabel = /\bsubmitLabel=/.test(tag);
+    const label = /\bsubmitLabel="([^"]*)"/.exec(tag)?.[1];
+    const problems: string[] = [];
+    if (name === undefined)
+      problems.push(`${file}: submitName is not a string literal`);
+    else if (hasLabel && label === undefined)
+      problems.push(
+        `${file}: submitName sits beside a submitLabel that is not a string literal`,
+      );
+    return [
+      {
+        file,
+        name: name ?? "",
+        label: label ?? DEFAULT_SUBMIT_LABEL,
+        problems,
+      },
+    ];
   });
 }
 

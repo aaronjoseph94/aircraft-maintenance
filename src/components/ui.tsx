@@ -431,7 +431,8 @@ function FormFooter({
 
 // A name that hides the label is dropped rather than shipped: nothing on
 // screen shows an accessible name, so a misfit would go unseen. The test over
-// every submitName in src catches the misuse before it is released.
+// src reads every literal submitName beside a literal label and fails an
+// expression it cannot compare; a name built at run time is not checked.
 function fittingName(label: string, name: string | undefined) {
   return name !== undefined && submitNameFits(label, name) ? name : undefined;
 }
