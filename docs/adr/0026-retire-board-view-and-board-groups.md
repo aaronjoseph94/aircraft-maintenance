@@ -76,16 +76,20 @@ something useful to a person with no Flight Program as a later item.
   `readsProgram`, so a stored flag cannot grant through them.
 - **A structural test.** `scripts/readsProgramOnly.test.ts` fails when any
   other shipped file under `src/`, `convex/`, `scripts/` or `worker/` tests a
-  permission for `"read"` (in the spellings it knows: `includes`, `indexOf`,
+  permission for `"read"` in a spelling it knows (`includes`, `indexOf`,
   `lastIndexOf`, `Set.has`, `Object.is`, `==` and `===`, a `case`, an `as` or
-  `satisfies` after it, a constant or object key bound to `"read"`,
-  `permissionSchema.enum.read`, a template literal, a call over several
-  lines; it is a tripwire, not a proof), and when a migration names a board group. Two input
-  checks are listed, each with its reason: the group form's "a group that
-  writes must also read" and the owner group's "no permission but read". A
-  grant that never says `read` cannot be seen as one, so the test also pins
-  which files read a group's `programAdmin`, `owner` or `board` flag: a new
-  reader has to be looked at and listed with its reason.
+  `satisfies` after it, extra parentheses, a block comment inside the call, a
+  constant or object key bound to `"read"`, `permissionSchema.enum.read`, a
+  template literal, a call over several lines), and when a migration names a
+  board group. Two input checks are listed, each with its reason: the group
+  form's "a group that writes must also read" and the owner group's "no
+  permission but read". A grant that never says `read` cannot be seen as one,
+  so the test also pins which files read a group's `programAdmin`, `owner` or
+  `board` flag (by property, bracket, destructuring, `Reflect.get`, `in`,
+  `hasOwn` or a comparison with the flag's name): a new reader has to be
+  looked at and listed with its reason. It is a tripwire, not a proof: a
+  spelling nobody has thought of passes it, and the behaviour suites below
+  own correctness.
 - **One oracle.** A member whose only group is a retired board group gets
   exactly what the same member with no group gets, the same value or the same
   refusal, from every exported Convex function

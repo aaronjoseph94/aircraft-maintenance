@@ -200,16 +200,43 @@ const FLAG_READERS: readonly FlagReader[] = [
   },
 ];
 
-// `g.owner`, `g["owner"]` and a destructured `({ programAdmin }: Group) =>` or
-// `const { owner } = g` (other `owner` bindings, such as a file link's, are
-// not a group's flag).
+const FLAGS = "programAdmin|owner|board";
+const QUOTED_FLAG = `["'\`](?:${FLAGS})["'\`]`;
+// How a group's flag is read: `g.owner`, `g["owner"]`, a destructuring typed
+// as or taken from a group or the lone parameter of an arrow, `Reflect.get`,
+// `"owner" in g`, `hasOwn`, and a comparison with the flag's name. Other
+// `owner` bindings, such as a file link's, are not a group's flag.
 const FLAG_READ = new RegExp(
   [
-    "\\.(?:programAdmin|owner|board)\\b",
-    "\\[\\s*[\"'`](?:programAdmin|owner|board)[\"'`]\\s*\\]",
-    "\\{[^{}]*\\b(?:programAdmin|owner|board)\\b[^{}]*\\}\\s*(?::\\s*(?:Pick<|Partial<)?\\w*Group\\b|=\\s*\\w*[gG]roup\\w*\\b|=\\s*g\\b)",
+    `\\.(?:${FLAGS})\\b`,
+    `\\[\\s*${QUOTED_FLAG}\\s*\\]`,
+    `\\{[^{}]*\\b(?:${FLAGS})\\b[^{}]*\\}\\s*(?::\\s*(?:Pick<|Partial<)?\\w*Group\\b|=\\s*\\w*[gG]roup\\w*\\b|=\\s*g\\b)`,
+    `\\(\\s*\\{[^{}]*\\b(?:${FLAGS})\\b[^{}]*\\}\\s*\\)\\s*=>`,
+    `Reflect\\.get\\([^)]*${QUOTED_FLAG}`,
+    `${QUOTED_FLAG}\\s+in\\b`,
+    `hasOwn(?:Property)?\\([^)]*${QUOTED_FLAG}`,
+    `[!=]==?\\s*${QUOTED_FLAG}|${QUOTED_FLAG}\\s*[!=]==?`,
   ].join("|"),
 );
+// A constant that holds a flag's name, then used as `g[NAME]`.
+const FLAG_BINDING = new RegExp(
+  `(?:const|let|var)\\s+(\\w+)(?:\\s*:[^=;]+)?\\s*=\\s*${QUOTED_FLAG}`,
+  "g",
+);
+
+/** Whether a file's text reads a group's access flag in a spelling we know. */
+function readsFlag(text: string): boolean {
+  const clean = withoutBlockComments(text);
+  if (FLAG_READ.test(clean)) return true;
+  return [...clean.matchAll(FLAG_BINDING)].some((m) =>
+    new RegExp(`\\[\\s*${m[1]}\\s*\\]`).test(clean),
+  );
+}
+
+// A comment between the pieces of a test must not hide it.
+function withoutBlockComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
+}
 
 function sourceFiles(root: string, dir: string): string[] {
   const full = path.join(root, dir);
@@ -242,12 +269,13 @@ function permissionPatterns(
 ): RegExp[] {
   const operand = `(?:${[
     READ,
-    "permissionSchema\\.enum\\.read",
+    "permissionSchema\\.(?:enum|Enum)\\.read",
+    "permissionSchema\\.options\\[\\s*0\\s*\\]",
     ...names.map((n) => `\\b${n}\\b`),
     ...keys.map((k) => `\\b\\w+\\.${k}\\b`),
   ].join("|")})${CAST}`;
   return [
-    new RegExp(`\\.${CALLS}\\(\\s*${operand}\\s*[,)]`, "g"),
+    new RegExp(`\\.${CALLS}\\(\\s*\\(*\\s*${operand}\\s*\\)*\\s*[,)]`, "g"),
     new RegExp(`[!=]==?\\s*${operand}`, "g"),
     new RegExp(`${operand}\\s*[!=]==?`, "g"),
     new RegExp(`\\bcase\\s+${operand}\\s*:`, "g"),
@@ -271,7 +299,9 @@ function testsOf(
   names: readonly string[] = [],
   keys: readonly string[] = [],
 ): number[] {
-  const clean = text.replace(READ_RESULT, (m) => m.replace(/[^\n]/g, " "));
+  const clean = withoutBlockComments(text).replace(READ_RESULT, (m) =>
+    m.replace(/[^\n]/g, " "),
+  );
   const lines = new Set<number>();
   for (const pattern of permissionPatterns(names, keys))
     for (const m of clean.matchAll(pattern))
@@ -300,7 +330,7 @@ function scanPermissions(root: string) {
 
 function scanFlagReaders(root: string): string[] {
   return SCANNED_DIRS.flatMap((dir) => sourceFiles(root, dir)).filter((file) =>
-    FLAG_READ.test(readFileSync(path.join(root, file), "utf8")),
+    readsFlag(readFileSync(path.join(root, file), "utf8")),
   );
 }
 
@@ -368,6 +398,10 @@ describe("what the scan counts as a test of the permission", () => {
     ['["read", "flight"].includes(p)', "array literal"],
     ['g.permissions.includes("read" as Permission)', "as"],
     ["g.permissions.includes(permissionSchema.enum.read)", "schema enum"],
+    ["g.permissions.includes(permissionSchema.Enum.read)", "schema Enum"],
+    ["g.permissions.includes(permissionSchema.options[0])", "schema options"],
+    ['g.permissions.includes(("read"))', "extra parentheses"],
+    ['g.permissions.includes("read" /* view */)', "comment inside"],
     ['g.permissions.some((p) => Object.is(p, "read"))', "Object.is"],
     ['g.permissions.lastIndexOf("read") >= 0', "lastIndexOf"],
   ])("finds %s (%s)", (text) => {
@@ -464,12 +498,21 @@ describe("files that read a group's access flags", () => {
     ],
     ["destructured assignment", "const { owner } = g;"],
     ["bracket access", 'const x = g["owner"] === true;'],
+    [
+      "untyped destructured callback",
+      "groups.some(({ programAdmin }) => programAdmin);",
+    ],
+    ["named flag", 'const FLAG = "programAdmin"; const x = g[FLAG];'],
+    ["Reflect.get", 'const x = Reflect.get(g, "owner");'],
+    ["in operator", 'const x = "owner" in g;'],
+    ["name compared", 'Object.entries(g).some(([k]) => k === "programAdmin");'],
+    ["hasOwn", 'Object.hasOwn(g, "board");'],
   ])("sees a %s", (_name, body) => {
-    expect(FLAG_READ.test(body)).toBe(true);
+    expect(readsFlag(body)).toBe(true);
   });
 
   it("does not take a file link's own owner for a group flag", () => {
-    expect(FLAG_READ.test("({ scoped, owner }: Reader, id: string) => 1")).toBe(
+    expect(readsFlag("({ scoped, owner }: Reader, id: string) => 1")).toBe(
       false,
     );
   });
