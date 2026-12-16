@@ -11,7 +11,7 @@
  */
 // @vitest-environment node
 import { ConvexError } from "convex/values";
-import { createElement, type ReactNode } from "react";
+import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
@@ -493,6 +493,15 @@ describe("ServiceForm's service date", () => {
     expect(render(localDate())).not.toContain(hint);
     expect(render("2026-01-10")).toContain(hint);
   });
+  it("returns the date to today when the service action changes", () => {
+    hooks.seeds = ["overhaul", "2026-01-10"];
+    const shown = ServiceForm({ c: SPARE, onDone: () => {} }) as ReactElement<{
+      onOperation: (operation: string) => void;
+    }>;
+    shown.props.onOperation("repair");
+    expect(hooks.updates[0]).toEqual(["repair"]);
+    expect(hooks.updates[1]).toEqual([localDate()]);
+  });
   it("follows the date typed, falling back to today when it is cleared", () => {
     render(localDate());
     form("Save service event").onChange!(fields({ date: "2026-01-10" }));
@@ -572,6 +581,16 @@ describe("BaselineForm's review", () => {
   it("lists nothing while a reading is still being typed", () => {
     withRequirement({ intervalSeconds: 200 * HOUR, lastSeconds: 50 * HOUR });
     expect(typed(reading("1.23"))).toEqual([]);
+  });
+  it("shows the caution when the form opens on readings already below compliance", () => {
+    withRequirement({ intervalSeconds: 200 * HOUR, lastSeconds: 150 * HOUR });
+    const html = renderToStaticMarkup(
+      createElement(BaselineForm, { c: SPARE, onDone: () => {} }),
+    );
+    expect(html).toContain(
+      `Recorded compliance is above this baseline on: ${ABOVE_NAME}.`,
+    );
+    expect(html).toContain('role="status"');
   });
   it("shows the caution for what the review found, and nothing for none", () => {
     const render = (above: unknown[]) => {

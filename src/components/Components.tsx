@@ -18,6 +18,7 @@ import { DrsComboBox } from "./DrsComboBox";
 import { PlanComponentMovement } from "./PlanComponentMovement";
 import { BaselineReviewNotice } from "./BaselineReviewNotice";
 import {
+  complianceAboveBaseline,
   reviewBaseline,
   type ComplianceAboveBaseline,
 } from "../domain/baselineReview";
@@ -370,22 +371,49 @@ export function ServiceForm({
   c: Component;
   onDone: () => void;
 }) {
-  const { writable, execute } = useManagement();
   const [operation, setOperation] = useState<ServiceOperation>(
     c.installed ? "remove" : "install",
   );
   const [serviceDate, setServiceDate] = useState(today());
+  // The date field is remounted at today's date when the action changes.
+  const choose = (next: ServiceOperation) => {
+    setOperation(next);
+    setServiceDate(today());
+  };
   if (operation === "install" || operation === "remove")
     return (
-      <PlannedMovement c={c} operation={operation} onChange={setOperation}>
+      <PlannedMovement c={c} operation={operation} onChange={choose}>
         <PlanComponentMovement c={c} onDone={onDone} />
       </PlannedMovement>
     );
   return (
+    <WorkshopServiceForm
+      c={c}
+      operation={operation}
+      serviceDate={serviceDate}
+      onOperation={choose}
+      onDate={setServiceDate}
+      onDone={onDone}
+    />
+  );
+}
+
+// An overhaul or repair of a stored component, on the date the shop did it.
+function WorkshopServiceForm(props: {
+  c: Component;
+  operation: ServiceOperation;
+  serviceDate: string;
+  onOperation: (operation: ServiceOperation) => void;
+  onDate: (date: string) => void;
+  onDone: () => void;
+}) {
+  const { c, operation, serviceDate, onOperation, onDate, onDone } = props;
+  const { writable, execute } = useManagement();
+  return (
     <AsyncForm
       disabled={!writable}
       submitLabel="Save service event"
-      onChange={(d) => setServiceDate(value(d, "date") || today())}
+      onChange={(d) => onDate(value(d, "date") || today())}
       onSubmit={async (d) => {
         await execute(
           serviceCommand(c, operation, value(d, "reason"), value(d, "date")),
@@ -397,25 +425,32 @@ export function ServiceForm({
         Workshop service for a stored component. Install and remove through a
         work order.
       </p>
-      <ServiceActionField c={c} operation={operation} onChange={setOperation} />
-      <Field
-        label="Service date"
-        hint={
-          serviceDate < today()
-            ? "Requirements with compliance after this date are left as they are."
-            : undefined
-        }
-      >
-        <input
-          type="date"
-          name="date"
-          defaultValue={today()}
-          max={today()}
-          required
-        />
-      </Field>
+      <ServiceActionField c={c} operation={operation} onChange={onOperation} />
+      <ServiceDateField serviceDate={serviceDate} />
       <Reason />
     </AsyncForm>
+  );
+}
+
+function ServiceDateField({ serviceDate }: { serviceDate: string }) {
+  const earlier = serviceDate < today();
+  return (
+    <Field
+      label="Service date"
+      hint={
+        earlier
+          ? "Requirements with compliance after this date are left as they are."
+          : undefined
+      }
+    >
+      <input
+        type="date"
+        name="date"
+        defaultValue={today()}
+        max={today()}
+        required
+      />
+    </Field>
   );
 }
 
@@ -1423,7 +1458,9 @@ export function BaselineForm({
 }) {
   const { s, writable, execute } = useManagement();
   const track = tracking(c);
-  const [above, setAbove] = useState<ComplianceAboveBaseline[]>([]);
+  const [above, setAbove] = useState<ComplianceAboveBaseline[]>(() =>
+    complianceAboveBaseline(s, c, Date.now()),
+  );
   return (
     <AsyncForm
       disabled={!writable}
