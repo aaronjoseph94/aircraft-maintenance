@@ -4,7 +4,8 @@
  *   and a date entered by hand kept by the signoff; a filled-in date kept
  *   with "Keep this date", and a date after the device's refused; a signoff
  *   button that saves unsaved changes first; a completed card corrected, with
- *   its notice before saving and its signoffs cleared; signoff buttons that stay
+ *   its notice before saving and its signoffs cleared, and the notice before
+ *   an upload that does the same; signoff buttons that stay
  *   clickable and say why a click cannot sign (a draft, the same person, no
  *   approved maintenance certificate on file) until the card changes; the
  *   stock picker's usable quantities and expired lots; and no unreachable
@@ -33,6 +34,9 @@ const COMPLETED_REFUSAL =
   "Set this completed job card back to Ready before signing it.";
 const REOPEN_NOTICE =
   "Saving these changes sets this job card back to Ready and clears its signoffs.";
+const UPLOAD_NOTICE =
+  "Adding evidence sets this job card back to Ready and clears its signoffs.";
+const UPLOAD_CLEARS_NOTICE = "Adding evidence clears this job card's signoffs.";
 const CLOSED_CARD_STATUSES = [
   "Draft",
   "Ready",
@@ -282,6 +286,45 @@ test("a completed job card can be corrected: it says so before saving, then goes
   await expect(editor.getByText("Technician: Pending")).toBeVisible();
   await expect(editor.getByText(REOPEN_NOTICE)).toBeHidden();
   await expect(notes).toHaveValue("Seal re-torqued after the filter change.");
+});
+
+test("a completed job card says before an upload that it will go back to Ready, and does after it", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/task-cards");
+  await page.getByRole("button", { name: "New job card", exact: true }).click();
+  const draft = page.getByRole("dialog", { name: "New job card", exact: true });
+  await draft.getByLabel("Card number (automatic if blank)").fill("TC-UPLOAD");
+  await draft.getByLabel("Title", { exact: true }).fill("Fuel filter");
+  await saveButton(draft).click();
+  const editor = page.getByRole("dialog", {
+    name: "Job card TC-UPLOAD",
+    exact: true,
+  });
+  const upload = editor.getByRole("button", {
+    name: "Upload evidence",
+    exact: true,
+  });
+  await expect(editor.getByText(UPLOAD_NOTICE)).toBeHidden();
+  await editor
+    .getByRole("button", { name: "Technician signoff", exact: true })
+    .click();
+  await expect(editor.getByText(UPLOAD_CLEARS_NOTICE)).toBeVisible();
+  const status = editor.getByLabel("Task status", { exact: true });
+  await status.selectOption("completed");
+  await saveButton(editor).click();
+  await expect(editor.getByText(UPLOAD_NOTICE)).toBeVisible();
+  await editor
+    .getByLabel("Evidence file", { exact: true })
+    .setInputFiles(path.resolve("tests/fixtures/icao-flight-plan.pdf"));
+  await upload.click();
+  await expect(
+    editor.getByRole("link", { name: "icao-flight-plan.pdf" }),
+  ).toBeVisible();
+  await expect(status).toHaveValue("ready");
+  await expect(editor.getByText("Technician: Pending")).toBeVisible();
+  await expect(editor.getByText(UPLOAD_NOTICE)).toBeHidden();
 });
 
 test("a job card set back to Draft says why a click cannot sign, and signs from the list once Ready", async ({
