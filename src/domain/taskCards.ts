@@ -519,6 +519,8 @@ export function taskReadOnlyReason(s: Snapshot, t: TaskCard) {
  * destroyed: a correction to the card must not erase what the closed order
  * rested on (ADR-0028).
  *
+ * @param s - The snapshot, holding the card's work order when it has one.
+ * @param t - The card whose evidence is to be removed.
  * @returns The first that applies: a {@link taskReadOnlyReason}; "Evidence
  *   cannot be removed from a closed work order's job card."; "Evidence can
  *   be removed only from a job card that carries no signoff."
@@ -534,7 +536,13 @@ export function evidenceRemovalRefusal(s: Snapshot, t: TaskCard) {
   return undefined;
 }
 
-/** Whether a card's evidence may be removed ({@link evidenceRemovalRefusal}). */
+/**
+ * Whether a card's evidence may be removed.
+ *
+ * @param s - The snapshot.
+ * @param t - The card.
+ * @see evidenceRemovalRefusal
+ */
 export const evidenceRemovable = (s: Snapshot, t: TaskCard) =>
   !evidenceRemovalRefusal(s, t);
 
@@ -1489,9 +1497,9 @@ function reopenForContentEdit(
   return { ...next, status: statusAfterContentChange(next.status) };
 }
 
-// The parts used on a closed order's card are read into its logbook entry and
-// its records copy, which a card change does not rewrite, so the card cannot
-// disagree with them. Compared as the form sends them, apart from the key
+// The parts used on a closed order's card are read into its logbook entry
+// text, which is written when the order closes and not rewritten, so the card
+// cannot disagree with it. Compared as the form sends them, apart from the key
 // order a card stored by an older save may have.
 function assertPartsKeptOnClosedOrder(
   s: Snapshot,
