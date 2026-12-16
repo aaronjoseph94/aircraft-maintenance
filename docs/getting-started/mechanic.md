@@ -46,7 +46,7 @@ Anyone with discrepancy permission can report a problem, on a phone and offline 
 <img src="../images/work-order.png" alt="Work order WO-2026-0001 for N206DF: supervisor, priority and status, the requested 100-hour inspection, and the aircraft readings captured when the order opened" width="720">
 
 - Opening an order records the aircraft's readings at that moment.
-- Each requested task can carry job cards copied from templates. A task with job cards can be completed only when every card is completed and signed.
+- Each requested task can carry job cards copied from templates. A task with job cards can be completed only when every card that is not canceled is completed and signed.
 - On a job card the technician signs first; the inspection signoff must be by a different person with an approved mechanic, repairman or inspection authorization certificate. Editing a card's content clears its signoffs ([job card signoff rules](../wiki/Job-Card-Signoff-Rules.md)).
 - Creating or changing an order needs maintenance permission and a connection.
 
