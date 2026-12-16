@@ -19,6 +19,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import {
+  engineFlags,
   parseEngineLog,
   type EngineTrend,
   type EngineTrendData,
@@ -38,6 +39,8 @@ const ui = vi.hoisted(() => ({
   buttons: [] as { text: string; props: Props }[],
   forms: new Map<string, Props>(),
   workspace: {} as Props,
+  close: undefined as (() => void) | undefined,
+  enqueued: [] as unknown[],
 }));
 vi.mock("react", async (importOriginal) => {
   const react = await importOriginal<typeof import("react")>();
@@ -105,8 +108,14 @@ vi.mock("./ui", async (importOriginal) => {
   const { createElement } = await import("react");
   return {
     ...actual,
-    Modal: (props: Parameters<typeof actual.Modal>[0]) =>
-      createElement("dialog", { "aria-label": props.title }, props.children),
+    Modal: (props: Parameters<typeof actual.Modal>[0]) => {
+      ui.close = props.onClose;
+      return createElement(
+        "dialog",
+        { "aria-label": props.title },
+        props.children,
+      );
+    },
     AsyncForm: (props: Parameters<typeof actual.AsyncForm>[0]) => {
       ui.forms.set(props.submitLabel ?? "Save", props as never);
       return actual.AsyncForm(props);
@@ -138,6 +147,7 @@ let element: Parameters<typeof renderToStaticMarkup>[0];
 
 beforeEach(() => {
   ui.states.clear();
+  ui.enqueued = [];
   calls = [];
   data = {
     trends: [trend(G1000, "g.csv", UUID_2), trend(JPI, "j.csv", UUID_1)],
@@ -147,6 +157,7 @@ beforeEach(() => {
     snapshot: demoSnapshot(),
     online: true,
     connected: true,
+    enqueue: (command: unknown) => ui.enqueued.push(command),
     backend: {
       engineTrends: async (aircraftUuid: string) => {
         calls.push(["load", aircraftUuid]);
@@ -202,6 +213,20 @@ async function submit(label: string, fields: Record<string, string | File>) {
 }
 
 const backend = () => ui.workspace.backend as Props;
+
+// Reads the file the way the window does and shows its summary.
+async function chooseLog(file: File) {
+  return submit("Preview summary", { engineLog: file });
+}
+
+// The refusal the window gives for a file it cannot read.
+async function refusalOf(file: File) {
+  const refused = await chooseLog(file).then(
+    () => "",
+    (e: Error) => e.message,
+  );
+  return refused;
+}
 
 describe("AircraftEngineTrends", () => {
   it("opens the aircraft's trends, or asks to reconnect", async () => {
@@ -350,6 +375,76 @@ describe("AircraftEngineTrends", () => {
     const html = await open();
     expect(html).toContain("No engine data imported");
     expect(html).toContain("No imports exceed the limits.");
+  });
+});
+
+describe.each([
+  ["a JPI EDM export", JPI, "jpi.csv"],
+  ["a Garmin G1000 log", G1000, "g1000.csv"],
+])("saving %s", (_, text, name) => {
+  const summary = () => parseEngineLog(text, name);
+
+  it("stores nothing until Save: one import command, then a reload", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(UUID_1);
+    await open();
+    const html = await chooseLog(new File([text], name));
+    expect(calls).toEqual([["load", "demo-206"]]);
+    expect(html).toContain(`<strong>${name}</strong>`);
+    for (const flag of engineFlags(summary(), data.limits))
+      expect(html).toContain(flag);
+    await submit("Save engine summary", {});
+    expect(calls.slice(1)).toEqual([
+      [
+        "command",
+        "demo-206",
+        { action: "import", uuid: UUID_1, summary: summary() },
+      ],
+      ["load", "demo-206"],
+    ]);
+    expect(ui.enqueued).toEqual([]);
+  });
+
+  it("stores nothing when the window is closed with the summary showing", async () => {
+    await open();
+    await chooseLog(new File([text], name));
+    ui.close!();
+    render();
+    expect(calls).toEqual([["load", "demo-206"]]);
+    expect(ui.enqueued).toEqual([]);
+  });
+});
+
+describe("choosing another engine log", () => {
+  it("replaces the first summary, and Save sends the second only", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(UUID_2);
+    await open();
+    await chooseLog(new File([JPI], "first.csv"));
+    const html = await chooseLog(new File([G1000], "second.csv"));
+    expect(html).toContain("<strong>second.csv</strong>");
+    expect(html).not.toContain("first.csv");
+    await submit("Save engine summary", {});
+    expect(calls.slice(1, 2)).toEqual([
+      [
+        "command",
+        "demo-206",
+        {
+          action: "import",
+          uuid: UUID_2,
+          summary: parseEngineLog(G1000, "second.csv"),
+        },
+      ],
+    ]);
+  });
+
+  it("refuses a file that is not an engine log, with no Save and no command", async () => {
+    await open();
+    await chooseLog(new File([JPI], "good.csv"));
+    const message = await refusalOf(new File(["a,b\n1,2\n"], "notes.csv"));
+    expect(message).toBe(
+      "Unrecognized engine data file. Use a JPI EDM or Garmin G1000/G3X CSV export with CHT or EGT columns.",
+    );
+    expect(render()).not.toContain("Save engine summary");
+    expect(calls).toEqual([["load", "demo-206"]]);
   });
 });
 
