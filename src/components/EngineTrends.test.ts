@@ -370,12 +370,14 @@ describe("AircraftEngineTrends", () => {
     expect(html).toMatch(
       /<section class="engine-limits" aria-labelledby="([^"]+)"><h3 id="\1">Limits<\/h3><form>/,
     );
-    expect(html).toContain('<button class="button"> Save limits</button>');
+    expect(html).toContain(
+      '<button class="button" aria-label="Save limits"> Save limits</button>',
+    );
     expect(html).not.toContain("Limits for this aircraft");
     const chosen = await chooseLog(new File([JPI], "jpi.csv"));
     expect(chosen.match(/<button class="button primary"/g)).toHaveLength(1);
     expect(chosen).toContain(
-      '<button class="button primary"> Save engine summary</button>',
+      '<button class="button primary" aria-label="Save engine summary"> Save engine summary</button>',
     );
   });
 

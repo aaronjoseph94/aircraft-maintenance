@@ -7,6 +7,8 @@
  * Dependencies: src/components/ui.tsx, react-dom/server, src/data/errors.ts.
  */
 // @vitest-environment node
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -160,6 +162,23 @@ describe("submitNameFits", () => {
   });
 });
 
+describe("every submitName in src", () => {
+  const uses = submitNameUses();
+
+  it("is found beside its label, so this check cannot pass by finding nothing", () => {
+    expect(uses.map((u) => u.name)).toEqual(
+      expect.arrayContaining(["Save engine summary", "Save limits"]),
+    );
+  });
+
+  it.each(uses.map((u) => [`${u.file}: ${u.name}`, u] as const))(
+    "%s starts with its visible label",
+    (_, use) => {
+      expect(submitNameFits(use.label, use.name)).toBe(true);
+    },
+  );
+});
+
 describe("Field", () => {
   it("hides the group from sight but names it for screen readers", () => {
     expect(
@@ -303,3 +322,53 @@ describe("errorText", () => {
     expect(errorText).toBe(dataErrorText);
   });
 });
+
+const SRC = join(import.meta.dirname, "..");
+const DEFAULT_SUBMIT_LABEL = "Save";
+
+// Each AsyncForm in src that sets submitName, with the label it shows. The
+// opening tag is read to its closing ">" outside braces and quotes, because
+// an arrow function in a prop holds a ">" of its own.
+function submitNameUses() {
+  return sourceFiles(SRC).flatMap((file) => {
+    const text = readFileSync(file, "utf8");
+    return openingTags(text, "<AsyncForm").flatMap((tag) => {
+      const name = /\bsubmitName="([^"]*)"/.exec(tag)?.[1];
+      const label = /\bsubmitLabel="([^"]*)"/.exec(tag)?.[1];
+      return name === undefined
+        ? []
+        : [{ file, name, label: label ?? DEFAULT_SUBMIT_LABEL }];
+    });
+  });
+}
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return /\.tsx$/.test(entry.name) && !/\.test\./.test(entry.name)
+      ? [path]
+      : [];
+  });
+}
+
+function openingTags(text: string, start: string): string[] {
+  const tags: string[] = [];
+  for (let at = text.indexOf(start); at >= 0; at = text.indexOf(start, at + 1))
+    tags.push(text.slice(at, tagEnd(text, at + start.length)));
+  return tags;
+}
+
+function tagEnd(text: string, from: number): number {
+  let depth = 0;
+  let quote = "";
+  for (let i = from; i < text.length; i++) {
+    const c = text[i];
+    if (quote) quote = c === quote ? "" : quote;
+    else if (c === '"') quote = c;
+    else if (c === "{") depth++;
+    else if (c === "}") depth--;
+    else if (c === ">" && depth === 0) return i;
+  }
+  return text.length;
+}

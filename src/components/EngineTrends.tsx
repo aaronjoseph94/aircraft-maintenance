@@ -340,6 +340,7 @@ function LimitsForm({
       <AsyncForm
         key={`${limits.chtMaxF}:${limits.oilPressureMinPsi}`}
         submitLabel="Save limits"
+        submitName="Save limits"
         secondarySubmit
         disabled={disabled}
         onSubmit={(d) =>
@@ -498,6 +499,7 @@ function PreviewSummary({
       <h3 id={headingId}>Engine summary to save</h3>
       <AsyncForm
         submitLabel="Save engine summary"
+        submitName="Save engine summary"
         disabled={disabled}
         onSubmit={() => onSave(preview)}
       >
