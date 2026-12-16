@@ -70,9 +70,10 @@
   outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
-/* A crowded row (the flight log) shows the camera alone, as square as a
- * thumbnail beside it; the label stays for screen readers and the tooltip.
- * Scoped by .lp-control so it outranks the small button's own padding. */
+/* A crowded row (the flight log) shows the camera alone: 36px wide beside the
+ * small button's 32px height on a pointer, 44px square on touch. The label
+ * stays for screen readers and as the tooltip. Scoped by .lp-control so it
+ * outranks the small button's own padding. */
 .lp-control .lp-icon-button.button {
   width: var(--control-h);
   min-width: var(--control-h);

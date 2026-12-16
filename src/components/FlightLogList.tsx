@@ -461,6 +461,7 @@ export const pilotOf = (s: Snapshot, f: Flight) =>
  * The logbook photos of a flight, as a target for the photo controls.
  *
  * @param f - The flight, or one just saved.
+ * @returns The flight's uuid and aircraft as the photo's link.
  */
 export const photoTarget = (f: {
   uuid: string;
