@@ -81,9 +81,11 @@ test("keeps a photo on the device while the flight waits offline and uploads it 
 });
 
 // The compact control in a flight's row or card keeps its size: 36 by 32 with
-// a pointer, a full 44 by 44 touch target on a phone and a tablet.
+// a pointer in a window of 760px or more, and 44 by 44 on a touch screen or
+// under 760px with a mouse.
 const COMPACT_SIZES = [
   { name: "1440 pointer", viewport: [1440, 900], touch: false, size: [36, 32] },
+  { name: "700 mouse", viewport: [700, 900], touch: false, size: [44, 44] },
   { name: "768 touch", viewport: [768, 1024], touch: true, size: [44, 44] },
   { name: "390 touch", viewport: [390, 844], touch: true, size: [44, 44] },
 ] as const;

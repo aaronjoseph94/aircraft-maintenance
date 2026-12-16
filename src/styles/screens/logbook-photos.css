@@ -71,20 +71,15 @@
   outline-offset: 2px;
 }
 /* A crowded row (the flight log) shows the camera alone: 36px wide beside the
- * small button's 32px height on a pointer, 44px square on touch. The label
- * stays for screen readers and as the tooltip. Scoped by .lp-control so it
- * outranks the small button's own padding. */
+ * small button's 32px height with a pointer in a window of 760px or more, and
+ * 44px square on a touch screen or under 760px, where tokens.css raises
+ * --control-h. The label stays for screen readers and as the tooltip. Scoped
+ * by .lp-control so it outranks the small button's own padding. */
 .lp-control .lp-icon-button.button {
   width: var(--control-h);
   min-width: var(--control-h);
   padding: 0;
   justify-content: center;
-}
-@media (pointer: coarse) {
-  .lp-control .lp-icon-button.button {
-    width: var(--control-h-touch);
-    min-width: var(--control-h-touch);
-  }
 }
 .lp-busy {
   opacity: 0.6;
