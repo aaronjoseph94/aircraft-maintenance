@@ -232,6 +232,59 @@ test("a stored board group shows as retired with Delete only, and deleting it li
   await expect(card).toHaveCount(0);
 });
 
+// Deleting removes the card that held focus; focus must land on the card that
+// takes its place, and on the section's heading once none is left.
+test("focus moves to the next group, then to the heading, as groups are deleted", async ({
+  page,
+}) => {
+  await openAdmin(page);
+  await seed(
+    page,
+    `s.groups.push({ id: "retired-board", name: "Board (read-only)",
+       programUuid: "demo-program", aircraftIds: [], permissions: ["read"],
+       board: true });`,
+  );
+  await groupsTab(page);
+  const cards = page.locator(".adm-group");
+  expect(await cards.count()).toBeGreaterThan(1);
+  const status = page.getByRole("status").filter({ hasText: /deleted/ });
+  while ((await cards.count()) > 1) {
+    await deleteFirstGroup(page);
+    await expect(status).toHaveText("Permission group deleted.");
+    const focused = await page.evaluate(() => {
+      const el = document.activeElement;
+      return {
+        tag: el?.tagName,
+        inCard: !!el?.closest("article.adm-group"),
+      };
+    });
+    expect(focused).toEqual({ tag: "BUTTON", inCard: true });
+  }
+  await deleteFirstGroup(page);
+  await expect(cards).toHaveCount(0);
+  // The page's heading takes focus, so the person is not left on the body.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        /^H[1-3]$/.test(document.activeElement?.tagName ?? ""),
+      ),
+    )
+    .toBe(true);
+});
+
+async function deleteFirstGroup(page: Page) {
+  await page
+    .locator(".adm-group")
+    .first()
+    .getByRole("button", { name: "Delete group", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("button", { name: "Delete permission group", exact: true })
+    .click();
+  await expect(dialog).not.toBeVisible();
+}
+
 // A stored board group names no aircraft, and a group with none reads every
 // aircraft, so only readsProgram keeps its member from the whole fleet.
 test("a member whose only group is a retired board group sees no aircraft on the overview (ADR-0026)", async ({

@@ -2,13 +2,14 @@
  * Responsibility: The permission group cards both Administration views
  *   share: each group in plain words (what its members can do, on which
  *   aircraft, and who is in it) with its Edit and Delete buttons; a retired
- *   board group with Delete only.
+ *   board group with Delete only; and where focus goes after a deletion.
  * Layer: UI. Describes groups already in the snapshot; the group form and
  *   the server change them.
- * Dependencies: @phosphor-icons/react, src/domain (adminOverview,
+ * Dependencies: react, @phosphor-icons/react, src/domain (adminOverview,
  *   groupAircraft, model), ./DataTable, ./DeleteGroupButton, ./design,
  *   src/styles/screens/admin.css.
  */
+import { useEffect, useRef, useState } from "react";
 import { FolderLock } from "@phosphor-icons/react";
 import {
   activeGroupMembers,
@@ -71,18 +72,26 @@ export function GroupCards({
   label?: string;
 } & CardContext) {
   const paged = usePagedList(groups);
+  const { rootRef, announcement, onDeleting } = useFocusAfterDeletion(
+    paged.items,
+  );
   return (
     <div
+      ref={rootRef}
       className="adm-groups"
       role={label ? "region" : undefined}
       aria-label={label}
     >
+      <p className="sr-only" role="status">
+        {announcement}
+      </p>
       <div key={paged.motionKey} className="dt-body">
         {paged.items.map((group) => (
           <GroupCard
             key={group.id}
             group={group}
             members={activeGroupMembers(group, members)}
+            onDeleting={onDeleting}
             {...card}
           />
         ))}
@@ -102,10 +111,14 @@ type CardContext = {
   enabled: boolean;
   onEdit: (group: Group) => void;
 };
-type CardProps = CardContext & { group: Group; members: Member[] };
+type CardProps = CardContext & {
+  group: Group;
+  members: Member[];
+  onDeleting: (id: string) => void;
+};
 
 function GroupCard(props: CardProps) {
-  const { group, enabled, onEdit } = props;
+  const { group, enabled, onEdit, onDeleting } = props;
   return (
     <article className="adm-group list-row">
       <GroupSummary {...props} />
@@ -119,7 +132,7 @@ function GroupCard(props: CardProps) {
             Edit group
           </button>
         )}
-        <DeleteGroupButton group={group} />
+        <DeleteGroupButton group={group} onDeleting={onDeleting} />
       </div>
     </article>
   );
@@ -195,4 +208,65 @@ function memberNames(members: Member[]): string {
     .map((m) => m.name)
     .join(", ");
   return `${members.length} active: ${named}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+const DELETED_MESSAGE = "Permission group deleted.";
+
+/** Where focus was when a group was confirmed for deletion. */
+type PendingDeletion = {
+  id: string;
+  index: number;
+  heading: HTMLElement | null;
+};
+
+// Deleting removes the card that held focus, which would leave it on the
+// page's body. Focus moves to the control of the card that takes its place,
+// or to the section's heading when no card is left (the list is gone by then,
+// so that is done as it unmounts), and the status line says what happened.
+function useFocusAfterDeletion(items: readonly Group[]) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const pending = useRef<PendingDeletion | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  useEffect(() => {
+    const p = pending.current;
+    if (!p || items.some((g) => g.id === p.id)) return;
+    pending.current = null;
+    focusCardAt(rootRef.current, p);
+    setAnnouncement(DELETED_MESSAGE);
+  }, [items]);
+  useEffect(
+    () => () => {
+      if (pending.current) focusHeading(pending.current.heading);
+    },
+    [],
+  );
+  function onDeleting(id: string) {
+    pending.current = {
+      id,
+      index: items.findIndex((g) => g.id === id),
+      heading: headingOf(rootRef.current),
+    };
+  }
+  return { rootRef, announcement, onDeleting };
+}
+
+function focusCardAt(root: HTMLElement | null, p: PendingDeletion) {
+  const cards = root?.querySelectorAll<HTMLElement>("article.adm-group");
+  const card = cards?.[Math.min(p.index, cards.length - 1)];
+  const button = card?.querySelector<HTMLElement>("button:not(:disabled)");
+  if (button) button.focus();
+  else focusHeading(p.heading);
+}
+
+function headingOf(root: HTMLElement | null): HTMLElement | null {
+  return (
+    root?.closest("section")?.querySelector<HTMLElement>("h2, h3") ??
+    document.querySelector<HTMLElement>("main h1")
+  );
+}
+
+function focusHeading(heading: HTMLElement | null) {
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus();
 }
