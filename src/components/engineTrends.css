@@ -1,13 +1,57 @@
 /*
- * Responsibility: Styles the engine trend charts, their legend and flagged
- *   imports, and the error text on flight-log import rows.
+ * Responsibility: Styles the engine trends window (import button, summary to
+ *   save, charts, legend, flagged imports) and the error text on flight-log
+ *   import rows.
  * Layer: UI. Component styles, imported by the components that use them.
- * Dependencies: src/styles/tokens.css (chart colours, radii),
- *   src/styles/dataTable.css (the data table's headers and pager).
+ * Dependencies: src/styles/tokens.css (chart colours, radii, spacing),
+ *   src/styles/dataTable.css (the data table's headers and pager),
+ *   src/styles.css (.button, .form-footer).
  *
  * These plots stay hand-built rather than on the shared charts: they draw
  * limit lines and flag single points, which the shared charts cannot.
  */
+.engine-import-button {
+  position: relative;
+  cursor: pointer;
+}
+.engine-import-button:focus-within {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.engine-import-button:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* Hidden but still focusable, so the keyboard reaches the label's button. */
+.engine-import-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* The summary waiting to be saved is an inset tile, apart from what is
+ * already stored. */
+.engine-preview {
+  margin-top: var(--space-4);
+  border-radius: var(--radius-tile);
+  padding: var(--space-5);
+  background: var(--surface2);
+}
+.ds-dialog-body .engine-preview > h3 {
+  margin-top: 0;
+}
+.engine-preview .form-footer {
+  border-top: 0;
+  padding-top: 0;
+}
+.engine-preview p + p {
+  margin-top: var(--space-2);
+}
+.engine-empty {
+  margin: var(--space-5) 0 0;
+}
 .engine-chart-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));

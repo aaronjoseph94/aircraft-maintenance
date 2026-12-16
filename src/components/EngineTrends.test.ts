@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the engine trends window: loading, flagged imports,
- *   charts and table, importing a log through a preview, removing an import
- *   and saving limits.
+ *   charts and table, choosing a log (its summary shows at once and nothing is
+ *   stored until Save), removing an import and saving limits.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/EngineTrends.tsx, react-dom/server,
  *   src/data/demo.ts (seed), src/domain/engineTrends.ts, tests/fixtures
@@ -41,6 +41,8 @@ const ui = vi.hoisted(() => ({
   workspace: {} as Props,
   close: undefined as (() => void) | undefined,
   enqueued: [] as unknown[],
+  fileInput: undefined as { onChange: (e: unknown) => void } | undefined,
+  filled: [] as unknown[],
 }));
 vi.mock("react", async (importOriginal) => {
   const react = await importOriginal<typeof import("react")>();
@@ -58,6 +60,14 @@ vi.mock("react", async (importOriginal) => {
           typeof update === "function" ? update(slots[slot]) : update;
       };
       return [slots[slot], set];
+    },
+    useRef: (initial: unknown) => {
+      const frame = ui.frames[ui.frames.length - 1];
+      const slots = ui.states.get(frame.key) ?? [];
+      ui.states.set(frame.key, slots);
+      const slot = frame.next++;
+      if (!(slot in slots)) slots[slot] = { current: initial };
+      return slots[slot];
     },
     useEffect: (effect: () => unknown) => {
       ui.effects.push(effect);
@@ -89,6 +99,8 @@ vi.mock("react/jsx-dev-runtime", async (importOriginal) => {
       const [type, props] = args;
       if (type === "button")
         ui.buttons.push({ text: textOf(props).trim(), props: props as Props });
+      if (type === "input" && (props as Props).type === "file")
+        ui.fileInput = props as typeof ui.fileInput;
       if (typeof type === "function")
         args[0] = tracked(type as FunctionComponent, args[2]) as never;
       return runtime.jsxDEV(...args);
@@ -102,6 +114,11 @@ vi.mock("react/jsx-dev-runtime", async (importOriginal) => {
     return typeof node === "object" ? "" : String(node);
   }
 });
+// markFormFilled needs a DOM event; the test records who it was told about.
+vi.mock("./design", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./design")>()),
+  markFormFilled: (field: unknown) => ui.filled.push(field),
+}));
 // Modal is a plain element: the real dialog's effects need a DOM.
 vi.mock("./ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./ui")>();
@@ -117,7 +134,10 @@ vi.mock("./ui", async (importOriginal) => {
       );
     },
     AsyncForm: (props: Parameters<typeof actual.AsyncForm>[0]) => {
-      ui.forms.set(props.submitLabel ?? "Save", props as never);
+      ui.forms.set(
+        props.submitName ?? props.submitLabel ?? "Save",
+        props as never,
+      );
       return actual.AsyncForm(props);
     },
   };
@@ -148,6 +168,7 @@ let element: Parameters<typeof renderToStaticMarkup>[0];
 beforeEach(() => {
   ui.states.clear();
   ui.enqueued = [];
+  ui.filled = [];
   calls = [];
   data = {
     trends: [trend(G1000, "g.csv", UUID_2), trend(JPI, "j.csv", UUID_1)],
@@ -176,6 +197,7 @@ beforeEach(() => {
 
 function render() {
   ui.buttons = [];
+  ui.fileInput = undefined;
   ui.effects = [];
   ui.forms.clear();
   ui.rendered.clear();
@@ -214,18 +236,19 @@ async function submit(label: string, fields: Record<string, string | File>) {
 
 const backend = () => ui.workspace.backend as Props;
 
-// Reads the file the way the window does and shows its summary.
-async function chooseLog(file: File) {
-  return submit("Preview summary", { engineLog: file });
+// Chooses the file the way the window's file input reports it; the input is
+// cleared at once, so the same file can be chosen again.
+async function chooseLog(file: File, field = { files: [file], value: "x" }) {
+  ui.fileInput!.onChange({ currentTarget: field });
+  expect(field.value).toBe("");
+  await settle();
+  return render();
 }
 
-// The refusal the window gives for a file it cannot read.
+// The refusal the window shows for a file it cannot read.
 async function refusalOf(file: File) {
-  const refused = await chooseLog(file).then(
-    () => "",
-    (e: Error) => e.message,
-  );
-  return refused;
+  const html = await chooseLog(file);
+  return html.match(/<p role="alert" class="error">([^<]*)<\/p>/)?.[1];
 }
 
 describe("AircraftEngineTrends", () => {
@@ -255,12 +278,10 @@ describe("AircraftEngineTrends", () => {
     );
   });
 
-  it("explains the limits, lists flagged imports and charts each series", async () => {
+  it("lists flagged imports and charts each series", async () => {
     data.limits = { chtMaxF: 300, oilPressureMinPsi: 25 };
     const html = await open();
-    expect(html).toContain(
-      "Flags: hottest CHT above 300 °F, CHT spread above 50 °F, or cruise oil pressure below 25 psi.",
-    );
+    expect(html).toContain("<h3>Flagged imports</h3>");
     expect(html.match(/<li><strong>/g)!.length).toBe(2);
     expect(html).toMatch(
       /<strong>\d{4}-\d\d-\d\d · j\.csv<\/strong>: Hottest CHT/,
@@ -324,13 +345,15 @@ describe("AircraftEngineTrends", () => {
     await open();
     expect(click("Show data table")).not.toContain("Remove");
     expect(ui.forms.size).toBe(0);
+    expect(ui.fileInput).toBeUndefined();
   });
 
   it("saves limits, then reloads", async () => {
     const html = await open();
-    expect(html).toContain("Default 435 °F.");
     expect(html).toMatch(/min="200" max="700"[^>]*name="cht"/);
     expect(html).toMatch(/min="0" max="200"[^>]*name="oil"/);
+    expect(html).toMatch(/placeholder="435"[^>]*name="cht"/);
+    expect(html).toMatch(/placeholder="25"[^>]*name="oil"/);
     await submit("Save limits", { cht: " 440 ", oil: "30" });
     expect(calls.slice(1)).toEqual([
       [
@@ -342,39 +365,82 @@ describe("AircraftEngineTrends", () => {
     ]);
   });
 
-  it("previews an engine log before saving it", async () => {
+  it("shows the summary of a chosen log at once, with a Save under it", async () => {
     vi.spyOn(crypto, "randomUUID").mockReturnValue(UUID_1);
-    await open();
-    await expect(
-      submit("Preview summary", { engineLog: new File([], "x.csv") }),
-    ).rejects.toThrow("Choose an engine monitor CSV up to 7 MiB.");
-    const html = await submit("Preview summary", {
-      engineLog: new File([JPI], "jpi.csv"),
-    });
-    expect(html).toMatch(
-      /<strong>jpi\.csv<\/strong>: JPI EDM log, \d{4}-\d\d-\d\d, \d+\.\d h, \d+ engine-running samples\./,
+    const html = await open();
+    expect(html).toContain(
+      '<label class="button engine-import-button primary">',
     );
-    (ui.forms.get("Preview summary")!.onChange as () => void)();
-    expect(render()).not.toContain("Save engine summary");
-    await submit("Preview summary", { engineLog: new File([JPI], "jpi.csv") });
+    expect(html).not.toContain("Engine summary to save");
+    const chosen = await chooseLog(new File([JPI], "jpi.csv"));
+    expect(chosen).toMatch(
+      /<h3 id="[^"]+">Engine summary to save<\/h3>.*<strong>jpi\.csv<\/strong>: JPI EDM log, \d{4}-\d\d-\d\d, \d+\.\d h, \d+ engine-running samples\./,
+    );
+    expect(chosen).toContain('<label class="button engine-import-button">');
+    expect(chosen).toContain(
+      '<p class="sr-only" role="status">Summary of jpi.csv is ready to save.</p>',
+    );
     await submit("Save engine summary", {});
-    expect(calls.at(-2)).toEqual([
-      "command",
-      "demo-206",
-      {
-        action: "import",
-        uuid: UUID_1,
-        summary: parseEngineLog(JPI, "jpi.csv"),
-      },
-    ]);
     expect(render()).not.toContain("Save engine summary");
+    expect(render()).toContain('<p class="sr-only" role="status"></p>');
   });
 
-  it("asks for the first import", async () => {
+  it("refuses an empty or oversized file with the size rule, and shows no Save", async () => {
+    await open();
+    const tooBig = { size: 7 * 1024 * 1024 + 1 } as File;
+    for (const file of [new File([], "x.csv"), tooBig]) {
+      expect(await refusalOf(file)).toBe(
+        "Choose an engine monitor CSV up to 7 MiB.",
+      );
+      expect(render()).not.toContain("Save engine summary");
+    }
+    expect(calls).toEqual([["load", "demo-206"]]);
+  });
+
+  it("tells the window to ask before closing only for a summary it shows", async () => {
+    await open();
+    await refusalOf(new File([], "x.csv"));
+    expect(ui.filled).toEqual([]);
+    const file = new File([JPI], "jpi.csv");
+    const field = { files: [file], value: "x" };
+    await chooseLog(file, field);
+    expect(ui.filled).toEqual([field]);
+  });
+
+  it("shows only the newest choice when two reads overlap", async () => {
+    await open();
+    let finishFirst!: (bytes: ArrayBuffer) => void;
+    const slow = new File([JPI], "slow.csv");
+    slow.arrayBuffer = () => new Promise((resolve) => (finishFirst = resolve));
+    ui.fileInput!.onChange({ currentTarget: { files: [slow], value: "x" } });
+    await chooseLog(new File([G1000], "fast.csv"));
+    finishFirst(new TextEncoder().encode(JPI).buffer);
+    await settle();
+    const html = render();
+    expect(html).toContain("<strong>fast.csv</strong>");
+    expect(html).not.toContain("slow.csv");
+    expect(ui.filled).toHaveLength(1);
+  });
+
+  it("asks for the first import quietly", async () => {
     data.trends = [];
     const html = await open();
-    expect(html).toContain("No engine data imported");
-    expect(html).toContain("No imports exceed the limits.");
+    expect(html).toContain(
+      '<p class="muted engine-empty">No engine data imported.</p>',
+    );
+    expect(html).not.toContain("No imports exceed the limits.");
+    expect(html).not.toContain("<h3>Flagged imports</h3>");
+    const chosen = await chooseLog(new File([JPI], "jpi.csv"));
+    expect(chosen).not.toContain("No engine data imported.");
+  });
+
+  it("names Flagged imports only when an import is flagged", async () => {
+    data.trends = [trend(G1000, "g.csv", UUID_2)];
+    data.limits = { chtMaxF: 700, oilPressureMinPsi: 0 };
+    expect(await open()).not.toContain("Flagged imports");
+    ui.states.clear();
+    data.limits = { chtMaxF: 700, oilPressureMinPsi: 25 };
+    expect(await open()).toContain("<h3>Flagged imports</h3>");
   });
 });
 

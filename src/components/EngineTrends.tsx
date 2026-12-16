@@ -2,17 +2,24 @@
  * Responsibility: An aircraft's engine trends window: importing JPI and Garmin
  *   engine logs, and the trend chart and table with their limit flags.
  * Layer: UI. React components; parsing and limits live in src/domain.
- * Dependencies: react, src/data/store.ts, src/domain/model.ts,
- *   src/domain/readings.ts, src/domain/engineTrends.ts, ./design.tsx,
- *   ./DataTable.tsx, ./ui.tsx, ./engineTrends.css.
+ * Dependencies: react, @phosphor-icons/react, src/data/store.ts,
+ *   src/domain/model.ts, src/domain/readings.ts, src/domain/engineTrends.ts,
+ *   ./design.tsx, ./DataTable.tsx, ./ui.tsx, ./engineTrends.css.
  */
 import "./engineTrends.css";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { UploadSimple } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import { can } from "../domain/model";
 import { SECONDS_PER_HOUR } from "../domain/readings";
 import {
-  CHT_SPREAD_LIMIT_F,
   ENGINE_FILE_MAX_BYTES,
   ENGINE_FILE_MAX_MEGABYTES,
   ENGINE_LIMIT_BOUNDS,
@@ -27,7 +34,7 @@ import {
   type EngineTrend,
   type EngineTrendData,
 } from "../domain/engineTrends";
-import { StatusPill } from "./design";
+import { StatusPill, markFormFilled } from "./design";
 import {
   Pager,
   SortableTh,
@@ -35,7 +42,7 @@ import {
   type ColumnSort,
   type ThSortProps,
 } from "./DataTable";
-import { AsyncForm, Empty, Field, Modal, errorText, value } from "./ui";
+import { AsyncForm, Field, Modal, errorText, value } from "./ui";
 
 const SOURCE_LABELS: Record<EngineSummary["source"], string> = {
   jpi: "JPI EDM",
@@ -47,7 +54,6 @@ const LIMIT_FIELDS = [
     name: "cht",
     key: "chtMaxF",
     label: "CHT limit (°F)",
-    hint: `Default ${defaultEngineLimits.chtMaxF} °F.`,
     range: ENGINE_LIMIT_BOUNDS.chtMaxF,
   },
   {
@@ -105,9 +111,10 @@ type TableProps = {
 /**
  * An aircraft's Engine trends button. Its window shows the engine-monitor
  * imports: flags against the aircraft's limits, a chart per measured
- * quantity, and a data table. With maintenance access a user imports a log
- * after previewing its summary, removes imports and sets the limits. Trends
- * load and change only while connected.
+ * quantity, and a data table. With maintenance access a user chooses a log,
+ * checks its summary and saves it, removes imports and sets the limits.
+ * Nothing is stored until the summary is saved. Trends load and change only
+ * while connected.
  */
 export function AircraftEngineTrends({
   aircraftUuid,
@@ -194,7 +201,6 @@ function TrendsView({ view: v }: { view: View }) {
   const remove = (uuid: string) => v.run({ action: "remove", uuid });
   return (
     <>
-      <TrendsIntro limits={limits} />
       {v.maintenance && (
         <EngineImport
           disabled={!v.writable}
@@ -205,12 +211,15 @@ function TrendsView({ view: v }: { view: View }) {
         />
       )}
       <FlaggedImports trends={trends} limits={limits} />
-      <TrendsData
-        trends={trends}
-        limits={limits}
-        table={v.table}
-        onRemove={v.maintenance && v.writable ? remove : undefined}
-      />
+      {/* A waiting summary is the first import, not "no data". */}
+      {(trends.length > 0 || !v.preview) && (
+        <TrendsData
+          trends={trends}
+          limits={limits}
+          table={v.table}
+          onRemove={v.maintenance && v.writable ? remove : undefined}
+        />
+      )}
       {v.maintenance && (
         <LimitsForm
           limits={limits}
@@ -239,17 +248,6 @@ function seriesWithData(trends: EngineSummary[]) {
   );
 }
 
-function TrendsIntro({ limits }: { limits: EngineLimits }) {
-  return (
-    <p className="muted">
-      One summary per imported JPI EDM or Garmin G1000/G3X CSV log. Raw samples
-      are not stored. Flags: hottest CHT above {limits.chtMaxF} °F, CHT spread
-      above {CHT_SPREAD_LIMIT_F} °F, or cruise oil pressure below{" "}
-      {limits.oilPressureMinPsi} psi.
-    </p>
-  );
-}
-
 function FlaggedImports({
   trends,
   limits,
@@ -260,23 +258,20 @@ function FlaggedImports({
   const flagged = trends
     .map((t) => ({ t, flags: engineFlags(t, limits) }))
     .filter((f) => f.flags.length);
+  if (!flagged.length) return null;
   return (
     <>
       <h3>Flagged imports</h3>
-      {flagged.length ? (
-        <ul className="engine-flags">
-          {flagged.map(({ t, flags }) => (
-            <li key={t.uuid}>
-              <strong>
-                {t.date} · {t.fileName}
-              </strong>
-              : {flags.join(" ")}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="muted">No imports exceed the limits.</p>
-      )}
+      <ul className="engine-flags">
+        {flagged.map(({ t, flags }) => (
+          <li key={t.uuid}>
+            <strong>
+              {t.date} · {t.fileName}
+            </strong>
+            : {flags.join(" ")}
+          </li>
+        ))}
+      </ul>
     </>
   );
 }
@@ -289,11 +284,7 @@ function TrendsData({
   table: TableToggle;
 }) {
   if (!data.trends.length)
-    return (
-      <Empty title="No engine data imported">
-        Import an engine monitor CSV to start trend monitoring.
-      </Empty>
-    );
+    return <p className="muted engine-empty">No engine data imported.</p>;
   const series = seriesWithData(data.trends);
   return (
     <>
@@ -375,9 +366,19 @@ function EngineImport({
   onPreview: OnPreview;
   onSave: OnSave;
 }) {
+  const { error, choose } = useLogChoice(onPreview);
   return (
-    <>
-      <LogForm disabled={disabled} onPreview={onPreview} />
+    <div className="engine-import">
+      <ImportButton primary={!preview} disabled={disabled} onFile={choose} />
+      {/* Mounted before its text arrives, so a screen reader announces it. */}
+      <p className="sr-only" role="status">
+        {preview ? `Summary of ${preview.fileName} is ready to save.` : ""}
+      </p>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
       {preview && (
         <PreviewSummary
           preview={preview}
@@ -386,25 +387,80 @@ function EngineImport({
           onSave={onSave}
         />
       )}
-    </>
+    </div>
   );
 }
 
+// Choosing a file drops the last summary before the new file is read, so a
+// refused file never leaves another file's summary ready to save, and only
+// the newest choice may show its summary when two reads overlap. A shown
+// summary counts as unsaved work for the window's close confirm.
+function useLogChoice(onPreview: OnPreview) {
+  const [error, setError] = useState("");
+  const newest = useRef(0);
+  async function choose(file: File, field: Element) {
+    const mine = ++newest.current;
+    onPreview(undefined);
+    setError("");
+    try {
+      const summary = await readEngineLog(file);
+      if (mine !== newest.current) return;
+      onPreview(summary);
+      markFormFilled(field);
+    } catch (e) {
+      if (mine === newest.current) setError(errorText(e));
+    }
+  }
+  return { error, choose };
+}
+
+// The file input is hidden inside its label, which is drawn as the button and
+// names it. It is the window's main action until a summary waits to be saved.
+function ImportButton({
+  primary,
+  disabled,
+  onFile,
+}: {
+  primary: boolean;
+  disabled: boolean;
+  onFile: (file: File, field: Element) => Promise<void>;
+}) {
+  return (
+    <label
+      className={`button engine-import-button${primary ? " primary" : ""}`}
+    >
+      <UploadSimple size={18} aria-hidden="true" />
+      Import engine monitor CSV
+      <input
+        type="file"
+        accept=".csv,text/csv"
+        className="engine-import-input"
+        disabled={disabled}
+        onChange={(e) => {
+          const input = e.currentTarget;
+          const file = input.files?.[0];
+          // Cleared so choosing the same file again still fires onChange.
+          input.value = "";
+          if (file) void onFile(file, input);
+        }}
+      />
+    </label>
+  );
+}
+
+// Each placeholder is the limit an aircraft has until one is saved.
 function LimitFields({ limits }: { limits: EngineLimits }) {
   return (
     <div className="form-grid">
       {LIMIT_FIELDS.map((f) => (
-        <Field
-          key={f.name}
-          label={f.label}
-          hint={"hint" in f ? f.hint : undefined}
-        >
+        <Field key={f.name} label={f.label}>
           <input
             name={f.name}
             type="number"
             {...f.range}
             step="any"
             required
+            placeholder={String(defaultEngineLimits[f.key])}
             defaultValue={limits[f.key]}
           />
         </Field>
@@ -413,41 +469,8 @@ function LimitFields({ limits }: { limits: EngineLimits }) {
   );
 }
 
-// Choosing another file drops the preview until it is read.
-function LogForm({
-  disabled,
-  onPreview,
-}: {
-  disabled: boolean;
-  onPreview: OnPreview;
-}) {
-  return (
-    <AsyncForm
-      submitLabel="Preview summary"
-      disabled={disabled}
-      onChange={() => onPreview(undefined)}
-      onSubmit={async (d) => {
-        onPreview(undefined);
-        onPreview(await readEngineLog(d));
-      }}
-    >
-      <Field
-        label="Engine monitor CSV"
-        hint="JPI EDM CSV export, or a Garmin G1000/G3X data log from the SD card."
-      >
-        <input name="engineLog" type="file" accept=".csv,text/csv" required />
-      </Field>
-    </AsyncForm>
-  );
-}
-
-async function readEngineLog(d: FormData) {
-  const file = d.get("engineLog");
-  if (
-    !(file instanceof File) ||
-    !file.size ||
-    file.size > ENGINE_FILE_MAX_BYTES
-  )
+async function readEngineLog(file: File) {
+  if (!file.size || file.size > ENGINE_FILE_MAX_BYTES)
     throw new Error(
       `Choose an engine monitor CSV up to ${ENGINE_FILE_MAX_MEGABYTES} MiB.`,
     );
@@ -467,28 +490,32 @@ function PreviewSummary({
   disabled: boolean;
   onSave: OnSave;
 }) {
+  const headingId = useId();
   return (
-    <AsyncForm
-      submitLabel="Save engine summary"
-      disabled={disabled}
-      onSubmit={() => onSave(preview)}
-    >
-      <p role="status">
-        <strong>{preview.fileName}</strong>: {SOURCE_LABELS[preview.source]}{" "}
-        log, {preview.date}, {duration(preview.durationSeconds)},{" "}
-        {preview.samples} engine-running samples.
-      </p>
-      {engineFlags(preview, limits).map((f) => (
-        <p key={f}>
-          <StatusPill tone="danger">Flag</StatusPill> {f}
+    <section className="engine-preview" aria-labelledby={headingId}>
+      <h3 id={headingId}>Engine summary to save</h3>
+      <AsyncForm
+        submitLabel="Save engine summary"
+        disabled={disabled}
+        onSubmit={() => onSave(preview)}
+      >
+        <p>
+          <strong>{preview.fileName}</strong>: {SOURCE_LABELS[preview.source]}{" "}
+          log, {preview.date}, {duration(preview.durationSeconds)},{" "}
+          {preview.samples} engine-running samples.
         </p>
-      ))}
-      <TrendTable
-        trends={[preview]}
-        series={seriesWithData([preview])}
-        limits={limits}
-      />
-    </AsyncForm>
+        {engineFlags(preview, limits).map((f) => (
+          <p key={f}>
+            <StatusPill tone="danger">Flag</StatusPill> {f}
+          </p>
+        ))}
+        <TrendTable
+          trends={[preview]}
+          series={seriesWithData([preview])}
+          limits={limits}
+        />
+      </AsyncForm>
+    </section>
   );
 }
 
