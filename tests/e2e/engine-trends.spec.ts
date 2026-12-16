@@ -34,7 +34,7 @@ test("choosing a file shows its summary, and nothing is stored until Save", asyn
   });
   await expect(summary).toContainText("engine-g1000.csv");
   await expect(
-    summary.getByRole("button", { name: "Save engine summary" }),
+    summary.getByRole("button", { name: "Save engine summary", exact: true }),
   ).toBeVisible();
   // The window is closed with its own button, which does not ask, and opened
   // again: the chosen file left nothing behind.
@@ -93,7 +93,7 @@ test("a file that is not an engine log is refused, and there is nothing to save"
   });
   await expect(dialog.getByRole("alert")).toHaveText(NOT_ENGINE_FILE);
   await expect(
-    dialog.getByRole("button", { name: "Save engine summary" }),
+    dialog.getByRole("button", { name: "Save engine summary", exact: true }),
   ).toHaveCount(0);
   await expect(
     dialog.getByRole("region", { name: "Engine summary to save" }),
