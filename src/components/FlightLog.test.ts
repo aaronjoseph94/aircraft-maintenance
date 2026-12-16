@@ -14,7 +14,7 @@ import { createElement as h, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
-import type { Flight, Snapshot } from "../domain/model";
+import type { Flight, Permission, Snapshot } from "../domain/model";
 import { emptyHistoryRecords } from "../domain/retention";
 import { Flights } from "./FlightLog";
 
@@ -400,10 +400,35 @@ describe("Flights empty states and override marks", () => {
 });
 
 describe("Flights header", () => {
-  const readOnly = (s: Snapshot): Snapshot => ({
+  const noGroup = (s: Snapshot): Snapshot => ({
     ...s,
     user: { ...s.user, isAdmin: false, groupIds: [] },
   });
+  // A member of one group covering every aircraft with these permissions.
+  const inGroup = (s: Snapshot, permissions: Permission[]): Snapshot => ({
+    ...s,
+    groups: [
+      ...s.groups,
+      {
+        id: "test-group",
+        name: "Test group",
+        programUuid: s.activeProgramUuid,
+        aircraftIds: s.aircraft.map((a) => a.uuid),
+        permissions,
+      },
+    ],
+    user: { ...s.user, isAdmin: false, groupIds: ["test-group"] },
+  });
+  // Each of these reads every aircraft and may fly none, so only the flight
+  // permission, not read, tells them from a pilot.
+  const MAY_FLY_NONE: [string, (s: Snapshot) => Snapshot][] = [
+    ["a person in no group", noGroup],
+    ["a read-only member", (s) => inGroup(s, ["read"])],
+    [
+      "a mechanic",
+      (s) => inGroup(s, ["read", "discrepancy", "resolve", "maintenance"]),
+    ],
+  ];
 
   it("puts Start flight before Log a completed flight, and flights in progress under the header", () => {
     const html = render(Flights);
@@ -423,17 +448,27 @@ describe("Flights header", () => {
   // Display only: flights:log refuses a person who may not fly, whatever the
   // screen shows.
   it("offers Log a completed flight and Import only to a person who may fly an aircraft", () => {
-    for (const s of [ADMIN, asPilot(ADMIN)]) {
+    for (const s of [
+      ADMIN,
+      asPilot(ADMIN),
+      inGroup(ADMIN, ["read", "flight"]),
+    ]) {
       setWorkspace(s);
       const html = render(Flights);
       expect(html).toContain("Log a completed flight");
       expect(html).toContain("IMPORT-LOGBOOK");
     }
-    setWorkspace(readOnly(ADMIN));
-    const html = render(Flights);
-    expect(html).not.toContain("Log a completed flight");
-    expect(html).not.toContain("IMPORT-LOGBOOK");
   });
+
+  it.each(MAY_FLY_NONE)(
+    "hides Log a completed flight and Import from %s",
+    (_who, make) => {
+      setWorkspace(make(ADMIN));
+      const html = render(Flights);
+      expect(html).not.toContain("Log a completed flight");
+      expect(html).not.toContain("IMPORT-LOGBOOK");
+    },
+  );
 });
 
 describe("Flights older history", () => {

@@ -21,7 +21,12 @@ import {
 } from "../domain/flightSession";
 import type { FlightPlan } from "../domain/flightPlans";
 import { DEFAULT_FLIGHT_TYPES } from "../domain/flightTypes";
-import type { FlightInput, QueuedOperation, Snapshot } from "../domain/model";
+import type {
+  FlightInput,
+  Permission,
+  QueuedOperation,
+  Snapshot,
+} from "../domain/model";
 import {
   FlightSessions,
   useResumablePlans,
@@ -136,6 +141,30 @@ function textOf(node: unknown): string {
   return Array.isArray(node) ? node.map(textOf).join(" ").trim() : "";
 }
 
+// A non-administrator in one group over every aircraft, or in none.
+function inGroup(permissions: Permission[]): Snapshot {
+  const groups = permissions.length
+    ? [
+        {
+          id: "test-group",
+          name: "Test group",
+          programUuid: s.activeProgramUuid,
+          aircraftIds: s.aircraft.map((a) => a.uuid),
+          permissions,
+        },
+      ]
+    : [];
+  return {
+    ...s,
+    groups,
+    user: {
+      ...s.user,
+      isAdmin: false,
+      groupIds: groups.map((g) => g.id),
+    },
+  };
+}
+
 function key() {
   return `mr-flight-sessions:demo:${s.user.id}:${s.activeProgramUuid}`;
 }
@@ -243,13 +272,26 @@ describe("FlightSessions", () => {
     expect(html).not.toContain("Flights in progress");
   });
 
-  it("gives a person who may fly no aircraft no Start flight to place", () => {
-    ui.workspace.snapshot = {
-      ...s,
-      user: { ...s.user, isAdmin: false, groupIds: [] },
-    };
-    const html = render(undefined, header);
-    expect(html).toBe("<div><header>HEADER</header></div>");
+  // Each reads every aircraft and may fly none: only the flight permission,
+  // not read, tells them from a pilot.
+  it.each([
+    ["a person in no group", []],
+    ["a read-only member", ["read"]],
+    ["a mechanic", ["read", "discrepancy", "resolve", "maintenance"]],
+  ] as [string, Permission[]][])(
+    "gives %s no Start flight to place",
+    (_who, permissions) => {
+      ui.workspace.snapshot = inGroup(permissions);
+      const html = render(undefined, header);
+      expect(html).toBe("<div><header>HEADER</header></div>");
+    },
+  );
+
+  it("gives a member whose group may fly Start flight to place", () => {
+    ui.workspace.snapshot = inGroup(["read", "flight"]);
+    expect(render(undefined, header)).toMatch(
+      /<header>HEADER<button class="button">.*Start flight/s,
+    );
   });
 
   it("keeps Start flight disabled, and names the error, when saved data is unreadable", () => {
