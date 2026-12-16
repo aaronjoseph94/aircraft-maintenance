@@ -773,6 +773,21 @@ describe("settings", () => {
     expect(render()).toContain('href="#device" aria-current');
   });
 
+  it("lists no retired board group among the groups a member's access comes from", () => {
+    asMember({ groupIds: ["retired-board", "demo-pilots"] });
+    s.groups.push({
+      id: "retired-board",
+      name: "Board (read-only)",
+      programUuid: s.activeProgramUuid,
+      aircraftIds: [],
+      permissions: ["read"],
+      board: true,
+    });
+    const html = render(h(Settings));
+    expect(html).toContain("<dd>Pilot<small>Pilots");
+    expect(html).not.toContain("Board (read-only)");
+  });
+
   it("describes the user's role, groups and certifications", () => {
     asMember({
       groupIds: ["demo-pilots"],
