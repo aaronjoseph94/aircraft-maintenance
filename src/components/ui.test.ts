@@ -1,6 +1,7 @@
 /**
  * Responsibility: Pins the markup, labelling, link and form-value rules of the
- *   shared UI building blocks, the blob and blank-CSV downloads, and that
+ *   shared UI building blocks (a form's submit button style and accessible
+ *   name included), the blob and blank-CSV downloads, and that
  *   they show errors as src/data does.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/ui.tsx, react-dom/server, src/data/errors.ts.
@@ -21,6 +22,7 @@ import {
   downloadBlankCsv,
   errorText,
   safeHref,
+  submitNameFits,
   value,
 } from "./ui";
 
@@ -97,6 +99,64 @@ describe("AsyncForm", () => {
     expect(html).toContain(
       '<button type="button" class="button">Close</button>',
     );
+  });
+});
+
+describe("AsyncForm's submit button", () => {
+  const button = (props: object) =>
+    render(h(AsyncForm, { onSubmit: save, children: "x", ...props })).match(
+      /<button[^>]*>/,
+    )![0];
+
+  it("is the primary action unless the form is secondary", () => {
+    expect(button({})).toBe('<button class="button primary">');
+    expect(button({ secondarySubmit: true })).toBe('<button class="button">');
+  });
+
+  it("takes its accessible name from submitName and keeps the visible label", () => {
+    const html = render(
+      h(AsyncForm, {
+        onSubmit: save,
+        submitName: "Save limits",
+        children: "x",
+      }),
+    );
+    expect(html).toContain(
+      '<button class="button primary" aria-label="Save limits">',
+    );
+    expect(html).toContain("> Save</button>");
+    expect(button({})).not.toContain("aria-label");
+  });
+
+  it("ignores a name that does not start with the label", () => {
+    const html = (submitName: string) =>
+      render(
+        h(AsyncForm, {
+          onSubmit: save,
+          submitLabel: "Send",
+          submitName,
+          children: "x",
+        }),
+      );
+    expect(html("Limits send")).not.toContain("aria-label");
+    expect(html("Send a test")).toContain('aria-label="Send a test"');
+  });
+});
+
+describe("submitNameFits", () => {
+  it.each([
+    ["Save", "Save", true],
+    ["Save", "Save limits", true],
+    ["Save", "save engine summary", true],
+    ["Save", "Save, then close", true],
+    ["Save", "Limits save", false],
+    ["Save", "Quit save", false],
+    ["Save", "Saved", false],
+    ["Save", "Sav", false],
+    ["Save", "", false],
+    ["", "Save", false],
+  ])("label %j, name %j: %s", (label, name, fits) => {
+    expect(submitNameFits(label, name)).toBe(fits);
   });
 });
 
