@@ -438,6 +438,31 @@ describe("AircraftEngineTrends", () => {
     expect(ui.filled).toHaveLength(1);
   });
 
+  it("keeps a file chosen while another is saving, and saves only the first", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(UUID_1);
+    let finish!: () => void;
+    backend().engineTrend = (aircraftUuid: string, command: unknown) => {
+      calls.push(["command", aircraftUuid, command]);
+      return new Promise<void>((resolve) => (finish = resolve));
+    };
+    await open();
+    await chooseLog(new File([JPI], "a.csv"));
+    const saving = (
+      ui.forms.get("Save engine summary")!.onSubmit as () => Promise<void>
+    )();
+    await chooseLog(new File([G1000], "b.csv"));
+    finish();
+    await saving;
+    await settle();
+    const html = render();
+    expect(html).toContain("<strong>b.csv</strong>");
+    expect(html).toContain("Save engine summary");
+    expect(calls.filter((c) => c[0] === "command")).toHaveLength(1);
+    expect(calls.find((c) => c[0] === "command")![2]).toMatchObject({
+      summary: { fileName: "a.csv" },
+    });
+  });
+
   it("asks for the first import quietly", async () => {
     data.trends = [];
     const html = await open();

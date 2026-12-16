@@ -14,6 +14,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type Dispatch,
+  type SetStateAction,
 } from "react";
 import { UploadSimple } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
@@ -90,7 +92,7 @@ type TableToggle = { id: string; shown: boolean; onToggle: () => void };
 type ChartScale = ReturnType<typeof chartScale>;
 type Column = ReturnType<typeof tableColumns>[number];
 type TableTrend = EngineSummary & { uuid?: string };
-type OnPreview = (summary?: EngineSummary) => void;
+type OnPreview = Dispatch<SetStateAction<EngineSummary | undefined>>;
 type OnSave = (summary: EngineSummary) => Promise<void>;
 type View = {
   data: EngineTrendData;
@@ -196,7 +198,9 @@ function TrendsView({ view: v }: { view: View }) {
   const { limits } = v.data;
   const save = async (summary: EngineSummary) => {
     await v.run({ action: "import", uuid: crypto.randomUUID(), summary });
-    v.onPreview(undefined);
+    // Only the saved summary goes: a file chosen while this saved is still
+    // waiting for its own Save.
+    v.onPreview((current) => (current === summary ? undefined : current));
   };
   const remove = (uuid: string) => v.run({ action: "remove", uuid });
   return (
