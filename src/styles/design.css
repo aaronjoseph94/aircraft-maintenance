@@ -703,17 +703,6 @@ button.ds-list-row {
   background: var(--progress-fill);
   transition: width var(--dur-bar) var(--ease);
 }
-.ds-progress-marker {
-  position: absolute;
-  top: 50%;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--surface);
-  border: 4px solid var(--progress-fill);
-  transform: translate(-50%, -50%);
-  box-shadow: var(--shadow-xs);
-}
 .ds-tone-good.ds-progress {
   --progress-fill: var(--good-dot);
 }
