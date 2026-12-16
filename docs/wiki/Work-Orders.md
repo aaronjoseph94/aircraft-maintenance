@@ -77,7 +77,7 @@ stateDiagram-v2
   cancelled --> cancelled: Revise work order
 ```
 
-A task with job cards can be marked completed only when every card is completed with its required signoffs.
+A task with job cards can be marked completed only when every card that is not canceled is completed with its required signoffs. A canceled card does not block the task.
 
 ### Cancel a work order
 

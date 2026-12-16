@@ -3,13 +3,15 @@
  *   completions, component usage, stock balances, permissions, field limits,
  *   every refusal in order, and the change they store and audit.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/management.ts, ./model, ./rejection,
- *   src/data/demo.ts, tests/fixtures/componentMovement.ts and dueFleet.ts.
+ * Dependencies: src/domain/management.ts, ./baselineReview, ./model,
+ *   ./rejection, src/data/demo.ts, tests/fixtures/componentMovement.ts and
+ *   dueFleet.ts.
  */
 import { applyThroughWorkOrder } from "../../tests/fixtures/componentMovement";
 import { withoutMeterReading } from "../../tests/fixtures/dueFleet";
 import { describe, expect, it } from "vitest";
 import { demoSnapshot } from "../data/demo";
+import { complianceAboveBaseline } from "./baselineReview";
 import {
   INSPECTION_REFERENCE_MAX_LENGTH,
   PURCHASE_REFERENCE_MAX_LENGTH,
@@ -1047,19 +1049,6 @@ const refusals: [string, (w: World) => object][] = [
     }),
   ],
   [
-    "Baseline would precede recorded inspection compliance.",
-    ({ s }) => ({
-      ...stored(s, "engine"),
-      ...common(),
-      action: "component.baseline",
-      uuid: "engine",
-      version: 1,
-      timeSinceNew: 0,
-      timeSinceOverhaul: 0,
-      installedDate: "2026-01-01",
-    }),
-  ],
-  [
     "Stock item not found.",
     () => ({
       ...common(),
@@ -1385,6 +1374,40 @@ describe("management results", () => {
     expect(s.management!.slice(-3)).toEqual(result.records);
     expect(result.records[2]).toMatchObject({ action: "OVERHAUL" });
     expect(s.audit[0].action).toBe("component.service.overhaul");
+  });
+
+  it("saves a baseline below an inspection's compliance, which stays as recorded", () => {
+    const { s, a } = world();
+    const check = s.inspections.find((i) => i.uuid === "engine-check")!;
+    check.aircraftUuid = s.aircraft[1].uuid;
+    const before = structuredClone(check);
+    const result = applyManagement(
+      s,
+      {
+        ...(stored(s, "engine") as Component),
+        ...common(),
+        action: "component.baseline",
+        uuid: "engine",
+        version: 1,
+        timeSinceNew: 0,
+        timeSinceOverhaul: 0,
+        installedDate: "2026-01-01",
+      } as ManagementCommand,
+      NOW,
+    );
+    expect(result.next).toMatchObject({ timeSinceNew: 0, version: 2 });
+    // It still follows the component to its aircraft, as before.
+    expect(result.updatedInspections).toEqual([
+      { ...before, aircraftUuid: a.uuid, version: 2 },
+    ]);
+    expect(complianceAboveBaseline(s, result.next as Component, NOW)).toEqual([
+      {
+        kind: "inspection",
+        uuid: "engine-check",
+        name: "engine-check",
+        measure: "hours",
+      },
+    ]);
   });
 
   it("moves a component's inspections to the component's aircraft", () => {

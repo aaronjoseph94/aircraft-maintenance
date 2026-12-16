@@ -23,6 +23,8 @@ import { localDate } from "../../src/domain/model";
 import { expandTask } from "../fixtures/workOrderTasks";
 
 const HOUR_SECONDS = 3600;
+// Draft, Ready, In progress, Completed and Canceled.
+const CLOSED_CARD_STATUS_COUNT = 5;
 const ORDER = "WO-TEMPLATE-COPY";
 const SEAL_CHECK_CARD = /TC-.*Seal check template/;
 const COMPLETED_OPTION = 'option[value="completed"]';
@@ -97,7 +99,8 @@ test("copies job card templates into an order, permits execution only on copies 
   await expect(
     editor.getByLabel("Actual work performed", { exact: true }),
   ).toHaveValue("Seal inspected");
-  await expect(saveCardButton(editor)).toBeDisabled();
+  // A completed card of a closed order is not locked: it can be corrected.
+  await expect(saveCardButton(editor)).toBeEnabled();
   await closeDialog(editor);
   await details
     .getByRole("button", { name: "Generate logbook entry", exact: true })
@@ -369,7 +372,11 @@ async function signOffCopiedCard(editor: Locator) {
     .getByLabel("Task status", { exact: true })
     .selectOption("completed");
   await saveCardButton(editor).click();
-  await expect(saveCardButton(editor)).toBeDisabled();
+  // Saved as completed, the card offers the way back to work and stays open.
+  await expect(
+    editor.getByLabel("Task status", { exact: true }).locator("option"),
+  ).toHaveCount(CLOSED_CARD_STATUS_COUNT);
+  await expect(saveCardButton(editor)).toBeEnabled();
   await closeDialog(editor);
 }
 
