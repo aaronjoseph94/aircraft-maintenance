@@ -22,6 +22,7 @@ import {
   cardNumberPrefix,
   applyTaskLink,
   evidenceRemovable,
+  evidenceRemovalRefusal,
   isResultTextField,
   linkableTaskCards,
   linkedTaskCards,
@@ -1724,18 +1725,84 @@ describe("changing a closed job card", () => {
     expect(canUnlinkTaskCard(w.s, canceled, link)).toBe(false);
   });
 
-  it("lets evidence be removed from a card that is not archived and carries no signoff, closed or not (J11)", () => {
+  it("lets evidence be removed from an unsigned card of an open order, and from no other (J11, H1)", () => {
     const w = closedWorld("canceled");
-    expect(evidenceRemovable(w.s, w.card)).toBe(false);
+    const SIGNED =
+      "Evidence can be removed only from a job card that carries no signoff.";
+    const CLOSED_ORDER =
+      "Evidence cannot be removed from a closed work order's job card.";
+    expect(evidenceRemovalRefusal(w.s, w.card)).toBe(SIGNED);
     const unsigned = {
       ...w.card,
       technicianSignoff: null,
       inspectionSignoff: null,
     };
+    expect(evidenceRemovalRefusal(w.s, unsigned)).toBeUndefined();
     expect(evidenceRemovable(w.s, unsigned)).toBe(true);
+    for (const status of ["completed", "cancelled"] as const) {
+      w.s.workOrders = w.s.workOrders!.map((o) => ({ ...o, status }));
+      expect(evidenceRemovalRefusal(w.s, unsigned)).toBe(CLOSED_ORDER);
+      expect(evidenceRemovable(w.s, unsigned)).toBe(false);
+    }
+    w.s.workOrders = w.s.workOrders!.map((o) => ({ ...o, status: "open" }));
     w.s.archivedTaskCards = [unsigned];
-    expect(evidenceRemovable(w.s, unsigned)).toBe(false);
+    expect(evidenceRemovalRefusal(w.s, unsigned)).toBe(
+      "This job card is archived and read-only.",
+    );
   });
+
+  it("keeps a closed order's evidence after the card is reopened: the edit clears the signoffs, the removal is still refused (H1)", () => {
+    const w = closedWorld("completed", "completed");
+    const reopened = saveTaskCard(
+      w.s,
+      edit(w.card, { notesRemarks: "Corrected" }),
+      now,
+    );
+    expect(reopened.technicianSignoff).toBeNull();
+    expect(evidenceRemovable(w.s, reopened)).toBe(false);
+  });
+
+  it.each(["completed", "canceled"] as const)(
+    "refuses to link a %s card, as the screens never offer it (M1)",
+    (status) => {
+      const w = closedWorld(status);
+      const link = {
+        action: "link" as const,
+        uuid: w.card.uuid,
+        version: w.card.version,
+        link: { kind: "inspection" as const, uuid: w.s.inspections[0].uuid },
+      };
+      expect(outcome(w, link)).toBe(
+        `Set this ${status} job card back to Ready before linking it.`,
+      );
+    },
+  );
+
+  it("refuses a content edit of a canceled card that sends Completed, for the signoffs it clears (M2)", () => {
+    const w = closedWorld("canceled");
+    expect(
+      outcome(w, edit(w.card, { status: "completed", findings: "Seal worn" })),
+    ).toBe(
+      "Save the work, then record technician signoff before completing.\nRecord the required inspection signoff before completing.",
+    );
+  });
+
+  it.each(["completed", "cancelled"] as const)(
+    "refuses a card that joins a %s work order, new or already saved, and lets one on it stay (M3)",
+    (state) => {
+      const w = closedWorld("completed", state);
+      const REFUSAL = "Select an open work order for this aircraft.";
+      const orderUuid = w.order.uuid;
+      expect(outcome(w, create({ workOrderUuid: orderUuid }))).toBe(REFUSAL);
+      expect(outcome(w, edit(w.ready, { workOrderUuid: orderUuid }))).toBe(
+        REFUSAL,
+      );
+      expect(outcome(w, edit(w.card, { status: "ready" }))).toEqual({
+        status: "ready",
+        signoffs: KEPT,
+      });
+    },
+  );
 
   it("holds, for any closed card and any save it takes, that a completed card keeps the signoffs completion needs (property)", () => {
     const fieldPatches = (r: ReturnType<typeof seededRandom>) =>

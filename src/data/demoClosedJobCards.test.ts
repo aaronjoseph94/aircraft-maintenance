@@ -185,7 +185,7 @@ it("refuses a person without maintenance access a closed card, and keeps the par
 it("files evidence on a completed card, which sets it back to Ready with its signoffs cleared, and keeps evidence on a signed card (J11)", async () => {
   const { backend, stored } = await demo(
     "demo-closed-evidence",
-    seedClosedCard("completed", "completed"),
+    seedClosedCard("completed", "open"),
   );
   const card = await cardOf(stored);
   const file = new File(["%PDF-1.4"], "scan.pdf", { type: "application/pdf" });
@@ -210,7 +210,38 @@ it("files evidence on a completed card, which sets it back to Ready with its sig
   });
   const [evidence] = (await stored()).taskEvidence!;
   await expect(backend.removeTaskEvidence(evidence.uuid)).rejects.toThrow(
-    "Evidence can be deleted only from an open, unsigned job card.",
+    "Evidence can be removed only from a job card that carries no signoff.",
+  );
+});
+
+it("keeps the evidence of a card on a closed work order through a reopening, and refuses to link a closed card (H1, M1)", async () => {
+  const { backend, stored } = await demo(
+    "demo-closed-order-evidence",
+    seedClosedCard("completed", "completed"),
+  );
+  const card = await cardOf(stored);
+  const file = new File(["%PDF-1.4"], "scan.pdf", { type: "application/pdf" });
+  await backend.attachTaskEvidence(card.uuid, "photo", file);
+  const [evidence] = (await stored()).taskEvidence!;
+  expect(signed(await cardOf(stored))).toEqual([null, null]);
+  await expect(backend.removeTaskEvidence(evidence.uuid)).rejects.toThrow(
+    "Evidence cannot be removed from a closed work order's job card.",
+  );
+  expect((await stored()).taskEvidence).toHaveLength(1);
+  const canceled = await demo(
+    "demo-closed-link",
+    seedClosedCard("canceled", "open"),
+  );
+  const closed = await cardOf(canceled.stored);
+  await expect(
+    canceled.backend.taskCard({
+      action: "link",
+      uuid: closed.uuid,
+      version: closed.version,
+      link: { kind: "inspection", uuid: demoSnapshot().inspections[0].uuid },
+    }),
+  ).rejects.toThrow(
+    "Set this canceled job card back to Ready before linking it.",
   );
 });
 

@@ -618,7 +618,7 @@ export interface Backend {
     category: TaskEvidence["category"],
     file: File,
   ): Promise<unknown>;
-  /** Removes evidence from an unsigned job card that is not archived. */
+  /** Removes evidence from an unsigned job card of an open work order or of none. */
   removeTaskEvidence(id: string): Promise<unknown>;
 
   /**

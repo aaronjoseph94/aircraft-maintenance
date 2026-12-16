@@ -62,13 +62,14 @@ import {
   cardNumberPrefix,
   taskCardCommandSchema,
   taskWritable,
-  evidenceRemovable,
+  evidenceRemovalRefusal,
   type TaskCard,
   type TaskCardCommand,
   type TaskLink,
 } from "../src/domain/taskCards";
 
-const NO_OPEN_CARD = "An open job card and maintenance access are required.";
+const NO_OPEN_CARD =
+  "Maintenance access to this aircraft and an unarchived job card are required.";
 const NO_EVIDENCE = "Evidence not found.";
 
 /**
@@ -135,8 +136,7 @@ const category = v.union(
  * or canceled card takes evidence (ADR-0028).
  *
  * @returns The caller's user id.
- * @throws {ConvexError} "An open job card and maintenance access are
- *   required." for a missing or archived card; the refusals of checkContext
+ * @throws {ConvexError} "Maintenance access to this aircraft and an unarchived job card are required." for a missing or archived card; the refusals of checkContext
  *   and authorized.
  */
 export const checkUpload = internalQuery({
@@ -154,8 +154,7 @@ export const checkUpload = internalQuery({
  * card's signoffs and sets a completed card back to Ready, so the card is
  * saved with a new version and a "taskCard.evidence" change-log row.
  *
- * @throws {ConvexError} "An open job card and maintenance access are
- *   required." for a missing or archived card; the attachment limit;
+ * @throws {ConvexError} "Maintenance access to this aircraft and an unarchived job card are required." for a missing or archived card; the attachment limit;
  *   checkContext's refusals.
  */
 export const finishUpload = internalMutation({
@@ -238,13 +237,15 @@ export const upload = action({
   },
 });
 /**
- * Deletes one evidence file from an unsigned job card that is not archived,
- * and its stored file once nothing else uses it. Writes a
+ * Deletes one evidence file from an unsigned job card of an open work order
+ * or of none, and its stored file once nothing else uses it. Writes a
  * "taskCard.evidence_removed" change-log row.
  *
  * @throws {ConvexError} The refusals of checkContext, first; "Evidence not
- *   found.", also for evidence the caller cannot read; as authorized;
- *   "Evidence can be deleted only from an open, unsigned job card."
+ *   found.", also for evidence the caller cannot read; as authorized; the
+ *   refusal of `evidenceRemovalRefusal`: "Evidence cannot be removed from a
+ *   closed work order's job card." or "Evidence can be removed only from a
+ *   job card that carries no signoff."
  */
 export const removeEvidence = mutation({
   args: { id: v.id("taskEvidence"), programUuid: v.optional(v.string()) },
@@ -258,10 +259,8 @@ export const removeEvidence = mutation({
     if (!file || !t || !can(s, t.aircraftUuid, "read"))
       throw new ConvexError(NO_EVIDENCE);
     await authorized(ctx, t.aircraftUuid, "maintenance", s);
-    if (!evidenceRemovable(s, t))
-      throw new ConvexError(
-        "Evidence can be deleted only from an open, unsigned job card.",
-      );
+    const refusal = evidenceRemovalRefusal(s, t);
+    if (refusal) throw new ConvexError(refusal);
     await ctx.db.delete(file._id);
     await deleteBlobIfUnused(ctx, file.storageId);
     await audit(ctx, s.user.id, "taskCard.evidence_removed", t.uuid, {

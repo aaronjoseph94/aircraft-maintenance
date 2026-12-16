@@ -77,7 +77,7 @@ type TaskStatus = (typeof taskCardStatuses)[number];
 const TEMPLATE_STATUSES: readonly TaskStatus[] = ["draft", "canceled"];
 // Where a completed or canceled card may go: back to work, held, or to the
 // other closed status. The waiting statuses are reached through work.
-const CLOSED_CARD_STATUSES: readonly TaskStatus[] = [
+const REOPENED_CARD_CHOICES: readonly TaskStatus[] = [
   "draft",
   "ready",
   "in-progress",
@@ -359,7 +359,7 @@ export function taskStatusChoices(
 ): readonly TaskStatus[] {
   if (isTaskTemplate(t)) return TEMPLATE_STATUSES;
   return stored && isTaskClosed({ status: stored })
-    ? CLOSED_CARD_STATUSES
+    ? REOPENED_CARD_CHOICES
     : taskCardStatuses;
 }
 
@@ -513,11 +513,30 @@ export function taskReadOnlyReason(s: Snapshot, t: TaskCard) {
 }
 
 /**
- * Whether a card's evidence may be removed: evidence is part of what was
- * signed, so only on a writable card before any signoff.
+ * Why a card's evidence may not be removed, in the words a screen shows;
+ * undefined when it may. Evidence is part of what was signed, so it stays
+ * while a signoff stands, and a closed work order's evidence is never
+ * destroyed: a correction to the card must not erase what the closed order
+ * rested on (ADR-0028).
+ *
+ * @returns The first that applies: a {@link taskReadOnlyReason}; "Evidence
+ *   cannot be removed from a closed work order's job card."; "Evidence can
+ *   be removed only from a job card that carries no signoff."
  */
+export function evidenceRemovalRefusal(s: Snapshot, t: TaskCard) {
+  const readOnly = taskReadOnlyReason(s, t);
+  if (readOnly) return readOnly;
+  const order = s.workOrders?.find((w) => w.uuid === t.workOrderUuid);
+  if (order && !isOpenWorkOrder(order))
+    return "Evidence cannot be removed from a closed work order's job card.";
+  if (t.technicianSignoff || t.inspectionSignoff)
+    return "Evidence can be removed only from a job card that carries no signoff.";
+  return undefined;
+}
+
+/** Whether a card's evidence may be removed ({@link evidenceRemovalRefusal}). */
 export const evidenceRemovable = (s: Snapshot, t: TaskCard) =>
-  taskWritable(s, t) && !t.technicianSignoff && !t.inspectionSignoff;
+  !evidenceRemovalRefusal(s, t);
 
 /**
  * Whether a card may be unlinked from a record: a writable card that is
@@ -782,8 +801,8 @@ export const copyTemplateSteps = (steps: TaskStep[]): TaskStep[] =>
  * its logbook entry or any compliance record. A completed card whose
  * signoffs a change clears is stored as Ready, never completed without them;
  * setting a card back to completed needs everything completing does. Such a
- * card takes no signoff until it is Ready, and a closed order's card keeps
- * its parts used.
+ * card takes no signoff and no link until it is Ready, and a closed order's
+ * card keeps its parts used and its evidence.
  *
  * A job card's blank completion date takes the records date on every save,
  * so nobody types it, except a save that cancels the card; filling it in is
@@ -808,8 +827,10 @@ export const copyTemplateSteps = (steps: TaskStep[]): TaskStep[] =>
  * @throws {Rejection} Every refusal of the command, checked in a fixed order;
  *   as {@link validateManualReference}. Among them: "Archived job cards are
  *   read-only."; "Job card maintenance access denied."; "Set this completed
- *   (or canceled) job card back to Ready before signing it."; "Parts used
- *   cannot change on a closed work order's job card."
+ *   (or canceled) job card back to Ready before signing it." (and "before
+ *   linking it", for a link); "Select an open work order for this aircraft."
+ *   for a card that joins an order which is not open; "Parts used cannot
+ *   change on a closed work order's job card."
  * @throws {Error} "Job card not found." for a sign, link or unlink of a card
  *   that does not exist, which the access check refuses first.
  * @throws {z.ZodError} On an invalid command or card.
@@ -1020,7 +1041,7 @@ function editTaskCard(
   numbering: Numbering,
 ): TaskCard {
   const today = recordsToday(numbering, now);
-  if (c.action === "link") assertLinkFree(prior!, c.link);
+  if (c.action === "link") assertLinkOpen(prior!, c.link);
   const sent =
     c.action === "save"
       ? c.fields
@@ -1112,6 +1133,16 @@ function assertLinkFree(prior: TaskCard, link: TaskLink) {
     throw new Rejection(
       "This job card is already linked to another record of this type.",
     );
+}
+
+// The screens never offer a link on a completed or canceled card, so the
+// command is refused here too rather than clearing its signoffs unseen.
+function assertLinkOpen(prior: TaskCard, link: TaskLink) {
+  if (isTaskClosed(prior))
+    throw new Rejection(
+      `Set this ${prior.status} job card back to Ready before linking it.`,
+    );
+  assertLinkFree(prior, link);
 }
 
 function validateLinks(s: Snapshot, f: TaskCardFields, prior?: TaskCard) {

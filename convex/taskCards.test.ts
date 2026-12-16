@@ -503,7 +503,7 @@ it("unlinks templates with maintenance access, preserves the card, and audits th
     "changed",
   );
 });
-it("deletes evidence only from open unsigned cards with maintenance access, keeping shared blobs", async () => {
+it("deletes evidence only from unsigned cards with maintenance access, keeping shared blobs", async () => {
   const { t, tech, reader } = await fixture(),
     command = taskCardCommand();
   command.fields.steps = [];
@@ -598,7 +598,7 @@ it("deletes evidence only from open unsigned cards with maintenance access, keep
       id: signed,
       programUuid: "demo-program",
     }),
-  ).rejects.toThrow("unsigned");
+  ).rejects.toThrow("carries no signoff");
 });
 
 it("refuses a job card uuid stored outside the Flight Program, and an archived card", async () => {

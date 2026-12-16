@@ -457,8 +457,12 @@ describe("evidence on a completed or canceled job card", () => {
   });
 
   /** Evidence filed before the card's signoffs, as the screens file it. */
-  async function withEvidence(status: Closed, signed: boolean) {
-    const world = await fixture(status, "completed");
+  async function withEvidence(
+    status: Closed,
+    signed: boolean,
+    order: OrderState = "open",
+  ) {
+    const world = await fixture(status, order);
     const id = await world.t.run(async (ctx) => {
       const [row] = await ctx.db.query("taskCards").collect();
       if (!signed)
@@ -487,7 +491,7 @@ describe("evidence on a completed or canceled job card", () => {
   }
 
   it.each(["completed", "canceled"] as const)(
-    "removes evidence from a %s card that carries no signoff (J11)",
+    "removes evidence from a %s card of an open order that carries no signoff (J11)",
     async (status) => {
       const { t, remove } = await withEvidence(status, false);
       await remove();
@@ -501,12 +505,56 @@ describe("evidence on a completed or canceled job card", () => {
       const { t, remove } = await withEvidence(status, true);
       await expect(remove()).rejects.toMatchObject(
         refusal(
-          "Evidence can be deleted only from an open, unsigned job card.",
+          "Evidence can be removed only from a job card that carries no signoff.",
         ),
       );
       expect(await evidenceRows(t)).toHaveLength(1);
     },
   );
+
+  it.each([
+    ["completed", "completed"],
+    ["canceled", "cancelled"],
+  ] as const)(
+    "keeps the evidence of a %s card on a %s work order, signed or not (H1)",
+    async (status, order) => {
+      for (const signed of [true, false]) {
+        const { t, remove } = await withEvidence(status, signed, order);
+        await expect(remove()).rejects.toMatchObject(
+          refusal(
+            "Evidence cannot be removed from a closed work order's job card.",
+          ),
+        );
+        expect(await evidenceRows(t)).toHaveLength(1);
+      }
+    },
+  );
+
+  it("keeps a closed order's evidence file through a reopening: the edit clears the signoffs, the removal is still refused (H1)", async () => {
+    const { t, save, read, subjects } = await withEvidence(
+      "completed",
+      true,
+      "completed",
+    );
+    await save("tech", { notesRemarks: "." });
+    const { card } = await read();
+    expect(card.status).toBe("ready");
+    expect(names(card)).toEqual([null, null]);
+    const [row] = await evidenceRows(t);
+    await expect(
+      t.withIdentity(subjects.tech).mutation(api.taskCards.removeEvidence, {
+        id: row._id,
+        programUuid: PROGRAM,
+      }),
+    ).rejects.toMatchObject(
+      refusal(
+        "Evidence cannot be removed from a closed work order's job card.",
+      ),
+    );
+    expect(
+      await t.run((ctx) => ctx.storage.getUrl(row.storageId)),
+    ).not.toBeNull();
+  });
 
   it("refuses evidence on an archived card, and its removal (J3)", async () => {
     const { t, subjects } = await fixture("completed", "completed");
@@ -531,12 +579,72 @@ describe("evidence on a completed or canceled job card", () => {
     const tech = t.withIdentity(subjects.tech);
     await expect(
       tech.action(api.taskCards.upload, file(PROGRAM)),
-    ).rejects.toThrow("An open job card and maintenance access are required.");
+    ).rejects.toThrow(
+      "Maintenance access to this aircraft and an unarchived job card are required.",
+    );
     await expect(
       tech.mutation(api.taskCards.removeEvidence, { id, programUuid: PROGRAM }),
     ).rejects.toMatchObject(refusal("Evidence not found."));
     expect(await evidenceRows(t)).toHaveLength(1);
   });
+});
+
+describe("what a completed or canceled card still refuses", () => {
+  it.each(["completed", "canceled"] as const)(
+    "refuses to link a %s card, which the screens never offer (M1)",
+    async (status) => {
+      const { send, read } = await fixture(status, "completed");
+      const before = await read();
+      await expect(
+        send("tech", {
+          action: "link",
+          uuid: CARD,
+          version: before.card.version,
+          link: {
+            kind: "inspection",
+            uuid: demoSnapshot().inspections[0].uuid,
+          },
+        }),
+      ).rejects.toMatchObject(
+        refusal(`Set this ${status} job card back to Ready before linking it.`),
+      );
+      expect(await read()).toEqual(before);
+    },
+  );
+
+  it("refuses a content edit of a canceled card that sends Completed, for the signoffs the edit clears (M2)", async () => {
+    const { save, read } = await fixture("canceled", "open");
+    const before = await read();
+    await expect(
+      save("tech", { status: "completed", findings: "Seal worn" }),
+    ).rejects.toMatchObject(
+      refusal(
+        "Save the work, then record technician signoff before completing.\nRecord the required inspection signoff before completing.",
+      ),
+    );
+    expect(await read()).toEqual(before);
+  });
+
+  it.each(["completed", "cancelled"] as const)(
+    "refuses a loose card that joins a %s work order, and lets a card already on one stay (M3)",
+    async (state) => {
+      const loose = await fixture("completed", "none");
+      await loose.t.run(async (ctx) => {
+        await ctx.db.insert(
+          "workOrders",
+          encode("workOrders", orderRow(state)),
+        );
+      });
+      await expect(
+        loose.save("tech", { workOrderUuid: ORDER }),
+      ).rejects.toMatchObject(
+        refusal("Select an open work order for this aircraft."),
+      );
+      const onOrder = await fixture("completed", state);
+      await onOrder.save("tech", { status: "ready" });
+      expect((await onOrder.read()).card.status).toBe("ready");
+    },
+  );
 });
 
 describe("completing a work order item whose job cards are signed off or canceled", () => {
@@ -658,5 +766,21 @@ describe("completing a work order item whose job cards are signed off or cancele
     await patchCard(t, open._id, { status: "canceled" });
     await save(done);
     expect((await readOrder(t)).order.tasks[0].status).toBe("completed");
+  });
+  it("refuses the item when its only card is canceled, as it refuses an item with no card (K3)", async () => {
+    const { t, command, save } = await orderWithItem();
+    const { order, cards } = await readOrder(t);
+    await patchCard(t, cards[0]._id, { status: "canceled" });
+    await expect(
+      save({
+        ...command,
+        version: order.version,
+        tasks: order.tasks.map((task) => ({ ...task, status: "completed" })),
+      }),
+    ).rejects.toMatchObject(
+      refusal(
+        "Add the associated job card templates to this work order before completing this item.",
+      ),
+    );
   });
 });

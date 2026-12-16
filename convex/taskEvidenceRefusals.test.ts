@@ -20,7 +20,8 @@ const modules = import.meta.glob([
   "!./**/*.d.ts",
 ]);
 const PROGRAM = "demo-program";
-const NO_OPEN_CARD = "An open job card and maintenance access are required.";
+const NO_OPEN_CARD =
+  "Maintenance access to this aircraft and an unarchived job card are required.";
 
 it("refuses to file evidence on a card the user may no longer write, filing nothing", async () => {
   const { t, tech, reader } = await world();
