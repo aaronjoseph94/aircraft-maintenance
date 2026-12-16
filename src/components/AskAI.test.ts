@@ -26,7 +26,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
-import type { AssistantAvailability } from "../domain/assistantSettings";
+import {
+  ASSISTANT_OFF_MESSAGE,
+  type AssistantAvailability,
+} from "../domain/assistantSettings";
 import type { Snapshot } from "../domain/model";
 import { roleSnapshot } from "../../tests/fixtures/menuRoles";
 import { AskAIButton, AskAIHost, AskAIPanel } from "./AskAI";
@@ -105,8 +108,7 @@ const PROVIDER_LABEL = "Anthropic";
 const UNKNOWN_PROVIDER = "the AI provider your administrator set up";
 const UNAVAILABLE =
   "Ask AI needs a connection and a provider key from a system administrator. Search still works.";
-const NOT_SET_UP =
-  "Ask AI is not set up. A system administrator can switch it on in Settings → System.";
+const NOT_SET_UP = ASSISTANT_OFF_MESSAGE;
 const NOT_FOR_VIEW =
   "Ask AI is not available with your access. Search still works.";
 const HOSTILE = "<img src=x onerror=alert(1)>";
@@ -402,7 +404,9 @@ describe("an answer", () => {
 
   it("warns near the monthly cap only when the server says so", () => {
     scene.reply = answered("Done.", true);
-    expect(panel()).toContain("budget is over 80% used");
+    expect(panel()).toContain(
+      "This month&#x27;s Ask AI budget is over 80% used; a system administrator can raise it in Settings → AI.",
+    );
     scene.reply = answered("Done.", false);
     expect(panel()).not.toContain("budget is over");
   });
