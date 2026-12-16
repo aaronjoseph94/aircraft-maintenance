@@ -13,7 +13,10 @@ import {
   ASSISTANT_PROVIDERS,
   ASSISTANT_PROVIDER_ORDER,
 } from "../domain/assistantProviders";
-import type { AssistantAvailability } from "../domain/assistantSettings";
+import {
+  ASSISTANT_OFF_MESSAGE,
+  type AssistantAvailability,
+} from "../domain/assistantSettings";
 import {
   askOffer,
   disclosureText,
@@ -23,8 +26,7 @@ import {
 
 const UNAVAILABLE =
   "Ask AI needs a connection and a provider key from a system administrator. Search still works.";
-const NOT_SET_UP =
-  "Ask AI is not set up. A system administrator can switch it on in Settings → System.";
+const NOT_SET_UP = ASSISTANT_OFF_MESSAGE;
 const NOT_FOR_VIEW =
   "Ask AI is not available with your access. Search still works.";
 const UNKNOWN_PROVIDER = "the AI provider your administrator set up";

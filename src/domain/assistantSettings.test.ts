@@ -14,6 +14,7 @@ import {
   defaultAssistantModel,
 } from "./assistantProviders";
 import {
+  ASSISTANT_OFF_MESSAGE,
   DEFAULT_ASSISTANT_SETTINGS,
   assistantBaseUrl,
   assistantKeySchema,
@@ -30,6 +31,14 @@ const BASE_URL_MESSAGE =
 
 const firstMessage = (value: unknown) =>
   assistantSettingsSchema.safeParse(value).error?.issues[0].message;
+
+describe("the off message", () => {
+  it("sends a system administrator to Settings → AI", () => {
+    expect(ASSISTANT_OFF_MESSAGE).toBe(
+      "Ask AI is not set up. A system administrator can switch it on in Settings → AI.",
+    );
+  });
+});
 
 describe("the provider table", () => {
   it("lists every provider once, each with an https root but Other", () => {

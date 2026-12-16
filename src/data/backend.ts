@@ -392,7 +392,7 @@ export interface Backend {
    *   a first question.
    * @returns The answer as text, or the reason there is none.
    * @throws Error "Ask AI is not set up. A system administrator can switch it
-   *   on in Settings → System." while it is off or has no key; "Ask AI takes
+   *   on in Settings → AI." while it is off or has no key; "Ask AI takes
    *   up to 3 earlier questions and answers." for a history that is too long
    *   or has a blank turn; in the demo, "Ask AI needs a connection and a
    *   provider key from a system administrator. Search still works."
@@ -402,7 +402,7 @@ export interface Backend {
     history: readonly AssistantExchange[],
   ): Promise<AssistantAnswer>;
   /**
-   * What a system administrator sees in Settings → System → Ask AI: the
+   * What a system administrator sees in Settings → AI → Ask AI: the
    * settings, whether a key is saved, and this month's spend against the cap.
    * The key itself is never returned.
    */

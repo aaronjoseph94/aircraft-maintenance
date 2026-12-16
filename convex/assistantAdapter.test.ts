@@ -14,6 +14,7 @@ import {
   ASSISTANT_MAX_OUTPUT_TOKENS,
   ASSISTANT_REQUEST_TIMEOUT_MS,
   MAX_REPORTED_TOKENS,
+  PROVIDER_REFUSED_KEY_MESSAGE,
   isTokenCount,
   meteredUsage,
   openingMessages,
@@ -21,12 +22,17 @@ import {
   unusableTurn,
 } from "./assistantAdapter";
 
-const REFUSED_KEY =
-  "The Ask AI provider refused its key. A system administrator can update it in Settings → System.";
+const REFUSED_KEY = PROVIDER_REFUSED_KEY_MESSAGE;
 const BUSY = "The Ask AI provider is busy. Try again in a minute.";
 const UNREACHABLE = "Ask AI could not reach its provider. Try again later.";
 
 describe("providerFailure", () => {
+  it("names Settings → AI in the refused-key text", () => {
+    expect(PROVIDER_REFUSED_KEY_MESSAGE).toBe(
+      "The Ask AI provider refused its key. A system administrator can update it in Settings → AI.",
+    );
+  });
+
   it.each([
     [401, REFUSED_KEY],
     [403, REFUSED_KEY],

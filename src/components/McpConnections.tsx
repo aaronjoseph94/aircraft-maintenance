@@ -1,7 +1,7 @@
 /**
- * Responsibility: The AI tool connections (MCP) blocks of Settings: a person's
- *   own tokens (create, shown once, revoke) under My account, and the system
- *   administrator's "Allow MCP connections" switch under System.
+ * Responsibility: The AI tool connections (MCP) blocks of Settings → AI: a
+ *   person's own tokens (create, shown once, revoke), and the system
+ *   administrator's "Allow MCP connections" switch.
  * Layer: UI. React components; the server decides who may do what, so a
  *   hidden control is never the permission.
  * Dependencies: react, @phosphor-icons/react, src/data (store, errors),
@@ -33,7 +33,7 @@ const TITLE = "AI tool connections (MCP)";
 const INTRO = `Let an AI tool read your records, read only. See Connecting an AI tool in the user guide. ${MCP_PROGRAM_SCOPE_NOTE}`;
 const SWITCH_TEXT =
   "Lets people connect their own AI tools to read their records. Each tool gets a token that works like its owner.";
-const OFF_TEXT = `${MCP_OFF_MESSAGE} A system administrator can turn them on under Settings → System.`;
+const OFF_TEXT = `${MCP_OFF_MESSAGE} A system administrator can turn them on under Settings → AI.`;
 const ENDPOINT_UNAVAILABLE =
   "This deployment cannot say its endpoint address. Ask a system administrator.";
 const COPY_NOTICE = "Copy this token now. It is not shown again.";
@@ -43,11 +43,18 @@ const COPY_NOTICE = "Copy this token now. It is not shown again.";
  * the token just made (shown once) and their tokens with Revoke. The demo
  * explains that connections need a real account instead.
  *
- * @returns The block, inside Settings → My account.
+ * @returns The block, inside Settings → AI.
  */
 export function McpConnectionsBlock() {
   const demo = useWorkspace((x) => x.demo);
-  if (demo) return <Block title={TITLE} description={MCP_NEEDS_LIVE_ACCOUNT} />;
+  if (demo)
+    return (
+      <Block
+        id="ai-tool-connections"
+        title={TITLE}
+        description={MCP_NEEDS_LIVE_ACCOUNT}
+      />
+    );
   return <LiveConnections />;
 }
 
@@ -73,7 +80,7 @@ function LiveConnections() {
     reload();
   };
   return (
-    <Block title={TITLE} description={INTRO}>
+    <Block id="ai-tool-connections" title={TITLE} description={INTRO}>
       {token.created && (
         <CreatedToken created={token.created} onDone={token.onDone} />
       )}
@@ -415,6 +422,7 @@ function SwitchRow() {
   const setting = useMcpSwitch(!demo && live);
   return (
     <Block
+      id="mcp-connections"
       title="MCP connections"
       description={SWITCH_TEXT}
       side={

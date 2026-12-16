@@ -2,8 +2,9 @@
  * Responsibility: Pins the Set up an aircraft wizard: creating an aircraft,
  *   loading the inspection and AD templates, the dry run, the commit, the
  *   records it leaves on their screens, the resumable draft, the Fleet
- *   page's setup chips, the one commit per aircraft, the confirmation of
- *   an unusual AD number, and drafts kept per user.
+ *   page's setup chips, a first step that can be pressed before an aircraft
+ *   exists, the one commit per aircraft, the confirmation of an unusual AD
+ *   number, and drafts kept per user.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/aircraft-setup-*.csv.
  */
@@ -52,6 +53,26 @@ test("shows nobody another user's setup draft, and clears one saved before draft
   }));
   expect(stored.unscoped).toBeNull();
   expect(stored.another).toContain("Another admin's annual");
+});
+
+test("stays on the first step when it is pressed before an aircraft exists", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/aircraft/setup");
+  const steps = page.getByRole("list", { name: "Setup steps" });
+  await expect(steps.getByRole("button", { disabled: false })).toHaveCount(1);
+  const first = steps.locator("button[aria-current=step]");
+  await first.click();
+  await expect(first).toBeEnabled();
+  await expect(first).toBeFocused();
+  await expect(page).toHaveURL(/\/aircraft\/setup$/);
+  await expect(
+    page.getByRole("heading", { name: "Set up an aircraft" }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test("sets up an aircraft from the two templates after a dry run, then resumes and chips the fleet", async ({

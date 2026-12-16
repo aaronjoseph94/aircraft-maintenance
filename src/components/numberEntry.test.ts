@@ -1,9 +1,9 @@
 /**
  * Responsibility: Pins the number field guard: a typed, pasted or dropped
  *   comma or exponent is refused and the field marked invalid; the mark
- *   outlasts later digits and clears only on a decimal point or an emptied
- *   field, or when a form lifts it from a field it rewrote; other inputs are
- *   left alone; stopping removes the listeners.
+ *   outlasts later digits and clears only on a decimal point, an emptied
+ *   field or a retyped whole value, or when a form lifts it from a field it
+ *   rewrote; other inputs are left alone; stopping removes the listeners.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/numberEntry.ts, src/domain/readings.ts.
  *
@@ -88,8 +88,83 @@ describe("refused text", () => {
 describe("the invalid mark", () => {
   it("stays through digits typed after the refused comma", () => {
     const input = guarded();
+    input.value = "2342";
     type(input, { data: "," });
-    type(input, { data: "5" });
+    accept(input, "5", "23425");
+    expect(input.validationMessage).toBe(DECIMAL_COMMA_MESSAGE);
+  });
+
+  it("clears when accepted text replaces the whole value", () => {
+    const input = guarded();
+    input.value = "1";
+    type(input, { data: "," });
+    accept(input, "2", "2");
+    expect(input.validationMessage).toBe("");
+    expect(input.attributes.has("aria-invalid")).toBe(false);
+    expect(hasNumberEntryMark(input as unknown as HTMLInputElement)).toBe(
+      false,
+    );
+  });
+
+  it("clears when a whole value is selected and retyped, digit by digit", () => {
+    const input = guarded();
+    input.value = "1234";
+    type(input, { data: "," });
+    accept(input, "1", "1");
+    expect(input.validationMessage).toBe("");
+    accept(input, "2", "12");
+    accept(input, "3", "123");
+    accept(input, "4", "1234");
+    expect(input.validationMessage).toBe("");
+  });
+
+  it("clears when a whole value is pasted over a selection", () => {
+    const input = guarded();
+    input.value = "12";
+    type(input, { data: "," });
+    const pasted = type(input, { dataTransfer: paste("1234") });
+    expect(pasted.defaultPrevented).toBe(false);
+    input.value = "1234";
+    input.dispatchEvent(new Event("input"));
+    expect(input.validationMessage).toBe("");
+  });
+
+  it("refuses a pasted 1,234 and keeps the old value marked", () => {
+    const input = guarded();
+    input.value = "12";
+    const pasted = type(input, { dataTransfer: paste("1,234") });
+    expect(pasted.defaultPrevented).toBe(true);
+    input.dispatchEvent(new Event("input"));
+    expect(input.validationMessage).toBe(DECIMAL_COMMA_MESSAGE);
+  });
+
+  it("stays when digits follow 12, because they are added, not retyped", () => {
+    const input = guarded();
+    input.value = "12";
+    type(input, { data: "," });
+    accept(input, "3", "123");
+    expect(input.validationMessage).toBe(DECIMAL_COMMA_MESSAGE);
+    accept(input, "3", "1233");
+    expect(input.validationMessage).toBe(DECIMAL_COMMA_MESSAGE);
+  });
+
+  it("stays when a deletion leaves the browser holding a lone minus sign", () => {
+    const input = guarded();
+    input.value = "-1";
+    type(input, { data: "," });
+    // Backspace inserts nothing; the browser reads "-" as bad input.
+    type(input, {});
+    input.value = "";
+    input.validity.badInput = true;
+    input.dispatchEvent(new Event("input"));
+    expect(input.validationMessage).toBe(DECIMAL_COMMA_MESSAGE);
+    expect(hasNumberEntryMark(input as unknown as HTMLInputElement)).toBe(true);
+  });
+
+  it("stays when the refused comma was typed in an empty field", () => {
+    const input = guarded();
+    type(input, { data: "," });
+    accept(input, "5", "5");
     expect(input.validationMessage).toBe(DECIMAL_COMMA_MESSAGE);
   });
 
@@ -195,6 +270,13 @@ function type(input: FakeInput, init: InsertInit): FakeInputEvent {
   const event = new FakeInputEvent("beforeinput", init);
   input.dispatchEvent(event);
   return event;
+}
+
+// Types accepted text and lets the browser apply it, leaving `value`.
+function accept(input: FakeInput, data: string, value: string) {
+  type(input, { data });
+  input.value = value;
+  input.dispatchEvent(new Event("input"));
 }
 
 function paste(text: string) {
