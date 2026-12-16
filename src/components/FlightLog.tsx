@@ -9,7 +9,7 @@
  *   ./FlightLogList, ./FlightLogCharts, ./FlightSession, ./FlightLogImport,
  *   ./LogbookPhotos, ./PaperCheck.
  */
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ArrowsClockwise, Plus } from "@phosphor-icons/react";
 import { useWorkspace, type Workspace } from "../data/store";
@@ -94,6 +94,7 @@ export function Flights() {
   const { snapshot: s, queue, online, connected } = useWorkspace();
   const [modal, setModal] = useState<"new" | Flight | null>(null),
     [saved, setSaved] = useState<LogbookPhotoTarget | null>(null);
+  useWarmSyncCenter();
   const view = useFlightLogView(s!);
   const log = flightLog(view.s, view, {
     disabled: !online || !connected,
@@ -127,6 +128,17 @@ export function Flights() {
       )}
     </HistoryRecordsContext.Provider>
   );
+}
+
+// The Sync center is its own chunk, so a pilot who logs a flight offline soon
+// after the first load would find the chip that leads to it dead until the
+// service worker has cached every chunk. Fetching it with the log keeps it
+// open then, as it was when both screens shared a file.
+function useWarmSyncCenter() {
+  useEffect(() => {
+    // A failed warm-up changes nothing: the route fetches the chunk again.
+    void import("./Records").catch(() => undefined);
+  }, []);
 }
 
 // Load older stays under the pager on every page, so the flights the
