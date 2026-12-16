@@ -96,6 +96,12 @@ export interface Group {
 }
 
 /**
+ * What every screen and report says of a stored board group, which grants
+ * nothing (ADR-0026), in place of the permissions it still stores.
+ */
+export const RETIRED_BOARD_LABEL = "Retired board group: no access";
+
+/**
  * Whether a group reads its Flight Program: it holds `read`, the condition
  * every permission it grants starts from. A retired board group never does,
  * whatever it stores, so it grants no program, aircraft, record or screen

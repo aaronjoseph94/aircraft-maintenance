@@ -86,6 +86,7 @@ import type { ManagedRecord, Stock } from "../../src/domain/management";
 import {
   hours,
   readsProgram,
+  RETIRED_BOARD_LABEL,
   totalSeconds,
   type Aircraft,
   type AuditEntry,
@@ -1579,8 +1580,6 @@ function peopleSheet({ s, names }: Context): SheetSpec {
   };
 }
 
-const RETIRED_BOARD_TEXT = "Retired board group: no access";
-
 const PEOPLE_COLUMNS: Column[] = [
   { header: "Name", width: 22, fmt: "wrap" },
   { header: "Email", width: 28, fmt: "wrap" },
@@ -1625,7 +1624,7 @@ function groupText(g: Group, aircraft: Aircraft[], names: Namer) {
   // A stored board group grants nothing (ADR-0026), so the report must not
   // list the permissions or aircraft it still stores.
   if (g.board)
-    return `${names.program(g.programUuid) || "No Flight Program"}: ${g.name} · ${RETIRED_BOARD_TEXT}`;
+    return `${names.program(g.programUuid) || "No Flight Program"}: ${g.name} · ${RETIRED_BOARD_LABEL}`;
   const permissions = g.permissions.map((p) => PERMISSION_LABELS[p] ?? p);
   return (
     `${names.program(g.programUuid) || "No Flight Program"}: ${g.name}` +
