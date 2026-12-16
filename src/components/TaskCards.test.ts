@@ -25,6 +25,7 @@ import {
   taskCardFieldsSchema,
   taskCardStatuses,
   type TaskCard,
+  type TaskEvidence,
   type TaskCardFields,
 } from "../domain/taskCards";
 import {
@@ -127,10 +128,11 @@ const STOCK = {
   locationUuid: "store",
   programUuid: "demo-program",
 };
-const snapshot = (cards: TaskCard[]) =>
+const snapshot = (cards: TaskCard[], evidence: TaskEvidence[] = []) =>
   ({
     ...demoSnapshot(),
     taskCards: cards,
+    taskEvidence: evidence,
     workOrders: [OPEN, CLOSED].map((w) => ({ ...w, aircraftUuid: "demo-206" })),
     management: [
       {
@@ -658,9 +660,10 @@ const openForm = (
     signing = undefined as string | undefined,
     reason = NO_REASON,
     kept = false,
+    evidence = [] as TaskEvidence[],
   } = {},
 ) => {
-  workspace.snapshot = snapshot([stored]);
+  workspace.snapshot = snapshot([stored], evidence);
   const fields = { ...taskCardFieldsSchema.parse(stored), ...edits };
   return render(ArchivedJobCardButton, { card: stored }, [
     ...[true, signing, reason],
@@ -1023,6 +1026,50 @@ it("says, before saving, that a change to a completed card sets it back to Ready
   }
   for (const other of [closedCard("canceled"), card(42)])
     expect(openForm(other, { findings: "Seal worn" })).not.toContain(NOTICE);
+});
+
+it("says, beside the upload, that adding evidence clears a signed card's signoffs, and sets a completed one back to Ready (M4)", () => {
+  const notice = (text: string) =>
+    `<div role="status"><p class="notice">${text.replace("'", "&#x27;")}</p></div>`;
+  const READY =
+    "Adding evidence sets this job card back to Ready and clears its signoffs.";
+  const CLEARS = "Adding evidence clears this job card's signoffs.";
+  expect(openForm(closedCard("completed"))).toContain(notice(READY));
+  expect(openForm(closedCard("canceled"))).toContain(notice(CLEARS));
+  const unsigned = openForm(card(44));
+  expect(unsigned).not.toContain(READY);
+  expect(unsigned).not.toContain(CLEARS);
+});
+
+it("says that a content change clears the signoffs of a canceled card, which stays canceled (L1)", () => {
+  const html = openForm(closedCard("canceled"), { findings: "Seal worn" });
+  expect(html).toContain(
+    '<div role="status"><p class="notice">Saving these changes clears this job card&#x27;s signoffs.</p></div>',
+  );
+});
+
+it("offers to delete evidence on a card of an open order, and not on a card of a closed one (H1)", () => {
+  const evidence = (taskCardUuid: string): TaskEvidence[] => [
+    {
+      uuid: "ev-1",
+      taskCardUuid,
+      name: "scan.pdf",
+      size: 1,
+      uploadedAt: 1,
+      category: "photo",
+    },
+  ];
+  const unsigned = {
+    ...{ technicianSignoff: null, inspectionSignoff: null, stepSignoffs: {} },
+  };
+  const open = card(45, { status: "ready", ...unsigned, ...ON_ITEM });
+  expect(openForm(open, {}, { evidence: evidence(open.uuid) })).toContain(
+    'aria-label="Delete scan.pdf"',
+  );
+  const closed = { ...closedCard("completed"), ...unsigned };
+  expect(
+    openForm(closed, {}, { evidence: evidence(closed.uuid) }),
+  ).not.toContain('aria-label="Delete scan.pdf"');
 });
 
 it.each(["completed", "canceled"] as const)(

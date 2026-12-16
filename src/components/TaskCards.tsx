@@ -21,6 +21,7 @@ import { optionLabel } from "../domain/optionLabels";
 import { WorkOrderRevisions } from "./WorkOrderRevisions";
 import { taskCardZone as cardZone } from "../domain/taskCardZone";
 import {
+  evidenceSignoffNotice,
   taskCardReopenNotice,
   taskCardSaveWarnings,
   taskCardSignoffRefusal,
@@ -2170,6 +2171,9 @@ function EvidenceUpload(props: {
 }) {
   const { backend } = useWorkspace();
   const { file } = props;
+  // Said before the click, as the Save notice is: filing evidence is a
+  // change to what was signed.
+  const notice = props.writable ? evidenceSignoffNotice(props.card) : undefined;
   return (
     <AsyncForm
       submitLabel="Upload evidence"
@@ -2192,6 +2196,7 @@ function EvidenceUpload(props: {
           onChange={(event) => props.onFile(event.target.files?.[0])}
         />
       </Field>
+      <div role="status">{notice && <p className="notice">{notice}</p>}</div>
     </AsyncForm>
   );
 }

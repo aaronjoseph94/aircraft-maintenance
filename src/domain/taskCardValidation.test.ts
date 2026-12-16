@@ -19,6 +19,7 @@ import {
   type TaskCardSave,
 } from "./taskCards";
 import {
+  evidenceSignoffNotice,
   taskCardReopenNotice,
   taskCardSaveWarnings,
   taskCardSignoffRefusal,
@@ -378,6 +379,7 @@ describe("why a signoff button on the form cannot sign", () => {
 describe("the notice that saving reopens a job card", () => {
   const NOTICE =
     "Saving these changes sets this job card back to Ready and clears its signoffs.";
+  const CLEARS = "Saving these changes clears this job card's signoffs.";
   function completed(patch: Partial<TaskCardFields> = {}) {
     const s = demoSnapshot();
     const command = taskCardCommand();
@@ -410,11 +412,50 @@ describe("the notice that saving reopens a job card", () => {
 
   it.each([
     ["a change of status only, which keeps the signoffs", { status: "ready" }],
-    ["a move to draft, which is not Ready", { status: "draft" }],
     ["a save with no change", {}],
   ] as const)("is not given for %s", (_, edits) => {
     const { s, card } = completed();
     expect(taskCardReopenNotice(s, saveOf(card, edits))).toBeUndefined();
+  });
+
+  it.each([
+    ["a move to draft", { status: "draft" }],
+    [
+      "a content change that also picks another status",
+      { findings: "x", status: "in-progress" },
+    ],
+  ] as const)(
+    "says only that the signoffs are cleared for %s, which does not set the card to Ready (L1)",
+    (_, edits) => {
+      const { s, card } = completed();
+      expect(taskCardReopenNotice(s, saveOf(card, edits))).toBe(CLEARS);
+    },
+  );
+
+  it("says the signoffs are cleared for a content change to a signed, canceled card (L1)", () => {
+    const { s, card } = completed();
+    const canceled = saveTaskCard(s, saveOf(card, { status: "canceled" }), now);
+    expect(canceled.technicianSignoff).not.toBeNull();
+    expect(taskCardReopenNotice(s, saveOf(canceled, { findings: "x" }))).toBe(
+      CLEARS,
+    );
+    expect(
+      taskCardReopenNotice(s, saveOf(canceled, { status: "ready" })),
+    ).toBeUndefined();
+  });
+
+  it("says before an upload that a signed card loses its signoffs, and a completed one is set back to Ready (M4)", () => {
+    const { s, card } = completed();
+    expect(evidenceSignoffNotice(card)).toBe(
+      "Adding evidence sets this job card back to Ready and clears its signoffs.",
+    );
+    const canceled = saveTaskCard(s, saveOf(card, { status: "canceled" }), now);
+    expect(evidenceSignoffNotice(canceled)).toBe(
+      "Adding evidence clears this job card's signoffs.",
+    );
+    expect(
+      evidenceSignoffNotice({ ...card, technicianSignoff: null }),
+    ).toBeUndefined();
   });
 
   it("is not given for a card that is not completed, or holds no signoff, or a save that would be refused", () => {

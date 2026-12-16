@@ -1,7 +1,7 @@
 /**
  * Responsibility: The warnings a job card form shows before saving, the
- *   notice that a save sets a completed card back to Ready, and why one of
- *   its signoff buttons cannot sign.
+ *   notices that a save or an upload clears the signoffs of a signed card,
+ *   and why one of its signoff buttons cannot sign.
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: zod; src/domain/model.ts, taskCards.ts.
  */
@@ -27,9 +27,15 @@ const CHANGES_CLEAR_TECHNICIAN =
 // closes an open card: the person chose to sign, not to close it.
 const closingChanges = (status: TaskCard["status"]) =>
   `Your unsaved changes would set the job card to ${status}, and a ${status} job card cannot be signed. Sign it before changing the status, or set the status back.`;
-// Shown beside a save that changes the content of a completed card.
+// Shown beside a save that clears the signoffs of a completed or canceled
+// card, and beside the evidence upload that does.
 const REOPENS_CARD =
   "Saving these changes sets this job card back to Ready and clears its signoffs.";
+const CLEARS_SIGNOFFS = "Saving these changes clears this job card's signoffs.";
+const EVIDENCE_REOPENS_CARD =
+  "Adding evidence sets this job card back to Ready and clears its signoffs.";
+const EVIDENCE_CLEARS_SIGNOFFS =
+  "Adding evidence clears this job card's signoffs.";
 type SavePreview = { card: TaskCard } | { warnings: string[] };
 
 /**
@@ -63,15 +69,18 @@ export function taskCardSaveWarnings(
 }
 
 /**
- * Whether saving would set a signed, completed card back to Ready and clear
- * its signoffs, which a change to its content does and a change of its status
- * alone does not. The notice is not a refusal: the save goes ahead, and the
- * cleared signoffs stay in the change log, in the save's "before".
+ * What saving would do to the signoffs of a signed, completed or canceled
+ * card, said before the save: a change to its content, or to a draft, clears
+ * them, and a completed card is also set back to Ready; a change of its
+ * status alone keeps them. The notice is not a refusal: the save goes ahead,
+ * and the cleared signoffs stay in the change log, in the save's "before".
  *
  * @param s - The snapshot; never changed.
  * @param save - The save the form would send.
  * @returns "Saving these changes sets this job card back to Ready and clears
- *   its signoffs." when the save would; else undefined, also when the save
+ *   its signoffs." when the save would store the card as Ready without them;
+ *   "Saving these changes clears this job card's signoffs." when it would
+ *   clear them under another status; else undefined, also when the save
  *   would be refused.
  */
 export function taskCardReopenNotice(
@@ -79,13 +88,28 @@ export function taskCardReopenNotice(
   save: TaskCardSave,
 ): string | undefined {
   const stored = s.taskCards?.find((t) => t.uuid === save.uuid);
-  if (stored?.status !== "completed" || !isTaskSigned(stored)) return undefined;
+  if (!stored || !isTaskClosed(stored) || !isTaskSigned(stored))
+    return undefined;
   const preview = previewSave(s, save);
-  if (!("card" in preview)) return undefined;
-  const { card } = preview;
-  return card.status === "ready" && !isTaskSigned(card)
-    ? REOPENS_CARD
-    : undefined;
+  if (!("card" in preview) || isTaskSigned(preview.card)) return undefined;
+  return preview.card.status === "ready" ? REOPENS_CARD : CLEARS_SIGNOFFS;
+}
+
+/**
+ * What adding evidence to a card would do to its signoffs, said beside the
+ * upload: evidence is part of what was signed, so a signed card loses its
+ * signoffs, and a completed one is set back to Ready.
+ *
+ * @param card - The stored card.
+ * @returns "Adding evidence sets this job card back to Ready and clears its
+ *   signoffs." for a signed, completed card; "Adding evidence clears this
+ *   job card's signoffs." for another signed card; else undefined.
+ */
+export function evidenceSignoffNotice(card: TaskCard): string | undefined {
+  if (!isTaskSigned(card)) return undefined;
+  return card.status === "completed"
+    ? EVIDENCE_REOPENS_CARD
+    : EVIDENCE_CLEARS_SIGNOFFS;
 }
 
 /**
