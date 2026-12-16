@@ -46,8 +46,8 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 // grant as easily as one under src.
 const SCANNED_DIRS = ["src", "convex", "scripts", "worker"];
 const SKIPPED_DIRS = new Set(["node_modules", "_generated", "dist"]);
-const SOURCE_FILE = /\.(?:ts|tsx|mts|js|mjs)$/;
-const TEST_FILE = /\.test\.(?:ts|tsx|mts|js|mjs)$/;
+const SOURCE_FILE = /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/;
+const TEST_FILE = /\.test\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/;
 const PREDICATE_FILE = "src/domain/model.ts";
 // A scan that finds almost nothing would pass for the wrong reason.
 const MIN_FILES_SCANNED = 500;
@@ -55,13 +55,17 @@ const MIGRATIONS_FILE = "convex/migrations.ts";
 
 // Any quote, template literals included.
 const READ = "[\"'`]read[\"'`]";
-const CALLS = "(?:includes|indexOf|has)";
+const CALLS = "(?:includes|indexOf|lastIndexOf|has)";
+// A type assertion after the operand is still the same test.
+const CAST = "(?:\\s+(?:as|satisfies)\\s+[\\w.<>]+)?";
 // Reading a file's own constant is a test too, so the names bound to "read"
 // are collected from every file first.
 const READ_BINDING = new RegExp(
-  `(?:const|let|var)\\s+(\\w+)(?:\\s*:[^=;]+)?\\s*=\\s*${READ}\\s*(?:as const)?\\s*[;\\n,]`,
+  `(?:const|let|var)\\s+(\\w+)(?:\\s*:[^=;]+)?\\s*=\\s*${READ}${CAST}\\s*[;\\n,]`,
   "g",
 );
+// An object key that holds "read" (`{ view: "read" } as const`).
+const READ_KEY = new RegExp(`\\b(\\w+)\\s*:\\s*${READ}${CAST}\\s*[,}\\n]`, "g");
 // A read result's `state` or `status` is "read" when the row was read: not a
 // permission.
 const READ_RESULT = new RegExp(
@@ -126,6 +130,10 @@ const FLAG_READERS: readonly FlagReader[] = [
     reason: "Reports access; writes a retired group as no access.",
   },
   {
+    file: "src/components/AdminPeople.tsx",
+    reason: "Chip wording for a person's groups; a retired group is labelled.",
+  },
+  {
     file: "src/components/AdminGroupCards.tsx",
     reason: "Card wording; checks board before owner and administrator.",
   },
@@ -184,7 +192,16 @@ const FLAG_READERS: readonly FlagReader[] = [
   },
 ];
 
-const FLAG_READ = /\.(?:programAdmin|owner|board)\b/;
+// `g.owner`, `g["owner"]` and a destructured `({ programAdmin }: Group) =>` or
+// `const { owner } = g` (other `owner` bindings, such as a file link's, are
+// not a group's flag).
+const FLAG_READ = new RegExp(
+  [
+    "\\.(?:programAdmin|owner|board)\\b",
+    "\\[\\s*[\"'`](?:programAdmin|owner|board)[\"'`]\\s*\\]",
+    "\\{[^{}]*\\b(?:programAdmin|owner|board)\\b[^{}]*\\}\\s*(?::\\s*(?:Pick<|Partial<)?\\w*Group\\b|=\\s*\\w*[gG]roup\\w*\\b|=\\s*g\\b)",
+  ].join("|"),
+);
 
 function sourceFiles(root: string, dir: string): string[] {
   const full = path.join(root, dir);
@@ -203,21 +220,30 @@ function lineOf(text: string, index: number): number {
   return text.slice(0, index).split("\n").length;
 }
 
-/** Names that hold the string "read" in any scanned file. */
-function readNames(sources: readonly string[]): string[] {
+/** Names, or object keys, that hold the string "read" in any scanned file. */
+function readNames(sources: readonly string[], binding: RegExp): string[] {
   const names = new Set<string>();
   for (const source of sources)
-    for (const m of source.matchAll(READ_BINDING)) names.add(m[1]);
+    for (const m of source.matchAll(binding)) names.add(m[1]);
   return [...names];
 }
 
-function permissionPatterns(names: readonly string[]): RegExp[] {
-  const operand = `(?:${[READ, ...names.map((n) => `\\b${n}\\b`)].join("|")})`;
+function permissionPatterns(
+  names: readonly string[],
+  keys: readonly string[],
+): RegExp[] {
+  const operand = `(?:${[
+    READ,
+    "permissionSchema\\.enum\\.read",
+    ...names.map((n) => `\\b${n}\\b`),
+    ...keys.map((k) => `\\b\\w+\\.${k}\\b`),
+  ].join("|")})${CAST}`;
   return [
     new RegExp(`\\.${CALLS}\\(\\s*${operand}\\s*[,)]`, "g"),
     new RegExp(`[!=]==?\\s*${operand}`, "g"),
     new RegExp(`${operand}\\s*[!=]==?`, "g"),
     new RegExp(`\\bcase\\s+${operand}\\s*:`, "g"),
+    new RegExp(`Object\\.is\\([^;]*?${operand}\\s*[,)]`, "g"),
     new RegExp(
       `\\[\\s*${operand}\\s*(?:,[^\\]]*)?\\]\\s*\\.(?:includes|indexOf|some|every)\\(`,
       "g",
@@ -230,11 +256,16 @@ function permissionPatterns(names: readonly string[]): RegExp[] {
  *
  * @param text - The file's source.
  * @param names - Names bound to "read" anywhere in the scan.
+ * @param keys - Object keys that hold "read" anywhere in the scan.
  */
-function testsOf(text: string, names: readonly string[] = []): number[] {
+function testsOf(
+  text: string,
+  names: readonly string[] = [],
+  keys: readonly string[] = [],
+): number[] {
   const clean = text.replace(READ_RESULT, (m) => m.replace(/[^\n]/g, " "));
   const lines = new Set<number>();
-  for (const pattern of permissionPatterns(names))
+  for (const pattern of permissionPatterns(names, keys))
     for (const m of clean.matchAll(pattern))
       lines.add(lineOf(clean, m.index ?? 0));
   return [...lines].sort((a, b) => a - b);
@@ -243,10 +274,14 @@ function testsOf(text: string, names: readonly string[] = []): number[] {
 function scanPermissions(root: string) {
   const files = SCANNED_DIRS.flatMap((dir) => sourceFiles(root, dir));
   const sources = files.map((f) => readFileSync(path.join(root, f), "utf8"));
-  const names = readNames(sources);
+  const names = readNames(sources, READ_BINDING);
+  // `state: "read"` and `status: "read"` name a read result, not a permission.
+  const keys = readNames(sources, READ_KEY).filter(
+    (k) => k !== "state" && k !== "status",
+  );
   const hits: Hit[] = files.flatMap((file, i) => {
     const lines = sources[i].split("\n");
-    return testsOf(sources[i], names).map((line) => ({
+    return testsOf(sources[i], names, keys).map((line) => ({
       file,
       line,
       text: lines[line - 1].trim(),
@@ -307,8 +342,8 @@ describe("the only read-access predicate", () => {
 });
 
 describe("what the scan counts as a test of the permission", () => {
-  const found = (text: string, names: string[] = []) =>
-    testsOf(text, names).length > 0;
+  const found = (text: string, names: string[] = [], keys: string[] = []) =>
+    testsOf(text, names, keys).length > 0;
 
   it.each([
     ['g.permissions.includes("read")', "includes"],
@@ -323,6 +358,10 @@ describe("what the scan counts as a test of the permission", () => {
     ['permissions.some((p) =>\n  p ===\n    "read")', "comparison over lines"],
     ['switch (p) {\n case "read":\n return 1 }', "case"],
     ['["read", "flight"].includes(p)', "array literal"],
+    ['g.permissions.includes("read" as Permission)', "as"],
+    ["g.permissions.includes(permissionSchema.enum.read)", "schema enum"],
+    ['g.permissions.some((p) => Object.is(p, "read"))', "Object.is"],
+    ['g.permissions.lastIndexOf("read") >= 0', "lastIndexOf"],
   ])("finds %s (%s)", (text) => {
     expect(found(text)).toBe(true);
   });
@@ -331,6 +370,21 @@ describe("what the scan counts as a test of the permission", () => {
     expect(found("permissions.includes(READ)", ["READ"])).toBe(true);
     expect(found("p === READ_PERMISSION", ["READ_PERMISSION"])).toBe(true);
     expect(found("permissions.includes(READ)")).toBe(false);
+    expect(
+      found("permissions.includes(VIEW)", ["VIEW"]),
+      "satisfies binding",
+    ).toBe(true);
+    expect(found("permissions.includes(P.view)", [], ["view"])).toBe(true);
+    expect(
+      [...'const V = "read" satisfies Permission;'.matchAll(READ_BINDING)].map(
+        (m) => m[1],
+      ),
+    ).toEqual(["V"]);
+    expect(
+      [...'const P = { view: "read" } as const;'.matchAll(READ_KEY)].map(
+        (m) => m[1],
+      ),
+    ).toEqual(["view"]);
     expect(
       [...'export const READ: Permission = "read";'.matchAll(READ_BINDING)].map(
         (m) => m[1],
@@ -393,6 +447,23 @@ describe("files that read a group's access flags", () => {
 
   it.each(FLAG_READERS)("has a reason for $file", (entry) => {
     expect(entry.reason.trim()).not.toBe("");
+  });
+
+  it.each([
+    [
+      "destructured parameter",
+      "const f = ({ programAdmin }: Group) => programAdmin;",
+    ],
+    ["destructured assignment", "const { owner } = g;"],
+    ["bracket access", 'const x = g["owner"] === true;'],
+  ])("sees a %s", (_name, body) => {
+    expect(FLAG_READ.test(body)).toBe(true);
+  });
+
+  it("does not take a file link's own owner for a group flag", () => {
+    expect(FLAG_READ.test("({ scoped, owner }: Reader, id: string) => 1")).toBe(
+      false,
+    );
   });
 
   it("finds a new reader under scripts or worker", () => {

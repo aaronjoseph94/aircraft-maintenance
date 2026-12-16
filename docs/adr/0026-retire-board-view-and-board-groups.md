@@ -76,9 +76,11 @@ something useful to a person with no Flight Program as a later item.
   `readsProgram`, so a stored flag cannot grant through them.
 - **A structural test.** `scripts/readsProgramOnly.test.ts` fails when any
   other shipped file under `src/`, `convex/`, `scripts/` or `worker/` tests a
-  permission for `"read"` (in any spelling: `includes`, `indexOf`, `Set.has`,
-  `==` and `===`, a constant bound to `"read"`, a template literal, a call
-  over several lines), and when a migration names a board group. Two input
+  permission for `"read"` (in the spellings it knows: `includes`, `indexOf`,
+  `lastIndexOf`, `Set.has`, `Object.is`, `==` and `===`, a `case`, an `as` or
+  `satisfies` after it, a constant or object key bound to `"read"`,
+  `permissionSchema.enum.read`, a template literal, a call over several
+  lines; it is a tripwire, not a proof), and when a migration names a board group. Two input
   checks are listed, each with its reason: the group form's "a group that
   writes must also read" and the owner group's "no permission but read". A
   grant that never says `read` cannot be seen as one, so the test also pins
