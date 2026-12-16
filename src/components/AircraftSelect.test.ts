@@ -36,6 +36,15 @@ describe("AircraftSelect", () => {
     ]);
   });
 
+  it("gives the all choice an empty value, selected while nothing is chosen", () => {
+    expect(markup("")).toContain(
+      '<option value="" selected="">All aircraft</option>',
+    );
+    expect(markup(N206.uuid)).toContain(
+      '<option value="">All aircraft</option>',
+    );
+  });
+
   it("names the select Aircraft and selects the chosen aircraft", () => {
     const html = markup(N208.uuid);
     const id = /<label for="([^"]+)">Aircraft<\/label>/.exec(html)?.[1];
