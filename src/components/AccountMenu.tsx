@@ -24,7 +24,7 @@ import { previewDemoOwner, useWorkspace } from "../data/store";
 import { memberRoleLabel } from "../domain/memberRole";
 import type { Snapshot } from "../domain/model";
 import { isOwnerView } from "../domain/ownerView";
-import { StatusPill } from "./design";
+import { StatusPill, usePresence, type Presence } from "./design";
 import { usePanelDismiss } from "./popover";
 import { errorText } from "./ui";
 import { MyCertifications } from "./UserProfile";
@@ -49,6 +49,7 @@ export function AccountMenu({ exit }: { exit: () => void }) {
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const presence = usePresence(open);
   const shown = initials(s.user.name);
   const close = (returnFocus: boolean) => {
     if (returnFocus) trigger.current?.focus();
@@ -70,7 +71,14 @@ export function AccountMenu({ exit }: { exit: () => void }) {
           {shown}
         </span>
       </button>
-      {open && <AccountPanel exit={exit} onNavigate={() => close(false)} />}
+      {presence.mounted && (
+        <AccountPanel
+          key={presence.generation}
+          exit={exit}
+          onNavigate={() => close(false)}
+          presence={presence}
+        />
+      )}
     </div>
   );
 }
@@ -82,21 +90,25 @@ export function AccountMenu({ exit }: { exit: () => void }) {
  *
  * @param props.exit - Signs out.
  * @param props.onNavigate - Called when Settings or a demo preview is opened.
+ * @param props.presence - Plays the exit animation while it closes.
  */
 export function AccountPanel({
   exit,
   onNavigate,
+  presence,
 }: {
   exit: () => void;
   onNavigate?: () => void;
+  presence?: Presence;
 }) {
   const reduced = isOwnerView(useWorkspace((x) => x.snapshot)!);
   return (
     <div
       id={PANEL_ID}
-      className="account-panel"
+      className={presence?.closing ? "account-panel closing" : "account-panel"}
       role="group"
       aria-label="Account"
+      {...presence?.exitProps}
     >
       <Identity />
       <ProgramSwitcher />

@@ -269,7 +269,10 @@ main :has(~ .ds-page-header) {
   inset: 0;
   z-index: -1;
   background: var(--scrim);
-  animation: fade var(--dur) both;
+  animation: fade var(--dur) var(--ease) both;
+}
+.menu-scrim.closing {
+  animation: fade-out var(--dur-exit-fast) var(--ease-exit) both;
 }
 .menu-panel,
 .account-panel {
@@ -282,6 +285,9 @@ main :has(~ .ds-page-header) {
   color: var(--text);
   box-shadow: var(--shadow-overlay);
   animation: drop var(--dur) var(--ease) both;
+}
+:is(.menu-panel, .account-panel).closing {
+  animation: drop-out var(--dur-exit-fast) var(--ease-exit) both;
 }
 .menu-panel {
   left: var(--page-pad-x);
@@ -678,7 +684,10 @@ dialog.ds-dialog.more-sheet {
   max-width: none;
   max-height: 86vh;
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-  animation: sheet var(--dur-slow) var(--ease) both;
+  animation: sheet var(--dur-sheet) var(--ease) both;
+}
+.more-sheet.closing .ds-dialog-panel {
+  animation: sheet-out var(--dur-exit) var(--ease-exit) both;
 }
 .more-sheet .ds-dialog-header {
   align-items: center;
