@@ -43,6 +43,16 @@ describe("Modal", () => {
       render(h(Modal, { title: "Edit", onClose: () => {}, children: "body" })),
     ).toContain('<dialog class="ds-dialog modal"');
   });
+
+  it("renders nothing when open is false, and a dialog when it is left out", () => {
+    const modal = (open?: boolean) =>
+      render(
+        h(Modal, { title: "Edit", onClose: () => {}, open, children: "x" }),
+      );
+    expect(modal(false)).toBe("");
+    expect(modal(true)).toContain("<dialog");
+    expect(modal(undefined)).toContain("<dialog");
+  });
 });
 
 describe("DeleteFileButton", () => {

@@ -24,6 +24,7 @@ import { AccountPanel } from "./AccountMenu";
 import { AppShell, ShellFlightLog, useShellTitle } from "./AppShell";
 import type { FlightForm } from "./FlightForm";
 import { MenuPanel } from "./MainMenu";
+import type { Presence } from "./presence";
 import { navGroups, useNavigation } from "./shellData";
 
 const view = { path: "/", routeId: "/", breakpoint: "desktop", unread: 0 };
@@ -164,6 +165,32 @@ const renderPanels = (s: Snapshot, count?: (path: string) => number) => {
   workspace.snapshot = s;
   return renderToStaticMarkup(createElement(OpenPanels, { count }));
 };
+// A panel as a browser shows it once its overlay has been closed.
+const CLOSING: Presence = {
+  mounted: true,
+  closing: true,
+  generation: 0,
+  exitProps: { inert: true, "aria-hidden": true, onAnimationEnd() {} },
+};
+type PanelType = (props: {
+  presence?: Presence;
+}) => ReturnType<typeof createElement>;
+function FirstMenuPanel({ presence }: { presence?: Presence }) {
+  const [group] = navGroups(useNavigation());
+  return createElement(MenuPanel, {
+    group,
+    count: noCount,
+    onClose() {},
+    presence,
+  });
+}
+function SignedInAccountPanel({ presence }: { presence?: Presence }) {
+  return createElement(AccountPanel, { exit() {}, presence });
+}
+const PANELS: [PanelType, "menu" | "account"][] = [
+  [FirstMenuPanel, "menu"],
+  [SignedInAccountPanel, "account"],
+];
 const hrefs = (html: string) =>
   [...html.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]);
 const names = (html: string) =>
@@ -433,6 +460,22 @@ describe("AppShell", () => {
       expect(html).toMatch(
         /^<div data-ask-ai-host=""><div class="app-layout [a-z]+">.*<header class="topbar">.*<\/header>.*<\/div><\/div>$/s,
       );
+    }
+  });
+
+  it("marks a menu or account panel closing, inert and hidden while its exit plays", () => {
+    workspace.snapshot = base;
+    const tag = (panel: PanelType, presence?: Presence) =>
+      renderToStaticMarkup(createElement(panel, { presence })).match(
+        /^<div[^>]*>/,
+      )?.[0];
+    for (const [panel, name] of PANELS) {
+      expect(tag(panel)).toContain(`class="${name}-panel"`);
+      expect(tag(panel)).not.toMatch(/inert|aria-hidden/);
+      const exiting = tag(panel, CLOSING);
+      expect(exiting).toContain(`class="${name}-panel closing"`);
+      expect(exiting).toContain('inert=""');
+      expect(exiting).toContain('aria-hidden="true"');
     }
   });
 
