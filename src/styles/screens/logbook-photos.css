@@ -70,6 +70,19 @@
   outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
+/* A crowded row (the flight log) shows the camera alone, as square as a
+ * thumbnail beside it; the label stays for screen readers and the tooltip. */
+.lp-icon-button.button {
+  width: var(--control-h);
+  min-width: var(--control-h);
+  padding: 0;
+}
+@media (pointer: coarse) {
+  .lp-icon-button.button {
+    width: var(--control-h-touch);
+    min-width: var(--control-h-touch);
+  }
+}
 .lp-busy {
   opacity: 0.6;
   cursor: progress;
