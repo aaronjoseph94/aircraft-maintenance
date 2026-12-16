@@ -272,8 +272,9 @@ describe("FlightSessions", () => {
     expect(html).not.toContain("Flights in progress");
   });
 
-  // Each reads every aircraft and may fly none: only the flight permission,
-  // not read, tells them from a pilot.
+  // None may fly. The read-only member and the mechanic read every aircraft,
+  // so only the flight permission, not read, tells them from a pilot; the
+  // person in no group reads none.
   it.each([
     ["a person in no group", []],
     ["a read-only member", ["read"]],

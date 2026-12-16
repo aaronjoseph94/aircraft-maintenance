@@ -419,8 +419,9 @@ describe("Flights header", () => {
     ],
     user: { ...s.user, isAdmin: false, groupIds: ["test-group"] },
   });
-  // Each of these reads every aircraft and may fly none, so only the flight
-  // permission, not read, tells them from a pilot.
+  // None of these may fly. The read-only member and the mechanic read every
+  // aircraft, so only the flight permission, not read, tells them from a
+  // pilot; the person in no group reads none.
   const MAY_FLY_NONE: [string, (s: Snapshot) => Snapshot][] = [
     ["a person in no group", noGroup],
     ["a read-only member", (s) => inGroup(s, ["read"])],
