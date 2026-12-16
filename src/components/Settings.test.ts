@@ -887,7 +887,11 @@ describe("settings", () => {
     // A short last section cannot scroll up into the reading band, so the
     // band keeps naming the section above it; the link's section wins only
     // while the page is scrolled to its end with that section on screen.
-    function scrolledTo(scrollY: number, sectionTop: number) {
+    function scrolledTo(
+      scrollY: number,
+      sectionTop: number,
+      sectionBottom = 900,
+    ) {
       let report: (entries: object[]) => void = () => undefined;
       vi.stubGlobal(
         "IntersectionObserver",
@@ -905,7 +909,10 @@ describe("settings", () => {
         getElementById: (id: string) => ({
           id,
           scrollIntoView: () => undefined,
-          getBoundingClientRect: () => ({ top: sectionTop, bottom: 900 }),
+          getBoundingClientRect: () => ({
+            top: sectionTop,
+            bottom: sectionBottom,
+          }),
         }),
       });
       asMember({ groupIds: ["demo-pilots"] });
@@ -923,6 +930,18 @@ describe("settings", () => {
     it("gives way to the section being read when the page is not at its end", () => {
       scrolledTo(100, 400);
       expect(render()).toContain('href="#alerts" aria-current="location"');
+    });
+
+    // The top bar is 64 px and the reading band starts at 88 px: a section
+    // that ends above the band is not on screen for the reader.
+    it("gives way when the section is hidden behind the top bar", () => {
+      scrolledTo(500, -300, 80);
+      expect(render()).toContain('href="#alerts" aria-current="location"');
+    });
+
+    it("stays current when the section reaches just below the top bar", () => {
+      scrolledTo(500, -300, 120);
+      expect(render()).toContain('href="#ai" aria-current="location"');
     });
 
     it("gives way when the section is scrolled off screen", () => {
@@ -1434,7 +1453,7 @@ describe("settings", () => {
       expect(calls).toEqual([
         ["costs", { action: "settings.laborRate", laborRateCents: 9025 }],
       ]);
-      // Saved: the form is gone. Where focus goes is pinned in the browser spec.
+      // Saved: the form is gone. The browser spec pins where focus goes.
       render();
       expect(ui.fields.has("Rate per hour (USD)")).toBe(false);
     });

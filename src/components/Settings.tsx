@@ -154,7 +154,8 @@ const BLOCK_ANCHORS: Partial<Record<SectionKey, readonly string[]>> = {
 const SECTION_KEYS = Object.keys(SECTION_META) as SectionKey[];
 // From just under the top bar and the list's 24px offset (--topbar-h 64px)
 // down to 40% of the window: the section crossing it is the one being read.
-const SECTION_SPY_BAND = "-88px 0px -60% 0px";
+const SECTION_SPY_TOP_PX = 88;
+const SECTION_SPY_BAND = `-${SECTION_SPY_TOP_PX}px 0px -60% 0px`;
 // Fractional scroll positions leave the end of the page a pixel short.
 const END_OF_PAGE_SLACK_PX = 2;
 
@@ -183,18 +184,7 @@ export function Settings() {
   // A password change makes the server forget this device's alerts; keying the
   // alerts block by this count remounts it, so its switch reads what is true.
   const [alertReads, setAlertReads] = useState(0);
-  // The router scrolls to a hash on navigation, but this screen loads on
-  // demand, so a deep link (or a link from another screen) can arrive before
-  // the section exists. Scroll once the section is rendered.
-  useEffect(() => {
-    if (!hash) return;
-    // A block the person may not see has no element: its section still opens.
-    const section = hashSection(hash, sections);
-    (
-      document.getElementById(hash) ??
-      (section && document.getElementById(section))
-    )?.scrollIntoView();
-  }, [hash]);
+  useScrollToHash(hash, hashSection(hash, sections));
   const inView = useSectionInView(sections, hash);
   const current = sectionOf(inView ?? hash, sections);
   return (
@@ -252,6 +242,20 @@ function SectionLinks({
   );
 }
 
+// The router scrolls to a hash on navigation, but this screen loads on
+// demand, so a deep link (or a link from another screen) can arrive before
+// the section exists. Scroll once the section is rendered. A block the person
+// may not see has no element: its section still opens.
+function useScrollToHash(hash: string, section: SectionKey | undefined) {
+  useEffect(() => {
+    if (!hash) return;
+    (
+      document.getElementById(hash) ??
+      (section && document.getElementById(section))
+    )?.scrollIntoView();
+  }, [hash, section]);
+}
+
 /**
  * The topmost section in the reading band under the top bar, so the section
  * list follows the page as it scrolls. A new hash (a click or a deep link)
@@ -289,14 +293,20 @@ function useSectionInView(sections: SectionKey[], hash: string) {
   return inView;
 }
 
-// Scrolled as far as the page goes, with the section on screen.
+// Scrolled as far as the page goes, with the section on screen: below the top
+// bar and the band's top, since a section hidden under the bar is not read.
 function endShows(key: SectionKey) {
   if (typeof window === "undefined") return false;
   const atEnd =
     window.innerHeight + window.scrollY >=
     document.documentElement.scrollHeight - END_OF_PAGE_SLACK_PX;
   const box = document.getElementById(key)?.getBoundingClientRect();
-  return atEnd && !!box && box.bottom > 0 && box.top < window.innerHeight;
+  return (
+    atEnd &&
+    !!box &&
+    box.bottom > SECTION_SPY_TOP_PX &&
+    box.top < window.innerHeight
+  );
 }
 
 function trackInBand(inBand: Set<string>, e: IntersectionObserverEntry) {

@@ -42,6 +42,11 @@ const PROGRAM_ADMIN: MemberGroup = {
   permissions: ["read"],
   programAdmin: true,
 };
+const MECHANIC: MemberGroup = {
+  id: "mechanic-only",
+  name: "Mechanics",
+  permissions: ["read", "maintenance"],
+};
 const PILOT: MemberGroup = {
   id: "pilot-only",
   name: "Pilots",
@@ -274,6 +279,63 @@ for (const view of VIEWPORTS)
       await page.waitForTimeout(SPY_SETTLE_MS);
       await expect(link).toHaveAttribute("aria-current", "location");
     });
+
+// The top bar is 64 px and the reading band starts at 88 px (settings.css,
+// SECTION_SPY_TOP_PX): the section marked current must be one the reader can
+// see below it, however the page was reached and wherever it is scrolled.
+const BAND_TOP_PX = 88;
+const ROLES: { name: string; group?: MemberGroup }[] = [
+  { name: "system administrator" },
+  { name: "program administrator", group: PROGRAM_ADMIN },
+  { name: "mechanic", group: MECHANIC },
+  { name: "pilot", group: PILOT },
+];
+const AI_ADDRESSES = ["ai", "ask-ai", "mcp-connections", "ai-tool-connections"];
+
+async function currentSection(page: Page) {
+  return page.evaluate(() => {
+    const links = [
+      ...document.querySelectorAll<HTMLAnchorElement>(
+        'nav[aria-label="Settings sections"] a[aria-current="location"]',
+      ),
+    ];
+    const id = links[0]?.getAttribute("href")?.slice(1) ?? "";
+    const box = document.getElementById(id)?.getBoundingClientRect();
+    return {
+      count: links.length,
+      id,
+      bottom: box?.bottom ?? Number.NEGATIVE_INFINITY,
+      top: box?.top ?? Number.POSITIVE_INFINITY,
+      height: window.innerHeight,
+    };
+  });
+}
+
+for (const view of VIEWPORTS)
+  for (const role of ROLES)
+    for (const anchor of AI_ADDRESSES)
+      test(`${role.name} at ${view.name}: /settings#${anchor} marks a section that is on screen, at once and at the end of the page`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(view);
+        await openDemo(page);
+        await expectSettings(page);
+        if (role.group) await becomeMember(page, role.group);
+        await page.goto(`/settings#${anchor}`);
+        await expectSettings(page);
+        await page.waitForTimeout(SPY_SETTLE_MS);
+        const start = await currentSection(page);
+        expect(start.count).toBe(1);
+        expect(start.id).toBe("ai");
+        await page.evaluate(() =>
+          window.scrollTo(0, document.documentElement.scrollHeight),
+        );
+        await page.waitForTimeout(SPY_SETTLE_MS);
+        const end = await currentSection(page);
+        expect(end.count).toBe(1);
+        expect(end.bottom).toBeGreaterThan(BAND_TOP_PX);
+        expect(end.top).toBeLessThan(end.height);
+      });
 
 test("a pilot pressing AI in the section list marks AI current", async ({
   page,
