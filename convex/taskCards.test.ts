@@ -151,7 +151,7 @@ it("persists cards, enforces access and prevents forged signoffs", async () => {
     }),
   ).rejects.toThrow("access denied");
 });
-it("records real signer identity, invalidates signatures on evidence upload, and freezes completed cards", async () => {
+it("records real signer identity, invalidates signatures on evidence upload, and sets a completed card back to Ready when evidence is filed", async () => {
   const { t, tech, reader } = await fixture(),
     command = taskCardCommand();
   command.fields.steps = [];
@@ -228,9 +228,11 @@ it("records real signer identity, invalidates signatures on evidence upload, and
       fields: { ...taskCardFieldsSchema.parse(card), status: "completed" },
     }),
   });
-  await expect(tech.action(api.taskCards.upload, file)).rejects.toThrow(
-    "open job card",
-  );
+  // Evidence may still be filed on a completed card; like any new evidence
+  // it clears the signoffs, and a completed card is not left without them.
+  await tech.action(api.taskCards.upload, file);
+  card = await getCard();
+  expect(card).toMatchObject({ status: "ready", technicianSignoff: null });
 });
 it("stores a card's derived columns when it is saved and when evidence is filed (ADR-0013)", async () => {
   const { t, tech } = await fixture();
@@ -501,7 +503,7 @@ it("unlinks templates with maintenance access, preserves the card, and audits th
     "changed",
   );
 });
-it("deletes evidence only from open unsigned cards with maintenance access, keeping shared blobs", async () => {
+it("deletes evidence only from unsigned cards with maintenance access, keeping shared blobs", async () => {
   const { t, tech, reader } = await fixture(),
     command = taskCardCommand();
   command.fields.steps = [];
@@ -596,7 +598,7 @@ it("deletes evidence only from open unsigned cards with maintenance access, keep
       id: signed,
       programUuid: "demo-program",
     }),
-  ).rejects.toThrow("unsigned");
+  ).rejects.toThrow("carries no signoff");
 });
 
 it("refuses a job card uuid stored outside the Flight Program, and an archived card", async () => {

@@ -532,7 +532,7 @@ it("gates flights on grounded aircraft locally and shows the server's grounded r
   );
   vi.unstubAllGlobals();
 });
-it("removes demo job-card evidence until the card is signed", async () => {
+it("removes demo job-card evidence until the card is signed or its work order closed", async () => {
   vi.stubGlobal("navigator", { onLine: true });
   const { useWorkspace } = await import("./store");
   const { taskCardCommand } = await import("../../tests/fixtures/taskCards");
@@ -562,7 +562,7 @@ it("removes demo job-card evidence until the card is signed", async () => {
   const local = await import("./local");
   await local.saveSnapshot("demo-evidence-test:all", saved!);
   await expect(backend.removeTaskEvidence(evidence()[0].uuid)).rejects.toThrow(
-    "unsigned",
+    "carries no signoff",
   );
   vi.unstubAllGlobals();
 });

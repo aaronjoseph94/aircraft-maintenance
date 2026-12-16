@@ -152,8 +152,13 @@ function ShellLayout({ exit, children }: ShellProps) {
       {breakpoint === "phone" && (
         <TabBar items={items} onMore={() => setMore(true)} onLog={onLog} />
       )}
-      {more && breakpoint === "phone" && (
-        <MoreSheet items={items} onClose={() => setMore(false)} exit={exit} />
+      {breakpoint === "phone" && (
+        <MoreSheet
+          open={more}
+          items={items}
+          onClose={() => setMore(false)}
+          exit={exit}
+        />
       )}
     </div>
   );
@@ -306,25 +311,34 @@ function TabLink({ item }: { item: NavItem | undefined }) {
   );
 }
 
-function MoreSheet({
-  items,
-  onClose,
-  exit,
-}: {
+type MoreSheetProps = {
   items: NavItem[];
   onClose: () => void;
   exit: () => void;
-}) {
+};
+
+function MoreSheet({ open, ...props }: MoreSheetProps & { open: boolean }) {
+  return (
+    <Dialog
+      open={open}
+      title="All sections"
+      onClose={props.onClose}
+      className="more-sheet"
+      closeLabel="Close"
+    >
+      <MoreSheetBody {...props} />
+    </Dialog>
+  );
+}
+
+// Its own component, so the counts are worked out only while the sheet is
+// shown.
+function MoreSheetBody({ items, onClose, exit }: MoreSheetProps) {
   const count = useCounts();
   const reduced = isReducedView(useWorkspace((x) => x.snapshot)!);
   const overview = items.find((item) => item.path === OVERVIEW_PATH);
   return (
-    <Dialog
-      title="All sections"
-      onClose={onClose}
-      className="more-sheet"
-      closeLabel="Close"
-    >
+    <>
       <ProgramSwitcher />
       {overview && <MenuLink item={overview} onNavigate={onClose} />}
       {navGroups(items).map((group) => (
@@ -338,7 +352,7 @@ function MoreSheet({
       <Profile exit={exit} />
       <DemoSection onPreview={onClose} />
       {reduced && <ReducedViewNote />}
-    </Dialog>
+    </>
   );
 }
 
@@ -400,7 +414,8 @@ function AppFooter() {
  * to photograph its logbook line: the same notice the Overview's cards and
  * the Flight log give their own flights, so each path offers it once.
  *
- * @param props.logging - Shows the flight form.
+ * @param props.logging - Shows the flight form; false closes it, with its
+ *   exit animation.
  * @param props.saved - The flight just saved from the form, which may still
  *   be in the outbox; shows the notice while set.
  * @param props.onSaved - Receives the saved flight as the notice's target.
@@ -418,21 +433,19 @@ export function ShellFlightLog(props: {
   return (
     <>
       {saved && <LogbookPhotoPrompt target={saved} onDismiss={onDismiss} />}
-      {logging && (
-        <Modal title="Log a flight" onClose={onClose}>
-          <FlightForm
-            onSaved={(f) =>
-              onSaved({
-                aircraftUuid: f.aircraftUuid,
-                linkedKind: "flight",
-                linkedUuid: f.uuid,
-              })
-            }
-            onDone={onClose}
-            onCancel={onClose}
-          />
-        </Modal>
-      )}
+      <Modal title="Log a flight" open={logging} onClose={onClose}>
+        <FlightForm
+          onSaved={(f) =>
+            onSaved({
+              aircraftUuid: f.aircraftUuid,
+              linkedKind: "flight",
+              linkedUuid: f.uuid,
+            })
+          }
+          onDone={onClose}
+          onCancel={onClose}
+        />
+      </Modal>
     </>
   );
 }

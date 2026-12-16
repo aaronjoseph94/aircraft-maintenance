@@ -554,9 +554,11 @@ function readStored<T extends keyof typeof READABLE>(
 
 // The Flight Program of a draft a person could still work, which its
 // change-log row is filed under; undefined for any other card. That is the
-// domain's taskWritable without the permission. A template stays a draft, as
-// it is never worked, and a signed draft (which saves never leave) is left
-// for a person to look at rather than moved forward unseen.
+// test the domain's taskWritable applied before ADR-0028 let a closed card be
+// corrected (not archived, on open work, not closed), without the permission.
+// A template stays a draft, as it is never worked, and a signed draft (which
+// saves never leave) is left for a person to look at rather than moved
+// forward unseen.
 async function liveDraftProgram(ctx: MutationCtx, card: TaskCard) {
   if (card.status !== "draft" || isTaskTemplate(card) || isTaskSigned(card))
     return undefined;

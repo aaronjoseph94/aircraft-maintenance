@@ -20,7 +20,8 @@ const modules = import.meta.glob([
   "!./**/*.d.ts",
 ]);
 const PROGRAM = "demo-program";
-const NO_OPEN_CARD = "An open job card and maintenance access are required.";
+const NO_EVIDENCE_ACCESS =
+  "Maintenance access to this aircraft and an unarchived job card are required.";
 
 it("refuses to file evidence on a card the user may no longer write, filing nothing", async () => {
   const { t, tech, reader } = await world();
@@ -40,13 +41,13 @@ it("refuses to file evidence on a card the user may no longer write, filing noth
   };
   await expect(
     reader.mutation(internal.taskCards.finishUpload, finish),
-  ).rejects.toMatchObject({ name: "ConvexError", data: NO_OPEN_CARD });
+  ).rejects.toMatchObject({ name: "ConvexError", data: NO_EVIDENCE_ACCESS });
   await expect(
     tech.mutation(internal.taskCards.finishUpload, {
       ...finish,
       taskCardUuid: crypto.randomUUID(),
     }),
-  ).rejects.toMatchObject({ data: NO_OPEN_CARD });
+  ).rejects.toMatchObject({ data: NO_EVIDENCE_ACCESS });
   expect(await t.run((ctx) => ctx.db.query("taskEvidence").collect())).toEqual(
     [],
   );
