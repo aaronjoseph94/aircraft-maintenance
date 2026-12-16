@@ -30,6 +30,8 @@ const SECTIONS = [
 // The sticky top bar's height (settings.css), which a deep link clears.
 const TOP_BAR_PX = 64;
 const PHONE = { width: 390, height: 844 };
+// Longer than the scroll a link causes takes to reach the section observer.
+const SPY_SETTLE_MS = 600;
 const DEMO_KEYS_UNAVAILABLE =
   "Not available in the demo: keys and accounts are saved only on a live deployment.";
 const REDUCED_VIEW_NOTE =
@@ -233,7 +235,7 @@ test("the AI tool connections block fits a phone without sideways scroll", async
 });
 
 for (const anchor of ["ask-ai", "mcp-connections", "ai-tool-connections"])
-  test(`the old address /settings#${anchor} opens the AI section`, async ({
+  test(`the address /settings#${anchor} opens the AI section`, async ({
     page,
   }) => {
     await openDemo(page, `/settings#${anchor}`);
@@ -244,6 +246,50 @@ for (const anchor of ["ask-ai", "mcp-connections", "ai-tool-connections"])
     ).toHaveAttribute("aria-current", "location");
     await expect(page.locator(`#${anchor}`)).toBeInViewport();
   });
+
+// A member's page is short and the AI section is its last card, so the
+// reading band alone would name the section above it.
+const VIEWPORTS = [
+  { name: "1440", width: 1440, height: 900 },
+  { name: "768", width: 768, height: 1024 },
+  { name: "390", width: 390, height: 844 },
+];
+for (const view of VIEWPORTS)
+  for (const anchor of ["ai", "ask-ai", "mcp-connections"])
+    test(`a pilot's /settings#${anchor} marks AI current at ${view.name}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(view);
+      await openDemo(page);
+      await expectSettings(page);
+      await becomeMember(page, PILOT);
+      await page.goto(`/settings#${anchor}`);
+      await expectSettings(page);
+      const link = page
+        .getByRole("navigation", { name: "Settings sections" })
+        .getByRole("link", { name: "AI", exact: true });
+      await expect(link).toHaveAttribute("aria-current", "location");
+      await expect(page.locator("#ai")).toBeInViewport();
+      // Still current after the scroll the link caused has settled.
+      await page.waitForTimeout(SPY_SETTLE_MS);
+      await expect(link).toHaveAttribute("aria-current", "location");
+    });
+
+test("a pilot pressing AI in the section list marks AI current", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await expectSettings(page);
+  await becomeMember(page, PILOT);
+  await expectSettings(page);
+  const link = page
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("link", { name: "AI", exact: true });
+  await link.click();
+  await expect(link).toHaveAttribute("aria-current", "location");
+  await page.waitForTimeout(SPY_SETTLE_MS);
+  await expect(link).toHaveAttribute("aria-current", "location");
+});
 
 test("program administrators get Flight Program settings but not System", async ({
   page,

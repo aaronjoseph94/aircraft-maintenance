@@ -622,12 +622,35 @@ describe("settings", () => {
   });
 
   it.each(AI_ANCHORS)(
-    "opens the AI section for the old address /settings#%s",
+    "opens the AI section for the address /settings#%s",
     (anchor) => {
       ui.workspace.hash = anchor;
       const html = render(h(Settings));
       expect(html).toContain('href="#ai" aria-current="location"');
       expect(html).toContain(`id="${anchor}"`);
+    },
+  );
+
+  // A person who is not a system administrator has no Ask AI form or MCP
+  // switch to scroll to, yet the address still opens their AI section.
+  it.each(AI_ANCHORS)(
+    "opens the AI section for /settings#%s for a member, scrolling to the section when the block is not theirs",
+    async (anchor) => {
+      asMember({ groupIds: ["demo-pilots"] });
+      const present = new Set(["ai", "ai-tool-connections"]);
+      vi.stubGlobal("document", {
+        getElementById: (id: string) =>
+          present.has(id)
+            ? { id, scrollIntoView: () => calls.push(["scroll", id]) }
+            : null,
+      });
+      ui.workspace.hash = anchor;
+      render(h(Settings));
+      expect(render()).toContain('href="#ai" aria-current="location"');
+      await runEffects();
+      expect(calls).toEqual([
+        ["scroll", anchor === "ai-tool-connections" ? anchor : "ai"],
+      ]);
     },
   );
 
@@ -858,6 +881,54 @@ describe("settings", () => {
     ui.workspace.hash = "device";
     render();
     expect(render()).toContain('href="#device" aria-current');
+  });
+
+  describe("a linked section at the end of the page", () => {
+    // A short last section cannot scroll up into the reading band, so the
+    // band keeps naming the section above it; the link's section wins only
+    // while the page is scrolled to its end with that section on screen.
+    function scrolledTo(scrollY: number, sectionTop: number) {
+      let report: (entries: object[]) => void = () => undefined;
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+          constructor(callback: (entries: object[]) => void) {
+            report = callback;
+          }
+          observe = () => undefined;
+          disconnect = () => undefined;
+        },
+      );
+      vi.stubGlobal("window", { innerHeight: 800, scrollY });
+      vi.stubGlobal("document", {
+        documentElement: { scrollHeight: 1300 },
+        getElementById: (id: string) => ({
+          id,
+          scrollIntoView: () => undefined,
+          getBoundingClientRect: () => ({ top: sectionTop, bottom: 900 }),
+        }),
+      });
+      asMember({ groupIds: ["demo-pilots"] });
+      ui.workspace.hash = "ai";
+      render(h(Settings));
+      for (const effect of ui.effects) effect();
+      report([{ target: { id: "alerts" }, isIntersecting: true }]);
+    }
+
+    it("stays current while the page is scrolled to its end and the section is on screen", () => {
+      scrolledTo(500, 400);
+      expect(render()).toContain('href="#ai" aria-current="location"');
+    });
+
+    it("gives way to the section being read when the page is not at its end", () => {
+      scrolledTo(100, 400);
+      expect(render()).toContain('href="#alerts" aria-current="location"');
+    });
+
+    it("gives way when the section is scrolled off screen", () => {
+      scrolledTo(500, 900);
+      expect(render()).toContain('href="#alerts" aria-current="location"');
+    });
   });
 
   it("describes the user's role, groups and certifications", () => {

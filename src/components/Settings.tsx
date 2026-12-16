@@ -149,6 +149,8 @@ const SECTION_KEYS = Object.keys(SECTION_META) as SectionKey[];
 // From just under the top bar and the list's 24px offset (--topbar-h 64px)
 // down to 40% of the window: the section crossing it is the one being read.
 const SECTION_SPY_BAND = "-88px 0px -60% 0px";
+// Fractional scroll positions leave the end of the page a pixel short.
+const END_OF_PAGE_SLACK_PX = 2;
 
 const MS_PER_DAY = 86_400_000;
 const OFFLINE_DAYS = OFFLINE_WINDOW / MS_PER_DAY;
@@ -160,9 +162,10 @@ type Program = NonNullable<Snapshot["programs"]>[number];
  * row on top below that), then My account, Alerts and This device for
  * everyone, AI for everyone who may connect an AI tool (and, for system
  * administrators, set up Ask AI and the MCP switch), Flight Program for its
- * administrators, and Organization and System for system administrators. Opening /settings#<section> or
- * /settings#<block anchor> scrolls to it and marks its section current, and
- * the list marks the section being read as the page scrolls.
+ * administrators, and Organization and System for system administrators.
+ * Opening /settings#<section> or /settings#<block anchor> scrolls to it and
+ * marks its section current, and the list marks the section being read as
+ * the page scrolls.
  *
  * @returns The page; it needs a loaded snapshot.
  */
@@ -178,7 +181,13 @@ export function Settings() {
   // demand, so a deep link (or a link from another screen) can arrive before
   // the section exists. Scroll once the section is rendered.
   useEffect(() => {
-    if (hash) document.getElementById(hash)?.scrollIntoView();
+    if (!hash) return;
+    // A block the person may not see has no element: its section still opens.
+    const section = hashSection(hash, sections);
+    (
+      document.getElementById(hash) ??
+      (section && document.getElementById(section))
+    )?.scrollIntoView();
   }, [hash]);
   const inView = useSectionInView(sections, hash);
   const current = sectionOf(inView ?? hash, sections);
@@ -240,7 +249,9 @@ function SectionLinks({
 /**
  * The topmost section in the reading band under the top bar, so the section
  * list follows the page as it scrolls. A new hash (a click or a deep link)
- * clears it, so the hash selects until a section next crosses the band.
+ * clears it, so the hash selects until a section next crosses the band. At
+ * the end of the page the hash's own section wins while it is on screen: the
+ * last sections are too short to scroll up into the band.
  */
 function useSectionInView(sections: SectionKey[], hash: string) {
   const [inView, setInView] = useState<SectionKey>();
@@ -250,6 +261,7 @@ function useSectionInView(sections: SectionKey[], hash: string) {
     setInView(undefined);
   }
   const shown = sections.join(" ");
+  const linked = hashSection(hash, sections);
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
     const inBand = new Set<string>();
@@ -257,7 +269,8 @@ function useSectionInView(sections: SectionKey[], hash: string) {
       (entries) => {
         entries.forEach((e) => trackInBand(inBand, e));
         const first = SECTION_KEYS.find((k) => inBand.has(k));
-        if (first) setInView(first);
+        const next = linked && endShows(linked) ? linked : first;
+        if (next) setInView(next);
       },
       { rootMargin: SECTION_SPY_BAND },
     );
@@ -266,8 +279,18 @@ function useSectionInView(sections: SectionKey[], hash: string) {
       if (section) observer.observe(section);
     }
     return () => observer.disconnect();
-  }, [shown]);
+  }, [shown, linked]);
   return inView;
+}
+
+// Scrolled as far as the page goes, with the section on screen.
+function endShows(key: SectionKey) {
+  if (typeof window === "undefined") return false;
+  const atEnd =
+    window.innerHeight + window.scrollY >=
+    document.documentElement.scrollHeight - END_OF_PAGE_SLACK_PX;
+  const box = document.getElementById(key)?.getBoundingClientRect();
+  return atEnd && !!box && box.bottom > 0 && box.top < window.innerHeight;
 }
 
 function trackInBand(inBand: Set<string>, e: IntersectionObserverEntry) {
@@ -985,12 +1008,19 @@ function visibleSections(s: Snapshot): SectionKey[] {
 }
 
 // The section a /settings#<hash> opens: the section itself, or the one that
-// holds the block the anchor names; else the first.
-function sectionOf(hash: string, sections: SectionKey[]): SectionKey {
-  const holder = sections.find(
+// holds the block the anchor names; none for any other hash.
+function hashSection(
+  hash: string,
+  sections: SectionKey[],
+): SectionKey | undefined {
+  return sections.find(
     (key) => key === hash || BLOCK_ANCHORS[key]?.includes(hash),
   );
-  return holder ?? sections[0];
+}
+
+// The section a hash opens, else the first.
+function sectionOf(hash: string, sections: SectionKey[]): SectionKey {
+  return hashSection(hash, sections) ?? sections[0];
 }
 
 // A modified or middle click keeps the browser's own behaviour (a new tab or
