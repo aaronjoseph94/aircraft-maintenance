@@ -41,7 +41,8 @@ const ui = vi.hoisted(() => ({
   workspace: {} as Props,
   close: undefined as (() => void) | undefined,
   enqueued: [] as unknown[],
-  fileInput: undefined as { onChange: (e: unknown) => void } | undefined,
+  fileInput: undefined as
+    { onChange: (e: unknown) => void; disabled?: boolean } | undefined,
   filled: [] as unknown[],
 }));
 vi.mock("react", async (importOriginal) => {
@@ -461,6 +462,27 @@ describe("AircraftEngineTrends", () => {
     expect(calls.find((c) => c[0] === "command")![2]).toMatchObject({
       summary: { fileName: "a.csv" },
     });
+  });
+
+  it("disables the import button while a Save runs, and keeps a failed Save's summary and error", async () => {
+    let fail!: (e: Error) => void;
+    backend().engineTrend = () =>
+      new Promise<void>((_, reject) => (fail = reject));
+    await open();
+    await chooseLog(new File([JPI], "a.csv"));
+    expect(ui.fileInput!.disabled).toBeFalsy();
+    const saving = (
+      ui.forms.get("Save engine summary")!.onSubmit as () => Promise<void>
+    )();
+    render();
+    expect(ui.fileInput!.disabled).toBe(true);
+    fail(new Error("Scratch failure."));
+    await expect(saving).rejects.toThrow("Scratch failure.");
+    await settle();
+    const html = render();
+    expect(ui.fileInput!.disabled).toBeFalsy();
+    expect(html).toContain("<strong>a.csv</strong>");
+    expect(html).toContain("Save engine summary");
   });
 
   it("asks for the first import quietly", async () => {

@@ -70,6 +70,33 @@ test("Save under the summary stores the import, and Flagged imports appears with
   ).toBeVisible();
 });
 
+test("the import button is disabled while a Save runs, then enabled again", async ({
+  page,
+}) => {
+  const dialog = await openEngineTrends(page);
+  await chooseLog(dialog, G1000_CSV);
+  // The states are recorded as they change, so a fast Save cannot be missed.
+  await dialog.getByLabel("Import engine monitor CSV").evaluate((input) => {
+    const seen: boolean[] = [];
+    (window as unknown as { importStates: boolean[] }).importStates = seen;
+    new MutationObserver(() =>
+      seen.push((input as HTMLInputElement).disabled),
+    ).observe(input, { attributes: true, attributeFilter: ["disabled"] });
+  });
+  await dialog
+    .getByRole("button", { name: "Save engine summary", exact: true })
+    .click();
+  await expect(
+    dialog.getByRole("heading", { name: "Flagged imports" }),
+  ).toBeVisible();
+  const states = await page.evaluate(
+    () => (window as unknown as { importStates: boolean[] }).importStates,
+  );
+  expect(states).toContain(true);
+  expect(states.at(-1)).toBe(false);
+  await expect(dialog.getByLabel("Import engine monitor CSV")).toBeEnabled();
+});
+
 test("choosing a second file replaces the first summary", async ({ page }) => {
   const dialog = await openEngineTrends(page);
   await chooseLog(dialog, G1000_CSV);

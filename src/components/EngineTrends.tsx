@@ -374,9 +374,14 @@ function EngineImport({
   onSave: OnSave;
 }) {
   const { error, choose } = useLogChoice(onPreview);
+  const { saving, save } = useSaving(onSave);
   return (
     <div className="engine-import">
-      <ImportButton primary={!preview} disabled={disabled} onFile={choose} />
+      <ImportButton
+        primary={!preview}
+        disabled={disabled || saving}
+        onFile={choose}
+      />
       {/* Mounted before its text arrives, so a screen reader announces it. */}
       <p className="sr-only" role="status">
         {preview ? `Summary of ${preview.fileName} is ready to save.` : ""}
@@ -391,11 +396,27 @@ function EngineImport({
           preview={preview}
           limits={limits}
           disabled={disabled}
-          onSave={onSave}
+          onSave={save}
         />
       )}
     </div>
   );
+}
+
+// A file cannot be chosen while a Save runs: choosing replaces the summary
+// and unmounts its form, so a Save that then failed would lose its error
+// and the summary it failed on.
+function useSaving(onSave: OnSave) {
+  const [saving, setSaving] = useState(false);
+  async function save(summary: EngineSummary) {
+    setSaving(true);
+    try {
+      await onSave(summary);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return { saving, save };
 }
 
 // Choosing a file drops the last summary before the new file is read, so a
