@@ -115,7 +115,7 @@ describe("AsyncForm's submit button", () => {
     expect(button({ secondarySubmit: true })).toBe('<button class="button">');
   });
 
-  it("keeps a secondary submit disabled while the form is busy or offline", () => {
+  it("keeps a secondary submit disabled when the form is disabled (offline)", () => {
     expect(button({ secondarySubmit: true, disabled: true })).toBe(
       '<button class="button" disabled="">',
     );
