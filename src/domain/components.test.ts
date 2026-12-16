@@ -1311,8 +1311,15 @@ describe("overhaul or repair of a component that moved after the service date", 
     ).toBe(0);
   });
   it("ignores another component's movements", () => {
-    const s = withMovement("INSTALL", "2026-09-02", "another");
-    expect(repairOn(s).timeSinceRepair).toBe(0);
+    for (const action of [
+      "INSTALL",
+      "REMOVE",
+      "BASELINE",
+      "CORRECTION",
+    ] as const)
+      expect(
+        repairOn(withMovement(action, "2026-09-02", "another")).timeSinceRepair,
+      ).toBe(0);
   });
   it("does not check a date that is today in some time zone", () => {
     const s = withMovement("INSTALL", "2026-09-30");

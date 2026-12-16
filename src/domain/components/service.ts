@@ -94,8 +94,8 @@ export function movement(
  *   installed or removed after <date>. Correct its times with Set baseline
  *   instead.") or whose readings were set or corrected after it ("This
  *   component's readings were set or corrected after <date>. Correct its
- *   times with Set baseline instead."), an installation state that changed, or an aircraft the caller
- *   may not maintain.
+ *   times with Set baseline instead."), an installation state that
+ *   changed, or an aircraft the caller may not maintain.
  */
 export function serviceComponent(
   s: Snapshot,
