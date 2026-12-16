@@ -16,7 +16,7 @@
  *   src/domain (alerts, recordsTimeZone, reportBacklog), tests/fixtures
  *   (alertProgram, recordsSettings).
  */
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { DAY } from "./rateLimits";
@@ -37,6 +37,10 @@ import {
   type AlertWorld,
 } from "../tests/fixtures/alertProgram";
 import { insertZoneRow } from "../tests/fixtures/recordsSettings";
+import {
+  RETIRED_BOARD_KINDS,
+  retiredBoardFields,
+} from "../tests/fixtures/retiredBoardGroups";
 
 const inProgram = { programUuid: DEMO_PROGRAM };
 // Built at run time so no literal looks like a credential to a secret
@@ -874,4 +878,99 @@ it("sends a system administrator in no group none of a program's alerts, until t
   await t.mutation(internal.memberships.backfill, {});
   await sendImmediate(t);
   expect(toRoot()).toEqual([BACKUP, SUBJECT]);
+});
+
+// ADR-0026: a stored board group subscribes nobody to a program's alerts. A
+// system administrator is the case that matters: they read every program, so
+// only a group that reads it makes them one of its recipients.
+describe.each(RETIRED_BOARD_KINDS)(
+  "a person whose only group in the program is retired board group %s",
+  (kind) => {
+    async function world(isAdmin: boolean) {
+      const { t } = await seedAlertProgram();
+      stubPushKeys();
+      const holder = await t.run(async (ctx) => {
+        const groupId = await ctx.db.insert(
+          "groups",
+          retiredBoardFields(kind, DEMO_PROGRAM, "any-aircraft"),
+        );
+        return ctx.db.insert("users", {
+          active: true,
+          isAdmin,
+          name: "holder",
+          email: "holder@example.test",
+          groupIds: [groupId],
+          activeProgramUuid: DEMO_PROGRAM,
+          emailAlerts: true,
+          urgentAlertEmails: true,
+        });
+      });
+      await t.mutation(internal.memberships.backfill, {});
+      await addDevice(t, holder);
+      return { t, holder };
+    }
+    const today = "2026-11-11";
+
+    it.each([
+      ["a system administrator", true],
+      ["an ordinary member", false],
+    ])(
+      "%s is no recipient of urgent email, push or the digest",
+      async (_who, isAdmin) => {
+        const { t, holder } = await world(isAdmin);
+        const urgent = await t.query(internal.urgentAlerts.urgentRecipients, {
+          programUuid: DEMO_PROGRAM,
+          today,
+        });
+        const digest = await t.query(internal.alerts.digestRecipients, {
+          programUuid: DEMO_PROGRAM,
+          today,
+        });
+        expect(JSON.stringify(urgent.recipients)).not.toContain(holder);
+        expect(JSON.stringify(digest)).not.toContain(holder);
+      },
+    );
+
+    it("is sent no email by the checks, as a system administrator", async () => {
+      const { t } = await world(true);
+      const request = stubResend();
+      await sendImmediate(t);
+      await t.action(internal.alerts.sendDigests, {});
+      const toHolder = sentEmails(request)
+        .filter((e) => e.to[0] === "holder@example.test")
+        .map((e) => e.subject);
+      // Only the off-site backup warning, which is every administrator's own.
+      expect(toHolder.filter((s) => s !== "Off-site backup warning")).toEqual(
+        [],
+      );
+    });
+  },
+);
+
+it("still lists a system administrator who holds a group that reads the program", async () => {
+  const { t } = await seedAlertProgram();
+  const holder = await t.run(async (ctx) => {
+    const reader = (
+      await ctx.db
+        .query("groups")
+        .withIndex("program", (q) => q.eq("programUuid", DEMO_PROGRAM))
+        .collect()
+    ).find((g) => g.name === "admin group")!;
+    return ctx.db.insert("users", {
+      active: true,
+      isAdmin: true,
+      name: "holder",
+      email: "holder@example.test",
+      groupIds: [reader._id],
+      activeProgramUuid: DEMO_PROGRAM,
+      emailAlerts: true,
+      urgentAlertEmails: true,
+    });
+  });
+  await t.mutation(internal.memberships.backfill, {});
+  const digest = await t.query(internal.alerts.digestRecipients, {
+    programUuid: DEMO_PROGRAM,
+    today: "2026-11-11",
+  });
+  expect(JSON.stringify(digest)).toContain(holder);
 });
