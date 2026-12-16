@@ -1,5 +1,5 @@
 /**
- * Responsibility: Settings → System → Ask AI: on or off, the provider, model,
+ * Responsibility: Settings → AI → Ask AI: on or off, the provider, model,
  *   API address, monthly cap and prices, this month's spend, and the
  *   provider's key.
  * Layer: UI. React components; system administrators only. They see whether
@@ -41,6 +41,7 @@ import {
   leavesKeyUnusable,
   monthLine,
   numbersOf,
+  showsPrices,
   submitKey,
   type Entries,
   type NumberDraft,
@@ -58,7 +59,7 @@ const SETTINGS_SAVED = "Ask AI settings saved.";
 const KEY_SAVED = "Ask AI key saved.";
 
 /**
- * The Ask AI panel of Settings → System: a status pill, "This month: $X of
+ * The Ask AI panel of Settings → AI: a status pill, "This month: $X of
  * $cap" with a warning near the cap, the settings form (refused with the
  * domain's messages, such as the $200 ceiling), and the key's Update…
  * button. Saving needs a connection; the demo has no form and says so.
@@ -145,11 +146,6 @@ function AssistantRow(props: {
       summary={monthLine(status)}
     >
       {status.nearCap && <NoticeBar tone="warn">{NEAR_CAP_NOTICE}</NoticeBar>}
-      <p className="set-hint">
-        Answers questions about the app and about each person&apos;s own
-        records, read only. Each question, and the record details needed to
-        answer it, go to the provider chosen here. It stops at the monthly cap.
-      </p>
       <SettingsAndKey
         key={status.settings.version}
         status={status}
@@ -274,16 +270,21 @@ function SettingsFields(props: {
           onChange={(baseUrl) => edit.change({ baseUrl })}
         />
       )}
-      <NumberFields numbers={numbers} onChange={edit.setNumber} />
+      <NumberFields
+        numbers={numbers}
+        showPrices={showsPrices(saved, edit.entries)}
+        onChange={edit.setNumber}
+      />
     </fieldset>
   );
 }
 
 function NumberFields(props: {
   numbers: NumberDraft;
+  showPrices: boolean;
   onChange: (field: NumberField, value: string) => void;
 }) {
-  const { numbers, onChange } = props;
+  const { numbers, showPrices, onChange } = props;
   return (
     <>
       <TextField
@@ -293,6 +294,18 @@ function NumberFields(props: {
         value={numbers.monthlyCapUsd}
         onChange={(value) => onChange("monthlyCapUsd", value)}
       />
+      {showPrices && <PriceFields numbers={numbers} onChange={onChange} />}
+    </>
+  );
+}
+
+function PriceFields(props: {
+  numbers: NumberDraft;
+  onChange: (field: NumberField, value: string) => void;
+}) {
+  const { numbers, onChange } = props;
+  return (
+    <>
       <TextField
         label="Input $ per million tokens"
         name="inputUsdPerMillion"

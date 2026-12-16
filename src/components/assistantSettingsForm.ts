@@ -1,8 +1,9 @@
 /**
  * Responsibility: What the Ask AI settings form decides before anything is
  *   sent: the settings its entries make, the first thing to fix in them,
- *   whether it holds an unsaved change, whether a change leaves the saved key
- *   unusable, the status pill, and sending a typed key.
+ *   whether it holds an unsaved change, whether it shows the price fields,
+ *   whether a change leaves the saved key unusable, the status pill, and
+ *   sending a typed key.
  * Layer: UI. Plain functions beside AssistantSettings.tsx; no React.
  * Dependencies: src/data/errors.ts, src/domain (assistantCap,
  *   assistantProviders, assistantSettings), ./SettingsBlock (type).
@@ -126,6 +127,27 @@ export function chooseModel(
 }
 
 /**
+ * Whether the price fields are shown. A listed model at its list price is
+ * saved without showing them; they appear for a model the provider does not
+ * list, or for prices that are not the list price, saved or typed. So a price
+ * the administrator cannot see is never one that was typed or saved by hand,
+ * and fields that appeared stay until the change is saved.
+ *
+ * @param saved - The settings in force.
+ * @param entries - What the form holds.
+ */
+export function showsPrices(
+  saved: AssistantSettings,
+  entries: Entries,
+): boolean {
+  const { fields, numbers } = entries;
+  return (
+    !atListPrices(saved.provider, saved.model, numbersOf(saved)) ||
+    !atListPrices(fields.provider, fields.model, numbers)
+  );
+}
+
+/**
  * Checks the form's entries against the domain's settings rules.
  *
  * @param fields - The settings with the fields the form edits as chosen.
@@ -234,6 +256,21 @@ export async function submitKey(
     const message = errorText(failure, KEY_FAILED);
     return { ok: false, message: message.includes(key) ? KEY_FAILED : message };
   }
+}
+
+function atListPrices(
+  provider: AssistantProvider,
+  model: string,
+  numbers: NumberDraft,
+): boolean {
+  const listed = findAssistantModel(provider, model);
+  return (
+    !!listed &&
+    typedNumber(numbers.inputUsdPerMillion) ===
+      listed.prices.inputUsdPerMillion &&
+    typedNumber(numbers.outputUsdPerMillion) ===
+      listed.prices.outputUsdPerMillion
+  );
 }
 
 function priceEntries(settings: AssistantSettings) {
