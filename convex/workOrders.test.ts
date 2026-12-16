@@ -2,7 +2,8 @@
  * Responsibility: Pins work orders on the server: saving, close-out and the
  *   change-log rows of the components it changes, revisions, component
  *   corrections, job-card copies and archiving with their derived columns,
- *   the attachments of an open order, the refusals users see, that keeping a
+ *   the attachments of an open order, a closed order saved with a reason
+ *   (a correction, audited as a revision), the refusals users see, that keeping a
  *   stale edit leaves another person's task progress in place, and
  *   numbering from the number rows in the records time zone's year.
  * Layer: Test. convex-test suite; never shipped in the build.
@@ -1471,5 +1472,244 @@ describe("a component correction and the close-outs after it", () => {
     const more = await closedWithCorrection();
     for (let n = 1; n <= 201; n++) await more.later(n, false);
     await expect(more.correct()).rejects.toThrow(LATER_WORK_REVIEW);
+  });
+});
+
+// A closed order is corrected through the normal save, with a reason. The
+// server decides "closed" from the stored order, writes one revision and a
+// workOrder.revise row, and changes no other record (ADR-0028).
+describe("saving a closed work order with a reason", () => {
+  const CHANGES_ONLY = "A reason is required to change a closed work order.";
+
+  // An order completed with "Cabin check" in its logbook entry (version 2).
+  async function completedOrder() {
+    const f = await fixture();
+    const { newWorkTask } = await import("../src/domain/workOrders");
+    const command = workOrderCommand();
+    const check = {
+      ...newWorkTask({ kind: "manual", uuid: "manual" }, "Cabin check"),
+      includeInLogbook: true,
+    };
+    command.tasks = [check];
+    const send = (payload: unknown, who = f.tech) =>
+      who.mutation(api.workOrders.save, {
+        programUuid: PROGRAM,
+        payload: JSON.stringify(payload),
+      });
+    await send(command);
+    const closing = {
+      ...command,
+      version: 1,
+      tasks: [{ ...check, status: "completed" }],
+      fields: {
+        ...command.fields,
+        status: "completed",
+        completionDate: today(),
+        releaseOutcome: "Returned to service",
+      },
+    };
+    await send(closing);
+    const correction = (over: Record<string, unknown> = {}) => ({
+      ...closing,
+      version: 2,
+      reason: "Typo correction",
+      ...over,
+    });
+    const tables = () =>
+      f.t.run(async (ctx) => ({
+        inspections: await ctx.db.query("inspections").collect(),
+        management: await ctx.db.query("management").collect(),
+        taskCards: await ctx.db.query("taskCards").collect(),
+        partsRequests: await ctx.db.query("partsRequests").collect(),
+        workOrderFiles: await ctx.db.query("workOrderFiles").collect(),
+      }));
+    const order = async () =>
+      (await f.tech.query(api.operations.snapshot, {}))!.workOrders![0];
+    const audit = () => f.t.run((ctx) => ctx.db.query("audit").collect());
+    return {
+      ...f,
+      command,
+      check,
+      closing,
+      correction,
+      send,
+      tables,
+      order,
+      audit,
+    };
+  }
+
+  it("stores the correction as a revision, audited as workOrder.revise with the reason and both records (W1, W19)", async () => {
+    const { send, correction, order, audit } = await completedOrder();
+    const before = await order();
+    const rows = (await audit()).length;
+    await send(
+      correction({
+        fields: { ...before, supervisor: "Corrected supervisor" },
+        workPerformed: "Corrected wording",
+      }),
+    );
+    const after = await order();
+    expect(after).toMatchObject({
+      supervisor: "Corrected supervisor",
+      revisedWorkPerformed: "Corrected wording",
+      version: 3,
+    });
+    expect(after.revisions).toHaveLength(1);
+    expect(after.revisions![0]).toMatchObject({
+      number: 1,
+      reason: "Typo correction",
+    });
+    const added = (await audit()).slice(rows);
+    expect(added).toHaveLength(1);
+    const [row] = added;
+    expect(row).toMatchObject({
+      action: "workOrder.revise",
+      reason: "Typo correction",
+      entityUuid: before.uuid,
+      programUuid: PROGRAM,
+    });
+    expect(JSON.parse(row.before!)).toMatchObject({
+      supervisor: before.supervisor,
+      version: 2,
+    });
+    expect(JSON.parse(row.after!)).toMatchObject({
+      supervisor: "Corrected supervisor",
+      version: 3,
+    });
+  });
+
+  it("changes no record but the order and its change-log row (W14)", async () => {
+    const { send, correction, order, tables } = await completedOrder();
+    const before = await tables();
+    const stored = await order();
+    await send(
+      correction({
+        fields: { ...stored, scope: "Corrected scope" },
+        tasks: [{ ...stored.tasks[0], notes: "Corrected note" }],
+      }),
+    );
+    expect(await tables()).toEqual(before);
+    expect((await order()).tasks[0].notes).toBe("Corrected note");
+  });
+
+  it("refuses without a reason and writes nothing (W2)", async () => {
+    const { send, correction, order, audit } = await completedOrder();
+    const stored = await order();
+    const rows = await audit();
+    expect(
+      await refusal(
+        send(correction({ fields: { ...stored, scope: "X" }, reason: " " })),
+      ),
+    ).toMatchObject({ name: "ConvexError", data: CHANGES_ONLY });
+    expect(await order()).toEqual(stored);
+    expect(await audit()).toEqual(rows);
+  });
+
+  it("decides closed from the stored order: a payload that says open changes nothing (W6)", async () => {
+    const { send, correction, order, audit } = await completedOrder();
+    const stored = await order();
+    const rows = await audit();
+    const openLooking = correction({
+      fields: { ...stored, status: "open", completionDate: "" },
+    });
+    expect(await refusal(send(openLooking))).toMatchObject({
+      name: "ConvexError",
+      data: "A closed work order's status cannot change.",
+    });
+    expect(await order()).toEqual(stored);
+    expect(await audit()).toEqual(rows);
+  });
+
+  it("logs closing an open order as workOrder.save, never as a revision", async () => {
+    const { audit } = await completedOrder();
+    const actions = (await audit()).map((row) => row.action);
+    expect(actions).toContain("workOrder.save");
+    expect(actions).not.toContain("workOrder.revise");
+  });
+
+  it("refuses a locked change with the text that names what may change (W5)", async () => {
+    const { send, correction, order } = await completedOrder();
+    const stored = await order();
+    const retitled = { ...stored.tasks[0], description: "Something else" };
+    expect(
+      await refusal(send(correction({ tasks: [retitled] }))),
+    ).toMatchObject({
+      name: "ConvexError",
+      data: "Only the header, item notes, parts delay, manual reference and work performed wording can change on a closed work order.",
+    });
+  });
+
+  it("refuses the caller without maintenance and one in another Flight Program (W3)", async () => {
+    const { reader, tech, correction, order } = await completedOrder();
+    const stored = await order();
+    const change = correction({ fields: { ...stored, scope: "X" } });
+    await expect(
+      reader.mutation(api.workOrders.save, {
+        programUuid: PROGRAM,
+        payload: JSON.stringify(change),
+      }),
+    ).rejects.toThrow();
+    expect(
+      await refusal(
+        tech.mutation(api.workOrders.save, {
+          programUuid: "another-program",
+          payload: JSON.stringify(change),
+        }),
+      ),
+    ).toMatchObject({
+      name: "ConvexError",
+      data: "Flight Program changed. Reopen the form in the correct program.",
+    });
+    expect(await order()).toEqual(stored);
+  });
+
+  it("refuses the 101st revision with its message and keeps all 100 (W11)", async () => {
+    const { t, send, correction, order } = await completedOrder();
+    const stored = await order();
+    const revisions = Array.from({ length: 100 }, (_, i) => ({
+      number: i + 1,
+      recordedAt: i,
+      authorId: "a",
+      authorName: "A",
+      reason: "Earlier",
+      previousRecord: "{}",
+    }));
+    const [row] = await t.run((ctx) => ctx.db.query("workOrders").collect());
+    await t.run((ctx) =>
+      ctx.db.replace(
+        row._id,
+        encode("workOrders", { ...decode("workOrders", [row])[0], revisions }),
+      ),
+    );
+    expect(
+      await refusal(
+        send(correction({ fields: { ...stored, scope: "One too many" } })),
+      ),
+    ).toMatchObject({
+      name: "ConvexError",
+      data: "This work order has reached 100 revisions. No further corrections can be saved.",
+    });
+    expect((await order()).revisions).toEqual(revisions);
+  });
+
+  it("keeps files on a corrected order refused (W17)", async () => {
+    const { tech, send, correction, order } = await completedOrder();
+    const stored = await order();
+    await send(correction({ fields: { ...stored, scope: "Corrected" } }));
+    expect(
+      await refusal(
+        tech.action(api.workOrders.upload, {
+          programUuid: PROGRAM,
+          workOrderUuid: stored.uuid,
+          name: "late.pdf",
+          type: "application/pdf",
+          bytes: PDF,
+        }),
+      ),
+    ).toMatchObject({
+      name: "ConvexError",
+      data: "This work order is closed.",
+    });
   });
 });

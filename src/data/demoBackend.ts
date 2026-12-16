@@ -167,6 +167,7 @@ import {
   validateWorkOrderFile,
   WORK_ORDER_FILE_TYPES,
   isOpenWorkOrder,
+  workOrderAuditFacts,
 } from "../domain/workOrders";
 import { saveFlightPlan } from "../domain/flightPlans";
 import { transferProgram } from "../domain/programTransfers";
@@ -589,14 +590,9 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
         generateRecurringRequests(s, after);
         s.audit.unshift(
           auditEntry(s, {
-            action: "workOrder." + command.action,
+            ...workOrderAuditFacts(command, before),
             entityUuid: after.uuid,
             aircraftUuid: after.aircraftUuid,
-            reason:
-              command.action === "revise" ||
-              command.action === "correctComponent"
-                ? command.reason
-                : undefined,
             before,
             after,
           }),

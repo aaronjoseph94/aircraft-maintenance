@@ -61,6 +61,7 @@ import {
   isOpenWorkOrder,
   validateWorkOrderFile,
   workOrderNumberKey,
+  workOrderAuditFacts,
   workOrderNumberPrefix,
   WORK_ORDER_FILE_TYPES,
   type WorkOrder,
@@ -87,14 +88,17 @@ const MAX_LATER_CLOSEOUTS = 200;
  * order itself. Template copies run as scheduled batches (workOrderCopies.ts).
  * A new order with no number takes the first free `WO-<year>-<nnnn>` of the
  * year in the records time zone (`recordsDate`). A replayed request id
- * changes nothing.
+ * changes nothing. A save of a completed or canceled order is a correction
+ * with a reason: it changes only the order and is audited as
+ * `workOrder.revise`, decided from the stored order, never from the payload.
  *
  * @param payload - JSON, as `workOrderCommandSchema`, with its request id,
  *   which that schema drops.
  * @param programUuid - The caller's active Flight Program.
  * @returns The work order's uuid.
  * @throws {ConvexError} As `runCommand`, and the refusals of `saveWorkOrder`
- *   and `queueTemplateCopies`; "Work order maintenance access denied."; "Job
+ *   and `queueTemplateCopies`; "Work order maintenance access denied."; "A
+ *   reason is required to change a closed work order."; "Job
  *   cards are still being prepared. …"; "Work order not found."
  */
 export const save = mutation({
@@ -117,16 +121,11 @@ export const save = mutation({
         log.replay([
           ...working.audit,
           auditEntry(working, {
-            action: "workOrder." + command.action,
+            ...workOrderAuditFacts(command, previous),
             entityUuid: next.uuid,
             aircraftUuid: next.aircraftUuid,
             before: previous,
             after: next,
-            reason:
-              command.action === "revise" ||
-              command.action === "correctComponent"
-                ? command.reason
-                : undefined,
           }),
         ]),
       returns: ({ next }) => next.uuid,

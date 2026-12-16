@@ -12,7 +12,8 @@
  *   changes, and the records time zone's changes and the numbering year it
  *   gives, the legal drafts it reads, and the refused password reset and
  *   change, against the server's rules: the same refusals, stored records and
- *   change-log rows (including who may correct AD compliance), and its Ask
+ *   change-log rows (including who may correct AD compliance and a closed
+ *   work order's correction, logged as a revision), and its Ask
  *   AI and AI tool connection methods, which only refuse or say off.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
@@ -2489,6 +2490,87 @@ it("logs a work-order save under the aircraft's program, as the server does", as
     programUuid: "demo-program",
     aircraftUuid: command.fields.aircraftUuid,
   });
+});
+
+// An order completed with one logbook item, saved as version 2.
+async function closedDemoOrder() {
+  const { backend, stored } = await demo(`demo-closed-order-${Math.random()}`);
+  const command = workOrderCommand();
+  const check = {
+    ...newWorkTask({ kind: "manual", uuid: "manual" }, "Cabin check"),
+    includeInLogbook: true,
+  };
+  command.tasks = [check];
+  await backend.workOrder(command);
+  const closing = {
+    ...command,
+    version: 1,
+    tasks: [{ ...check, status: "completed" as const }],
+    fields: {
+      ...command.fields,
+      status: "completed" as const,
+      completionDate: new Date().toISOString().slice(0, 10),
+      releaseOutcome: "Returned to service",
+    },
+  };
+  await backend.workOrder(closing);
+  return { backend, stored, closing: { ...closing, version: 2 } };
+}
+
+it("corrects a closed work order through a save and logs it as a revision, as the server does", async () => {
+  const { backend, stored, closing } = await closedDemoOrder();
+  const before = (await stored()).workOrders![0];
+  await backend.workOrder({
+    ...closing,
+    fields: { ...closing.fields, supervisor: "Corrected supervisor" },
+    reason: "Typo correction",
+    workPerformed: "Corrected wording",
+  });
+  const s = await stored();
+  expect(s.workOrders![0]).toMatchObject({
+    supervisor: "Corrected supervisor",
+    revisedWorkPerformed: "Corrected wording",
+    version: 3,
+  });
+  expect(s.workOrders![0].revisions).toHaveLength(1);
+  expect(s.audit[0]).toMatchObject({
+    action: "workOrder.revise",
+    reason: "Typo correction",
+    entityUuid: closing.uuid,
+    programUuid: "demo-program",
+    aircraftUuid: closing.fields.aircraftUuid,
+  });
+  expect(JSON.parse(s.audit[0].before!)).toMatchObject({ version: 2 });
+  expect(JSON.parse(s.audit[0].after!)).toMatchObject({
+    version: 3,
+    supervisor: "Corrected supervisor",
+  });
+  expect(before.supervisor).not.toBe("Corrected supervisor");
+});
+
+it("refuses a closed work order save that changes a locked field or says the order is open, and keeps the record", async () => {
+  const { backend, stored, closing } = await closedDemoOrder();
+  const kept = await stored();
+  const refused = async (command: typeof closing) => {
+    const error = await backend.workOrder(command).catch((e) => e);
+    expect(error).toBeInstanceOf(Rejection);
+    expect(await stored()).toEqual(kept);
+    return (error as Error).message;
+  };
+  const retitled = { ...closing.tasks[0], description: "Something else" };
+  expect(await refused({ ...closing, reason: "Why", tasks: [retitled] })).toBe(
+    "Only the header, item notes, parts delay, manual reference and work performed wording can change on a closed work order.",
+  );
+  expect(
+    await refused({
+      ...closing,
+      reason: "Why",
+      fields: { ...closing.fields, status: "open" as never },
+    }),
+  ).toBe("A closed work order's status cannot change.");
+  expect(await refused({ ...closing, fields: { ...closing.fields } })).toBe(
+    "A reason is required to change a closed work order.",
+  );
 });
 
 it("serves each open work order once when a recurring parts list is saved", async () => {

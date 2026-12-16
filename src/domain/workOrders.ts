@@ -85,10 +85,11 @@ const CORRECTION_HISTORY_FULL_REFUSAL =
 
 /**
  * The most bytes one stored work order may take. Convex limits a document to
- * 1 MiB and the order is one JSON string; the margin covers the document's
- * other fields and keeps room for the next correction's revision.
+ * 1 MiB and the order is one JSON string, but a correction's change-log row
+ * holds the order before and after as two such strings, so both must fit one
+ * document: half of 1 MiB, less a margin for the row's other fields.
  */
-export const WORK_ORDER_PAYLOAD_MAX_BYTES = 900_000;
+export const WORK_ORDER_PAYLOAD_MAX_BYTES = 450_000;
 // Job cards spell their closed status "canceled".
 const CLOSED_CARD_STATUSES: readonly string[] = ["completed", "canceled"];
 
