@@ -371,6 +371,28 @@ describe("saving a closed work order", () => {
     );
   });
 
+  // An order closed before the logbook selection and manual reference existed
+  // carries neither on its items; the form still sends it back unchanged.
+  it("reads an order with no optional item fields as unchanged, and corrects its notes", () => {
+    const { s, order } = closedCase("cancelled");
+    const bare = {
+      ...order,
+      tasks: order.tasks.map(
+        ({ includeInLogbook: _a, logbookPhrase: _b, ...task }) => task,
+      ),
+    };
+    s.workOrders = [bare];
+    expect(refusal(s, correction(bare))).toBe(
+      "Change at least one field before saving a revision.",
+    );
+    const noted = correction(bare, {
+      tasks: bare.tasks.map((t) => ({ ...t, notes: "Late note" })),
+    });
+    expect(saveWorkOrder(s, noted, NOW + 1000).tasks[0].notes).toBe(
+      "Late note",
+    );
+  });
+
   it("shows the corrected wording in the logbook entry, once", () => {
     const { s, order } = closedCase();
     const saved = saveWorkOrder(
