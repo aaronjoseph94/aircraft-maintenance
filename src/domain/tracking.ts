@@ -25,7 +25,6 @@ import type {
   ProviderFlight,
   TrackedLeg,
   TrackingCall,
-  TrackingPosition,
   TrackingPrices,
   TrackingProvider,
   TrackingSettings,
@@ -307,18 +306,6 @@ export function completeTrackingSettings(
 export function trackingMonth(at: number): string {
   if (!Number.isFinite(at)) throw new Error(`Not a time: ${at}`);
   return new Date(at).toISOString().slice(0, 7);
-}
-
-/**
- * Whether a cached position may be shown without a new, paid lookup.
- *
- * @returns True while the position is under `POSITION_CACHE_MS` old.
- */
-export function positionFresh(
-  p: TrackingPosition | undefined,
-  now: number,
-): boolean {
-  return lookupFresh(p?.fetchedAt, now);
 }
 
 /**

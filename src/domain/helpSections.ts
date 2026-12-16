@@ -706,7 +706,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Flight-Log.md",
     heading: "Flight log",
     anchor: "flight-log",
-    text: "The Flight log (under Fly) lists every flight, newest first. Logging a flight advances the aircraft's Hobbs, tach, total time, cycles and landings. Those totals drive every hours-based limit. You can log flights offline.",
+    text: "The Flight log (under Fly) lists every flight, newest first. Logging a flight advances the aircraft's Hobbs, tach, total time, cycles and landings. Those totals drive every hours-based limit. You can log flights offline.\nThe page header holds Start flight and Log a completed flight, beside Paper check (month) and Import logbook. A flight in progress shows under the header with End flight. Start flight, Log a completed flight and Import logbook show only to a person who may fly an aircraft in the Flight Program; the server refuses anyone else's flight whatever the page shows.",
   },
   {
     page: "Flight log",
@@ -727,7 +727,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Flight-Log.md",
     heading: "Start flight and End flight",
     anchor: "start-flight-and-end-flight",
-    text: "What this is for: to save the preflight now and the ending readings after landing.\nExample: Jordan starts N206DF at KFDK, flies, and ends the flight on the same phone an hour later.\n1. Choose Start flight on the Flight log.\n2. Check the maintenance status and starting readings, tick both confirmations, and choose Verified — continue to flight information.\n3. Enter the flight details, then Save preflight & start flight.\n4. After landing, choose End flight beside the flight, enter the ending readings and choose End flight & save.\nThe started flight is kept only on the device that started it, so end it there. Both buttons work offline. Cancel flight removes it and records no hours. A flight started from a flight plan can also be ended from the plan (Flight plans).",
+    text: "What this is for: to save the preflight now and the ending readings after landing.\nExample: Jordan starts N206DF at KFDK, flies, and ends the flight on the same phone an hour later.\n1. Choose Start flight on the Flight log.\n2. Check the maintenance status and starting readings, tick both confirmations, and choose Verified — continue to flight information.\n3. Enter the flight details, then Save preflight & start flight.\n4. After landing, choose End flight on the started flight under the page header, enter the ending readings and choose End flight & save.\nThe started flight is kept only on the device that started it, so end it there. Both buttons work offline. Cancel flight removes it and records no hours. A flight started from a flight plan can also be ended from the plan (Flight plans).",
   },
   {
     page: "Flight log",
@@ -762,7 +762,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Flight-Log.md",
     heading: "Logbook page photos",
     anchor: "logbook-page-photos",
-    text: 'While your organization keeps paper logbooks, attach a photo of the handwritten line. Choose Add a photo of the logbook line in the Flight saved notice, or in the flight\'s Logbook page column later. On a computer, choose "All files" in the picker to attach a PDF.\nAnyone with flight permission on the aircraft can add one. Files are JPEG, PNG, WebP or PDF up to 7 MiB; HEIC is refused (fix). Offline, the photo waits marked Waiting and uploads after its flight syncs. Photos are never deleted; Archive photo asks for a reason.\nMore on the log: import, correct and compare with paper.',
+    text: 'While your organization keeps paper logbooks, attach a photo of the handwritten line. Choose Add a photo of the logbook line in the Flight saved notice, or the camera button in the flight\'s Logbook page column later. On a computer, choose "All files" in the picker to attach a PDF.\nAnyone with flight permission on the aircraft can add one. Files are JPEG, PNG, WebP or PDF up to 7 MiB; HEIC is refused (fix). Offline, the photo waits marked Waiting and uploads after its flight syncs. Photos are never deleted; Archive photo asks for a reason.\nMore on the log: import, correct and compare with paper.',
   },
   {
     page: "Flight plans and checklists",
@@ -1630,7 +1630,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Planning-and-Due-Items.md",
     heading: "Maintenance calendar",
     anchor: "maintenance-calendar",
-    text: "A month of inspections, component requirements and AD actions on the day each falls due.\nItem · Shown on\nCalendar limit · Its due date\nUsage limit · The date projected from recent flights\nOverdue item · Today, marked Overdue\nUsage limit with no history · Due by hours, no date, beside the month (under it when narrower)\nUse the previous and next month buttons, Today, and the aircraft filter. On a phone the month becomes a list by day. Each item opens its own screen.",
+    text: "A month of inspections, component requirements and AD actions on the day each falls due.\nItem · Shown on\nCalendar limit · Its due date\nUsage limit · The date projected from recent flights\nItem due soon · Its date, marked Due soon\nOverdue item · Today, marked Overdue\nUsage limit with no history · Due by hours, no date, beside the month (under it when narrower)\nUse the previous and next month buttons, Today, and the aircraft filter. On a phone the month becomes a list by day. Each item opens its own screen.",
   },
   {
     page: "Planning and due items",

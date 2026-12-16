@@ -11,7 +11,7 @@
  * form's props; localStorage and window.confirm are fakes.
  */
 // @vitest-environment node
-import { createElement as h } from "react";
+import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
@@ -21,9 +21,19 @@ import {
 } from "../domain/flightSession";
 import type { FlightPlan } from "../domain/flightPlans";
 import { DEFAULT_FLIGHT_TYPES } from "../domain/flightTypes";
-import type { FlightInput, QueuedOperation, Snapshot } from "../domain/model";
-import { FlightSessions, useResumablePlans } from "./FlightSession";
+import type {
+  FlightInput,
+  Permission,
+  QueuedOperation,
+  Snapshot,
+} from "../domain/model";
+import {
+  FlightSessions,
+  useResumablePlans,
+  type FlightSessionParts,
+} from "./FlightSession";
 
+type Parts = (parts: FlightSessionParts) => ReactNode;
 type SessionId = ReturnType<typeof crypto.randomUUID>;
 type Handlers = { children?: unknown; onClick?: () => unknown };
 type FormProps = {
@@ -131,6 +141,30 @@ function textOf(node: unknown): string {
   return Array.isArray(node) ? node.map(textOf).join(" ").trim() : "";
 }
 
+// A non-administrator in one group over every aircraft, or in none.
+function inGroup(permissions: Permission[]): Snapshot {
+  const groups = permissions.length
+    ? [
+        {
+          id: "test-group",
+          name: "Test group",
+          programUuid: s.activeProgramUuid,
+          aircraftIds: s.aircraft.map((a) => a.uuid),
+          permissions,
+        },
+      ]
+    : [];
+  return {
+    ...s,
+    groups,
+    user: {
+      ...s.user,
+      isAdmin: false,
+      groupIds: groups.map((g) => g.id),
+    },
+  };
+}
+
 function key() {
   return `mr-flight-sessions:demo:${s.user.id}:${s.activeProgramUuid}`;
 }
@@ -168,18 +202,22 @@ function stored(): FlightSession[] {
   return JSON.parse(storage.get(key()) ?? "[]");
 }
 
-function render(plan?: FlightPlan) {
+function render(plan?: FlightPlan, children?: Parts) {
   ui.next = 0;
   ui.buttons.clear();
   ui.forms.clear();
   ui.flightForm = undefined;
-  return renderToStaticMarkup(h(Sessions, { plan }));
+  return renderToStaticMarkup(h(Sessions, { plan, children }));
 }
 
 // FlightSessions's props default to {}, which createElement cannot type.
-function Sessions({ plan }: { plan?: FlightPlan }) {
-  return FlightSessions({ plan });
+function Sessions({ plan, children }: { plan?: FlightPlan; children?: Parts }) {
+  return FlightSessions({ plan, children });
 }
+
+// A page that lays the parts out itself: Start flight in its header.
+const header: Parts = ({ start, inFlight }) =>
+  h("div", null, h("header", null, "HEADER", start), inFlight);
 
 async function press(text: string) {
   const handler = ui.buttons.get(text);
@@ -199,6 +237,78 @@ describe("FlightSessions", () => {
     render();
     ui.flightForm!.onDone();
     expect(stored().map((f) => f.uuid)).toEqual([SECOND]);
+  });
+
+  // Characterizes current behaviour: the whole tree a Flight Log (no plan)
+  // gets from FlightSessions, with icons and the saved-at time reduced.
+  it("renders the panel, the saved flight and no dialog as one tree", () => {
+    store([saved(FIRST, 0)]);
+    const html = render()
+      .replace(/<svg.*?<\/svg>/g, "<svg/>")
+      .replace(/Preflight saved [^·]*·/, "Preflight saved <SAVED_AT> ·");
+    expect(html).toMatchInlineSnapshot(
+      `"<section class="panel flight-session-panel flight-session"><div class="flight-session-head"><span class="ds-icon-tile md ds-tone-blue" aria-hidden="true"><svg/></span><div class="flight-session-intro"><h2>Start flight / End flight</h2></div><button class="button"><svg/> Start flight</button></div><p class="flight-note">Preflight is saved in this browser on this device. Return here to end the flight. Aircraft totals update after the completed flight is accepted.</p><div class="flight-session-list"><div class="flight-session-row"><span class="ds-icon-tile md ds-tone-blue" aria-hidden="true"><svg/></span><div class="flight-session-text"><span class="flight-session-route"><strong>N206DF</strong> · KPAO → KSQL</span><small>Preflight saved <SAVED_AT> · Opening Hobbs 2,341.2 h</small></div><div class="flight-session-actions"><button class="button primary small"><svg/> End flight</button><button class="button small">Cancel flight</button></div></div></div></section>"`,
+    );
+  });
+
+  it("hands a page Start flight and the saved flights to place, with no panel of its own", async () => {
+    store([saved(FIRST, 0)]);
+    const html = render(undefined, header);
+    expect(html).not.toContain("Start flight / End flight");
+    expect(html).toMatch(
+      /<header>HEADER<button class="button">.*Start flight/s,
+    );
+    expect(html).toContain('aria-label="Flights in progress"');
+    expect(html.match(/End flight<\/button>/g)).toHaveLength(1);
+    await press("Start flight");
+    expect(render(undefined, header)).toContain(
+      "Start flight · Verify aircraft",
+    );
+  });
+
+  it("gives a page no saved-flights panel while nothing is saved", () => {
+    const html = render(undefined, header);
+    expect(html).toContain("Start flight");
+    expect(html).not.toContain("Flights in progress");
+  });
+
+  // None may fly. The read-only member and the mechanic read every aircraft,
+  // so only the flight permission, not read, tells them from a pilot; the
+  // person in no group reads none.
+  it.each([
+    ["a person in no group", []],
+    ["a read-only member", ["read"]],
+    ["a mechanic", ["read", "discrepancy", "resolve", "maintenance"]],
+  ] as [string, Permission[]][])(
+    "gives %s no Start flight to place",
+    (_who, permissions) => {
+      ui.workspace.snapshot = inGroup(permissions);
+      const html = render(undefined, header);
+      expect(html).toBe("<div><header>HEADER</header></div>");
+    },
+  );
+
+  it("gives a member whose group may fly Start flight to place", () => {
+    ui.workspace.snapshot = inGroup(["read", "flight"]);
+    expect(render(undefined, header)).toMatch(
+      /<header>HEADER<button class="button">.*Start flight/s,
+    );
+  });
+
+  it("keeps Start flight disabled, and names the error, when saved data is unreadable", () => {
+    storage.set(key(), "{not json");
+    const html = render(undefined, header);
+    expect(html).toMatch(/<button class="button" disabled="">.*Start flight/s);
+    expect(html).toContain("Saved preflight data could not be read.");
+  });
+
+  it("does not call the page's layout for a flight plan, which shows dialogs only", () => {
+    const plan = {
+      uuid: PLAN,
+      aircraftUuid: s.aircraft[1].uuid,
+    } as FlightPlan;
+    const html = render(plan, header);
+    expect(html).not.toContain("HEADER");
   });
 
   it("keeps Start flight a secondary button, with no step line under the title", () => {

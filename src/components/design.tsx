@@ -487,22 +487,18 @@ export function KpiStrip({
  * icon and footnote.
  *
  * @param props.tone - The icon's tone; defaults to blue.
- * @param props.valueTone - Colours the value, such as warn for inspections
- *   coming due or danger for overdue ones.
  */
 export function KpiTile({
   label,
   value,
   icon,
   tone: t,
-  valueTone,
   footnote,
 }: {
   label: ReactNode;
   value: ReactNode;
   icon?: IconType;
   tone?: ToneInput | "review";
-  valueTone?: ToneInput;
   footnote?: ReactNode;
 }) {
   return (
@@ -511,14 +507,7 @@ export function KpiTile({
         <span>{label}</span>
         {icon && <IconTile icon={icon} tone={t ?? "blue"} size="sm" />}
       </div>
-      <strong
-        className={cx(
-          "ds-kpi-value",
-          valueTone && "ds-tone-" + tone(valueTone),
-        )}
-      >
-        {value}
-      </strong>
+      <strong className="ds-kpi-value">{value}</strong>
       {footnote && <span className="ds-kpi-foot">{footnote}</span>}
     </div>
   );
@@ -556,21 +545,18 @@ export function StatTile({
  *
  * @param props.value - From 0 to 1; clamped, and shown to a tenth of a
  *   percent.
- * @param props.marker - Draws a ring at the progress point.
  * @param props.label - Makes it a named progressbar from 0 to 100; without
  *   one it is decorative and hidden from screen readers.
  */
 export function ProgressTrack({
   value,
   tone: t,
-  marker = false,
   thin = false,
   label,
   className,
 }: {
   value: number;
   tone?: ToneInput;
-  marker?: boolean;
   thin?: boolean;
   label?: string;
   className?: string;
@@ -587,9 +573,6 @@ export function ProgressTrack({
       {...progressRole(label, pct)}
     >
       <div className="ds-progress-fill" style={{ width: pct + "%" }} />
-      {marker && (
-        <span className="ds-progress-marker" style={{ left: pct + "%" }} />
-      )}
     </div>
   );
 }
@@ -832,25 +815,22 @@ export function Segmented({
  *
  * @param props.label - Its accessible name.
  * @param props.icon - Defaults to X.
- * @param props.onNavy - Legacy: colours it for a dark panel.
  */
 export function RoundButton({
   label,
   onClick,
   icon: Icon = X,
-  onNavy = false,
   className,
 }: {
   label: string;
   onClick: () => void;
   icon?: IconType;
-  onNavy?: boolean;
   className?: string;
 }) {
   return (
     <button
       type="button"
-      className={cx("ds-round-button", onNavy && "on-navy", className)}
+      className={cx("ds-round-button", className)}
       aria-label={label}
       onClick={onClick}
     >

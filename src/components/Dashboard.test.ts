@@ -351,6 +351,35 @@ describe("aircraft cards", () => {
   });
 });
 
+describe("overview tiles", () => {
+  // An open report and an approaching inspection are the two counts that
+  // once carried a coloured dot; the number alone says it now.
+  const tile = (html: string, label: string, footnote: string) => {
+    const start = html.indexOf(label);
+    return html.slice(start, html.indexOf(footnote, start));
+  };
+
+  it("shows the open and approaching counts as plain numbers, with no dot", () => {
+    snapshot.discrepancies = [
+      {
+        uuid: "open-1",
+        aircraftUuid: "demo-182",
+        description: "Oil leak",
+        status: "open",
+        authorId: snapshot.user.id,
+        createdAt: 1,
+      } as Snapshot["discrepancies"][number],
+    ];
+    const html = page();
+    const open = tile(html, "Open discrepancies", "Awaiting maintenance");
+    expect(open).toMatch(/ds-kpi-value[^>]*>1</);
+    expect(open).not.toContain("dash-dot");
+    const soon = tile(html, "Inspections approaching", "Within ");
+    expect(soon).toMatch(/ds-kpi-value[^>]*>\d+</);
+    expect(soon).not.toContain("dash-dot");
+  });
+});
+
 describe("an aircraft without a meter reading", () => {
   const card = () => {
     const html = page();

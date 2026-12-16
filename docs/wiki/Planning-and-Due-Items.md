@@ -64,6 +64,7 @@ falls due.
 | --------------------------- | -------------------------------------------------------------------- |
 | Calendar limit              | Its due date                                                         |
 | Usage limit                 | The date projected from recent flights                               |
+| Item due soon               | Its date, marked **Due soon**                                        |
 | Overdue item                | Today, marked **Overdue**                                            |
 | Usage limit with no history | **Due by hours, no date**, beside the month (under it when narrower) |
 
