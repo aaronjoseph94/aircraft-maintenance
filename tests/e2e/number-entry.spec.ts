@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins how number and money fields read what is typed: a
  *   decimal comma is refused with a plain message instead of being read as a
- *   number 10 to 1,000 times larger, in a meter field and a money field alike;
+ *   number 10 to 1,000 times larger, in a meter field and a money field alike,
+ *   until the whole number is retyped (digits added after it do not clear it);
  *   and the purchasing quantity and cost fields can be emptied, show what was
  *   typed and refuse a negative number instead of flipping its sign.
  * Layer: Test. Playwright spec against the demo in a production build.
@@ -39,6 +40,38 @@ test("a decimal comma typed in Ending Hobbs is refused, not read as 23425", asyn
   expect(await hobbs.evaluate((i: HTMLInputElement) => i.validity.valid)).toBe(
     true,
   );
+});
+
+test("retyping the whole number after a refused comma clears the refusal", async ({
+  page,
+}) => {
+  const hobbs = await openFlightForm(page);
+  await hobbs.focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("2,");
+  await expect(hobbs).toHaveAttribute("aria-invalid", "true");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("2343");
+  await expect(hobbs).toHaveValue("2343");
+  await expect(hobbs).not.toHaveAttribute("aria-invalid");
+  expect(
+    await hobbs.evaluate((i: HTMLInputElement) => i.validationMessage),
+  ).toBe("");
+});
+
+test("digits added after a refused comma keep the refusal", async ({
+  page,
+}) => {
+  const hobbs = await openFlightForm(page);
+  await hobbs.focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("12,");
+  await page.keyboard.type("3");
+  await expect(hobbs).toHaveValue("123");
+  await expect(hobbs).toHaveAttribute("aria-invalid", "true");
+  expect(
+    await hobbs.evaluate((i: HTMLInputElement) => i.validationMessage),
+  ).toBe(COMMA_MESSAGE);
 });
 
 test("a pasted comma or exponent is refused in a number field", async ({
