@@ -433,11 +433,17 @@ describe("work order form", () => {
     expect(completedOption([completed, { status: "canceled" }])).toBe(
       '<option value="completed">',
     );
-    // An item whose cards are all canceled is judged as one with no card.
+    // An item whose cards are all canceled is judged as one with no card: with
+    // an active template, both wait for the template to be copied.
+    const template: Partial<TaskCard> = {
+      status: "draft",
+      workOrderUuid: "",
+      inspectionUuid: "insp-1",
+    };
     ui.states.clear();
-    const noCard = completedOption([]);
+    expect(completedOption([template])).toBe(DISABLED);
     ui.states.clear();
-    expect(completedOption([{ status: "canceled" }])).toBe(noCard);
+    expect(completedOption([template, { status: "canceled" }])).toBe(DISABLED);
   });
 
   it("labels an archived task's status at removal", () => {
