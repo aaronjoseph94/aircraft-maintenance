@@ -1445,8 +1445,8 @@ function IncomingTagFields({ record }: { record?: Component }) {
 /**
  * Corrects a component's verified usage and installation readings. As the
  * readings are typed, and when the form opens, a caution names the
- * requirements, ADs and inspections whose recorded compliance is above them; saving is never refused over them
- * and leaves them as recorded.
+ * requirements, ADs and inspections whose recorded compliance is above them;
+ * saving is never refused over them and leaves them as recorded.
  *
  * @param props.c - The component.
  * @param props.onDone - Called once the baseline is saved.
