@@ -65,7 +65,7 @@ A deployment cannot raise these. Source: [Convex limits](https://docs.convex.dev
 
 ## Ask AI's limits
 
-What bounds one question, and so the bill. The release sets them; only the monthly cap and the prices differ by install, in Settings → System → Ask AI. The reasons are in [ADR-0024](../../adr/0024-ask-ai-sends-questions-to-an-outside-provider.md).
+What bounds one question, and so the bill. The release sets them; only the monthly cap and the prices differ by install, in Settings → AI → Ask AI. The reasons are in [ADR-0024](../../adr/0024-ask-ai-sends-questions-to-an-outside-provider.md).
 
 | Limit                           | Value                                                                                                |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -146,5 +146,5 @@ The follow-ups are in [REFACTOR_ROADMAP.md](../../../REFACTOR_ROADMAP.md).
 | Flying much more than 300 flights per aircraft a year | Re-run the load test at the new rate (`scripts/loadtest/paging.sh`)                                                                                |
 | A held flight from years back must be accepted        | It succeeds at 20 years; past that, watch `operations:reviewFlight` in the logs                                                                    |
 | File storage passes about 1.5 GB                      | Check that a month of backup exports still fits Convex's 50 GB monthly egress ([ADR-0007](../../adr/0007-convex-pro-one-project.md))               |
-| A provider changes its prices or models               | Edit the prices in Settings → System → Ask AI, and compare the month's spend with the provider's invoice                                           |
+| A provider changes its prices or models               | Edit the prices in Settings → AI → Ask AI, and compare the month's spend with the provider's invoice                                               |
 | A warning appears                                     | The compliance-history page in [REFACTOR_ROADMAP.md](../../../REFACTOR_ROADMAP.md) is due                                                          |

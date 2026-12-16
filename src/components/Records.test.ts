@@ -1,16 +1,15 @@
 /**
- * Responsibility: Pins what the record screens' docs promise: flight order,
- *   search, filters, paging, optional columns and the type of operation, who
- *   may correct or resolve, the report search and counts, the Sync center's
- *   entries, discard and its place for work from an earlier server, the
- *   history filter, account rows naming their account, and how an older
- *   refused sign-in reads.
+ * Responsibility: Pins what the Sync center, change history and discrepancy
+ *   screens' docs promise: the report search and counts, who may defer or
+ *   resolve, the Sync center's entries, discard and its place for work from
+ *   an earlier server, the history filter, account rows naming their
+ *   account, and how an older refused sign-in reads.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Records.tsx, Discrepancies.tsx,
  *   src/data/demo.ts, react-dom/server.
  *
- * Child screens and dialogs are stubbed; their own suites and tests/e2e
- * cover them.
+ * The flight log has its own suite in FlightLog.test.ts. Child screens and
+ * dialogs are stubbed; their own suites and tests/e2e cover them.
  */
 // @vitest-environment node
 import { createElement as h, isValidElement, type ReactNode } from "react";
@@ -21,7 +20,7 @@ import type { Discrepancy, Flight, Snapshot } from "../domain/model";
 import type { WorkOrder } from "../domain/workOrders";
 import { emptyHistoryRecords } from "../domain/retention";
 import { Discrepancies } from "./Discrepancies";
-import { Flights, History, SyncCenter } from "./Records";
+import { History, SyncCenter } from "./Records";
 
 type Props = Record<string, unknown> & { children?: ReactNode };
 type Handler = (...args: unknown[]) => unknown;
@@ -32,7 +31,6 @@ const ui = vi.hoisted(() => ({
   history: { entries: [] as unknown[], offline: false, isDone: true },
   historyFilter: undefined as unknown,
   pages: {} as Record<string, unknown>,
-  pagesList: undefined as unknown,
   states: [] as unknown[],
   slot: 0,
   handlers: new Map<string, Handler>(),
@@ -52,27 +50,21 @@ vi.mock("../data/auditHistory", () => ({
 }));
 vi.mock("../data/historyPages", async (original) => ({
   ...(await original<typeof import("../data/historyPages")>()),
-  useHistoryPages: (list: unknown) => {
-    ui.pagesList = list;
-    return ui.pages;
-  },
+  useHistoryPages: () => ui.pages,
 }));
 vi.mock("./design", async (original) => ({
   ...(await original<typeof import("./design")>()),
   useBreakpoint: () => ui.breakpoint,
 }));
 vi.mock("./FlightForm", () => ({ FlightForm: () => null }));
-vi.mock("./FlightSession", () => ({ FlightSessions: () => null }));
 vi.mock("./StrandedWork", () => ({
   StrandedWorkSection: () => "EARLIER SERVER",
 }));
-vi.mock("./FlightLogImport", () => ({ FlightLogImportButton: () => null }));
 vi.mock("./LogbookPhotos", () => ({
   LogbookPhotoStrip: () => null,
   LogbookPhotoPrompt: () => null,
   PendingThumbnail: () => null,
 }));
-vi.mock("./FlightFluids", () => ({ FlightFluidSummary: () => null }));
 vi.mock("./Deferrals", () => ({
   DeferralStatus: () => null,
   DeferDiscrepancyForm: () => null,
@@ -81,9 +73,6 @@ vi.mock("./RequiredParts", () => ({ DiscrepancyParts: () => "PARTS" }));
 vi.mock("./PartsRequests", () => ({ RequestPartsButton: () => null }));
 vi.mock("./TaskCards", () => ({ LinkedTaskCards: () => null }));
 vi.mock("./WorkOrders", () => ({ AddToWorkOrder: () => null }));
-vi.mock("./FlightRoute", () => ({
-  FlightRoute: ({ flight }: { flight: Flight }) => `ROUTE:${flight.uuid}`,
-}));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: Props) => h("a", null, children),
 }));
@@ -96,7 +85,11 @@ vi.mock("react", async (original) => {
     useState: (initial: unknown) => {
       const slot = ui.slot++;
       if (!(slot in ui.states)) ui.states[slot] = initial;
-      return [ui.states[slot], (next: unknown) => (ui.states[slot] = next)];
+      const set = (next: unknown) => {
+        ui.states[slot] =
+          typeof next === "function" ? next(ui.states[slot]) : next;
+      };
+      return [ui.states[slot], set];
     },
   };
 });
@@ -144,274 +137,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-});
-
-describe("Flights", () => {
-  it("lists flights newest first and filters them by status", () => {
-    setWorkspace(
-      withFlights(flight("a", "2026-10-01"), flight("b", "2026-10-03")),
-    );
-    const html = render(Flights);
-    expect(html.indexOf("2026-10-03")).toBeLessThan(html.indexOf("2026-10-01"));
-    handler("Segmented Flight status")("review");
-    expect(render(Flights)).toContain("No flights in this view");
-  });
-
-  it("links to the Sync center only for the user's flights in this program", () => {
-    setWorkspace(ADMIN, {
-      queue: [
-        queued("q1", "flight"),
-        queued("q2", "flight", { authorId: "someone-else" }),
-        queued("q3", "flight", { programUuid: "other-program" }),
-        queued("q4", "discrepancy"),
-      ],
-    });
-    expect(render(Flights)).toContain("1 flight entry awaiting sync");
-  });
-
-  it("words each flight's status with a capital first letter", () => {
-    setWorkspace(
-      withFlights(
-        flight("a", "2026-01-01"),
-        flight("b", "2026-01-02", { status: "review" }),
-        flight("c", "2026-01-03", { status: "rejected" }),
-      ),
-    );
-    const pills = render(Flights)
-      .split('class="rec-table data-table"')[1]
-      .match(/<\/svg>[^<]+<\/span>/g);
-    expect(pills).toEqual([
-      "</svg>Rejected</span>",
-      "</svg>Needs review</span>",
-      "</svg>Accepted</span>",
-    ]);
-  });
-
-  it("tones a flight held for review purple, like other sign-off waits", () => {
-    setWorkspace(withFlights(flight("b", "2026-01-02", { status: "review" })));
-    const table = render(Flights).split('class="rec-table data-table"')[1];
-    expect(table).toMatch(/ds-tone-review"><svg.*?<\/svg>Needs review</);
-  });
-});
-
-describe("Flights search and paging", () => {
-  it("searches and narrows to an aircraft, counting statuses over the matches", () => {
-    setWorkspace(
-      withFlights(
-        flight("a", "2026-10-01", { destination: "KPAE" }),
-        flight("b", "2026-10-02", { destination: "KPAE", status: "review" }),
-        flight("c", "2026-10-03", { aircraftUuid: N208.uuid }),
-      ),
-    );
-    render(Flights);
-    handler("SearchField Search flights")("kpae");
-    const html = render(Flights);
-    expect(html).toContain("2026-10-02");
-    expect(html).not.toContain("2026-10-03");
-    expect(statusCount(html, "All flights")).toBe("2");
-    expect(statusCount(html, "Needs review")).toBe("1");
-    handler("SearchField Search flights")("");
-    render(Flights);
-    handler("AircraftSelect")(N208.uuid);
-    const one = render(Flights);
-    expect(one).toContain("2026-10-03");
-    expect(one).not.toContain("2026-10-01");
-    expect(statusCount(one, "All flights")).toBe("1");
-  });
-
-  it("says when no flight matches the filters", () => {
-    setWorkspace(withFlights(flight("a", "2026-10-01")));
-    render(Flights);
-    handler("SearchField Search flights")("nothing like this");
-    expect(render(Flights)).toContain(
-      "Try another search, aircraft or status.",
-    );
-  });
-
-  it("shows 10 flights a page and starts again at page 1 on a new filter", () => {
-    const days = Array.from({ length: 25 }, (_, i) =>
-      new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
-    );
-    setWorkspace(withFlights(...days.map((day) => flight(day, day))));
-    const first = render(Flights);
-    expect(flightRows(first)).toBe(10);
-    expect(first).toContain("Showing 1–10 of 25");
-    expect(first).toContain("2026-01-25");
-    handler("button 3")();
-    const last = render(Flights);
-    expect(flightRows(last)).toBe(5);
-    expect(last).toContain("Showing 21–25 of 25");
-    expect(last).toContain("2026-01-01");
-    handler("Segmented Flight status")("accepted");
-    expect(render(Flights)).toContain("Showing 1–10 of 25");
-  });
-
-  it("sums the matching flights, not the page, in the summary figures", () => {
-    const days = Array.from({ length: 12 }, (_, i) =>
-      new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
-    );
-    setWorkspace(
-      withFlights(
-        ...days.map((day, i) =>
-          flight(day, day, i ? {} : { status: "review" }),
-        ),
-      ),
-    );
-    const html = render(Flights);
-    expect(figure(html, "Flights in this view")).toBe("12");
-    expect(html).toMatch(/Awaiting review<.*?rec-summary-flag">1</s);
-  });
-});
-
-describe("Flights older history", () => {
-  it("asks the server for older flights of the chosen aircraft and status", () => {
-    render(Flights);
-    expect(ui.pagesList).toEqual({ kind: "flights" });
-    handler("AircraftSelect")(N208.uuid);
-    render(Flights);
-    handler("Segmented Flight status")("review");
-    render(Flights);
-    expect(ui.pagesList).toEqual({
-      kind: "flights",
-      aircraftUuid: N208.uuid,
-      status: "review",
-    });
-  });
-
-  it("lists older flights after the workspace's, the workspace's copy winning", () => {
-    setWorkspace(withFlights(flight("recent", "2026-10-01")));
-    ui.pages = olderFlights([
-      flight("recent", "2026-10-01", { remarks: "stale page copy" }),
-      flight("older", "2025-01-02"),
-    ]);
-    const html = render(Flights);
-    expect(html.indexOf("2026-10-01")).toBeLessThan(html.indexOf("2025-01-02"));
-    expect(html).not.toContain("stale page copy");
-    expect(html).toContain("Showing the last 6 months and 1 older flight");
-    expect(html).toContain(">Load older<");
-  });
-
-  it("says the search covers the flights loaded", () => {
-    setWorkspace(withFlights(flight("a", "2026-10-01")));
-    render(Flights);
-    handler("SearchField Search flights")("kpae");
-    expect(render(Flights)).toContain("Searches the last 6 months.");
-  });
-
-  it("offers Load older on the first page of a paged log", () => {
-    const days = Array.from({ length: 25 }, (_, i) =>
-      new Date(Date.UTC(2026, 6, 1 + i)).toISOString().slice(0, 10),
-    );
-    setWorkspace(withFlights(...days.map((day) => flight(day, day))));
-    const loadOlder = vi.fn();
-    ui.pages = { ...olderFlights([]), loadOlder };
-    expect(render(Flights)).toContain(">Load older<");
-    handler("button Load older")();
-    expect(loadOlder).toHaveBeenCalledOnce();
-  });
-});
-
-describe("Flights columns and actions", () => {
-  it("shows the optional reading columns only when an aircraft or flight uses them", () => {
-    const columns = [
-      "Collective hourmeter",
-      "Flight time log",
-      "cycles",
-      "Engine starts",
-    ];
-    setWorkspace(withFlights(flight("a", "2026-10-01")));
-    const plain = render(Flights);
-    for (const column of columns) expect(plain).not.toContain(column);
-    const engineStarts = [{ engine: "single" as const, durationSeconds: 9 }];
-    setWorkspace({
-      ...withFlights(
-        flight("a", "2026-10-01", { flightTimeLogOn: 2, engineStarts }),
-      ),
-      aircraft: [{ ...N206, helicopter: true, turbine: true }, N208],
-    });
-    const used = render(Flights);
-    for (const column of columns) expect(used).toContain(column);
-  });
-
-  it("shows the type of operation on a flight's card and row", () => {
-    // Retired since, or missing from this device's list: printed as stored.
-    setWorkspace(
-      withFlights(
-        flight("a", "2026-10-01", { operation: "Banner tow" }),
-        flight("b", "2026-10-02", { operation: "Maintenance/ferry" }),
-      ),
-    );
-    const row = render(Flights);
-    expect(row).toContain(
-      '<button type="button" class="dt-sort">Route · operation<',
-    );
-    expect(row).toMatch(/2026-10-01.*<span class="rec-operation">Banner tow</s);
-    expect(row).toContain("Maintenance/ferry");
-    ui.breakpoint = "phone";
-    const card = render(Flights);
-    expect(card).toContain("<dt>Type of operation</dt><dd>Banner tow</dd>");
-    expect(card).toContain("<dd>Maintenance/ferry</dd>");
-  });
-
-  it("lists the flights before the weekly charts, and shows no charts on a phone", () => {
-    setWorkspace(withFlights(flight("a", "2026-10-01")));
-    const html = render(Flights);
-    expect(html).toContain("rec-table-card");
-    expect(html.indexOf("rec-table-card")).toBeLessThan(
-      html.indexOf("rec-charts"),
-    );
-    ui.breakpoint = "phone";
-    expect(render(Flights)).not.toContain("rec-charts");
-  });
-
-  it("puts the status chips at the toolbar's end, after the search and aircraft", () => {
-    const html = render(Flights);
-    const end = html.indexOf('<div class="ds-toolbar-end">');
-    expect(end).toBeGreaterThan(html.indexOf("Search flights"));
-    expect(html.indexOf("Flight status")).toBeGreaterThan(end);
-  });
-
-  it("ends a card with one row of actions, empty for a pilot", () => {
-    ui.breakpoint = "phone";
-    const s = withFlights(flight("a", "2026-10-01"));
-    setWorkspace(s);
-    expect(render(Flights)).toMatch(
-      /<div class="rec-card-actions"><button[^>]*class="button"[^>]*>Correct</,
-    );
-    setWorkspace(asPilot(s));
-    expect(render(Flights)).toContain('<div class="rec-card-actions"></div>');
-  });
-
-  it("keeps Show route in the route cell, under the type of operation", () => {
-    setWorkspace(withFlights(flight("a", "2026-10-01")));
-    expect(render(Flights)).toMatch(
-      /<td class="rec-route-cell">.*rec-operation.*ROUTE:a<\/td>/s,
-    );
-  });
-
-  it("offers a route for accepted flights only", () => {
-    setWorkspace(
-      withFlights(
-        flight("a", "2026-10-01"),
-        flight("b", "2026-10-02", { status: "review" }),
-      ),
-    );
-    const html = render(Flights);
-    expect(html.match(/ROUTE:[a-z]+/g)).toEqual(["ROUTE:a"]);
-  });
-
-  it("lets administrators correct, or review a held flight, only while connected", () => {
-    const s = withFlights(
-      flight("a", "2026-10-01"),
-      flight("b", "2026-10-02", { status: "review" }),
-    );
-    setWorkspace(s);
-    expect(render(Flights)).toMatch(/>Review<.*>Correct</s);
-    setWorkspace(s, { connected: false });
-    expect(render(Flights)).toMatch(/disabled="">Correct</);
-    setWorkspace(asPilot(s));
-    expect(render(Flights)).not.toMatch(/>(Review|Correct)</);
-  });
 });
 
 describe("Discrepancies", () => {
@@ -785,45 +510,12 @@ function setWorkspace(snapshot: Snapshot, over: Record<string, unknown> = {}) {
   };
 }
 
-// Body rows of the flight table only: the weekly charts above it carry data
-// tables of their own.
-function flightRows(html: string) {
-  const table = html.split('class="rec-table data-table"')[1];
-  return table.split("</table>")[0].match(/<tr>/g)!.length - 1;
-}
-
-// The count a status choice shows beside its label.
-function statusCount(html: string, label: string) {
-  const choice = new RegExp(`${label}<[^]*?>(\\d+)<`);
-  return html.match(choice)?.[1];
-}
-
-function withFlights(...flights: Flight[]): Snapshot {
-  return { ...ADMIN, flights };
-}
-
 // A pilot: the demo's Pilots group, without administration or resolve.
 function asPilot(s: Snapshot): Snapshot {
   return {
     ...s,
     user: { ...s.user, isAdmin: false, groupIds: ["demo-pilots"] },
   };
-}
-
-function flight(uuid: string, day: string, over: Partial<Flight> = {}) {
-  return {
-    uuid,
-    aircraftUuid: N206.uuid,
-    authorId: ADMIN.user.id,
-    pilotId: ADMIN.user.id,
-    submittedAt: 0,
-    startTime: `${day}T10:00:00.000Z`,
-    status: "accepted",
-    origin: day,
-    destination: "",
-    landings: 1,
-    ...over,
-  } as Flight;
 }
 
 function report(uuid: string, createdAt: number, over: object = {}) {

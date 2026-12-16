@@ -1,5 +1,5 @@
 /**
- * Responsibility: Pins Settings → System → Ask AI: who sees it, the demo's
+ * Responsibility: Pins Settings → AI → Ask AI: who sees it, the demo's
  *   notice in place of the form, the pill and the month's spend, the form's
  *   fields (a model list of only the chosen provider's models, prices that
  *   follow the model, the address and its notice for Other), the refusals
@@ -122,6 +122,7 @@ const SAVE_FIRST =
   "Save the settings first. A key is sealed for the provider and API address as saved.";
 const ADDRESS_NOTICE =
   "Questions and record details are sent to this address. Use only a provider your organization has an agreement with.";
+const PRICE_LABEL = "Input $ per million tokens";
 const ALERT = /<p [^>]*role="alert"[^>]*>([^<]*)</g;
 
 type Calls = Pick<
@@ -264,28 +265,38 @@ describe("what the block asks the server", () => {
 });
 
 describe("the form's model and prices", () => {
-  it("lists only the chosen provider's models, and the prices follow", () => {
+  it("lists only the chosen provider's models, and saves the listed prices of the one chosen without showing them", async () => {
     const [first, second] = ASSISTANT_PROVIDERS.anthropic.models;
     const html = render(status());
     expect(optionsOf(html, "model")).toEqual(
       ASSISTANT_PROVIDERS.anthropic.models.map((m) => m.id),
     );
     choose("model", second.id);
-    const next = render();
-    expect(valueOf(next, "inputUsdPerMillion")).toBe(
-      String(second.prices.inputUsdPerMillion),
+    expect(render()).not.toContain(PRICE_LABEL);
+    await submit("Ask AI settings");
+    expect(backend.saveAssistantSettings).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        model: second.id,
+        ...second.prices,
+      }),
     );
     expect(first.prices).not.toEqual(second.prices);
   });
 
-  it("swaps the list and the prices when the provider changes", () => {
+  it("swaps the list and saves the new provider's list prices when the provider changes", async () => {
     render(status());
     choose("provider", "openai");
     const html = render();
     const openai = ASSISTANT_PROVIDERS.openai.models;
     expect(optionsOf(html, "model")).toEqual(openai.map((m) => m.id));
-    expect(valueOf(html, "inputUsdPerMillion")).toBe(
-      String(openai[0].prices.inputUsdPerMillion),
+    expect(html).not.toContain(PRICE_LABEL);
+    await submit("Ask AI settings");
+    expect(backend.saveAssistantSettings).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        provider: "openai",
+        model: openai[0].id,
+        ...openai[0].prices,
+      }),
     );
   });
 
@@ -310,6 +321,99 @@ describe("the form's model and prices", () => {
   });
 });
 
+describe("the price fields", () => {
+  const [listed, other] = ASSISTANT_PROVIDERS.anthropic.models;
+  const custom = { inputUsdPerMillion: 7, outputUsdPerMillion: 9 };
+
+  it("are hidden for a listed model at its list price", () => {
+    const html = render(status());
+    expect(html).not.toContain(PRICE_LABEL);
+    expect(html).not.toContain("Output $ per million tokens");
+    expect(html).toContain("Monthly cap (US dollars)");
+  });
+
+  it("are shown for a model the provider does not list, holding the prices as typed", () => {
+    render(status());
+    choose("model", "a-model-the-list-lacks");
+    const html = render();
+    expect(html).toContain(PRICE_LABEL);
+    expect(valueOf(html, "inputUsdPerMillion")).toBe(
+      String(listed.prices.inputUsdPerMillion),
+    );
+  });
+
+  it("are shown with the saved values when the saved prices differ from the list", () => {
+    const saved = { ...DEFAULT_ASSISTANT_SETTINGS, ...custom, version: 2 };
+    const html = render(status({ settings: saved }));
+    expect(html).toContain(PRICE_LABEL);
+    expect(valueOf(html, "inputUsdPerMillion")).toBe("7");
+    expect(valueOf(html, "outputUsdPerMillion")).toBe("9");
+  });
+
+  // Characterizes current behaviour: choosing a listed model replaces the
+  // typed prices with that model's list prices, and the fields stay until the
+  // change is saved, so what is sent is what they show.
+  it("stay after another listed model is chosen, showing its list price, and go once saved", async () => {
+    const saved = { ...DEFAULT_ASSISTANT_SETTINGS, ...custom, version: 2 };
+    render(status({ settings: saved }));
+    choose("model", other.id);
+    const html = render();
+    expect(valueOf(html, "inputUsdPerMillion")).toBe(
+      String(other.prices.inputUsdPerMillion),
+    );
+    await submit("Ask AI settings");
+    expect(backend.saveAssistantSettings).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ model: other.id, ...other.prices }),
+    );
+    hooks.states = [];
+    expect(
+      render(
+        status({
+          settings: { ...saved, model: other.id, ...other.prices, version: 3 },
+        }),
+      ),
+    ).not.toContain(PRICE_LABEL);
+  });
+
+  it("stay once they have appeared, until the change is saved, showing what will be sent", async () => {
+    render(status());
+    choose("model", "a-model-the-list-lacks");
+    choose("inputUsdPerMillion", "7");
+    choose("model", listed.id);
+    const html = render();
+    expect(html).toContain(PRICE_LABEL);
+    expect(valueOf(html, "inputUsdPerMillion")).toBe(
+      String(listed.prices.inputUsdPerMillion),
+    );
+    await submit("Ask AI settings");
+    expect(backend.saveAssistantSettings).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ model: listed.id, ...listed.prices }),
+    );
+  });
+
+  it("send exactly what was stored when a custom saved price is saved untouched", async () => {
+    const saved = { ...DEFAULT_ASSISTANT_SETTINGS, ...custom, version: 2 };
+    render(status({ settings: saved }));
+    await submit("Ask AI settings");
+    expect(backend.saveAssistantSettings).toHaveBeenCalledExactlyOnceWith(
+      saved,
+    );
+  });
+
+  it("show a price typed by hand and send exactly it", async () => {
+    render(status());
+    choose("model", "a-model-the-list-lacks");
+    choose("inputUsdPerMillion", "7");
+    await submit("Ask AI settings");
+    expect(backend.saveAssistantSettings).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        model: "a-model-the-list-lacks",
+        inputUsdPerMillion: 7,
+      }),
+    );
+  });
+});
+
 describe("saving the settings", () => {
   it("refuses a cap over $200 with the domain's words, and sends nothing", async () => {
     render(status());
@@ -319,8 +423,24 @@ describe("saving the settings", () => {
     expect(backend.saveAssistantSettings).not.toHaveBeenCalled();
   });
 
+  it("keeps an emptied cap empty while typing, refuses it on Save, and never sends NaN or 0", async () => {
+    render(status());
+    choose("monthlyCapUsd", "");
+    expect(valueOf(render(), "monthlyCapUsd")).toBe("");
+    await submit("Ask AI settings");
+    expect(alerts(render())).toEqual([CAP_MESSAGE]);
+    expect(valueOf(render(), "monthlyCapUsd")).toBe("");
+    expect(backend.saveAssistantSettings).not.toHaveBeenCalled();
+    choose("monthlyCapUsd", "30");
+    await submit("Ask AI settings");
+    expect(backend.saveAssistantSettings).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ monthlyCapUsd: 30 }),
+    );
+  });
+
   it("refuses a price of $0 the same way", async () => {
     render(status());
+    choose("model", "a-model-the-list-lacks");
     choose("outputUsdPerMillion", "0");
     await submit("Ask AI settings");
     expect(alerts(render())).toEqual([PRICE_MESSAGE]);

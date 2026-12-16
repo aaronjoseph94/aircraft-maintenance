@@ -15,7 +15,10 @@
  */
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConversationStart } from "./assistantAdapter";
+import {
+  PROVIDER_REFUSED_KEY_MESSAGE,
+  type ConversationStart,
+} from "./assistantAdapter";
 import {
   ANTHROPIC_FALLBACK_BETA,
   anthropicConversation,
@@ -37,8 +40,7 @@ const CALL_TIMEOUT_MS = 60_000;
 // The largest assistant turn, as the JSON sent back on later calls.
 const MAX_TURN_CHARS = 40_000;
 
-const REFUSED_KEY =
-  "The Ask AI provider refused its key. A system administrator can update it in Settings → System.";
+const REFUSED_KEY = PROVIDER_REFUSED_KEY_MESSAGE;
 const BUSY = "The Ask AI provider is busy. Try again in a minute.";
 const UNREACHABLE = "Ask AI could not reach its provider. Try again later.";
 

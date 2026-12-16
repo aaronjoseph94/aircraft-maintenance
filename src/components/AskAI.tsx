@@ -67,7 +67,7 @@ const ICON_SIZE = 22;
 // Enough to scan without scrolling far; Ask AI covers the rest.
 const RESULT_LIMIT = 12;
 const PERCENT = 100;
-const NEAR_CAP_NOTE = `This month's Ask AI budget is over ${Math.round(ASSISTANT_NEAR_CAP_FRACTION * PERCENT)}% used; a system administrator can raise it in Settings → System.`;
+const NEAR_CAP_NOTE = `This month's Ask AI budget is over ${Math.round(ASSISTANT_NEAR_CAP_FRACTION * PERCENT)}% used; a system administrator can raise it in Settings → AI.`;
 
 /**
  * Holds whether the Ask AI sidebar is open, and renders it, above the shell's

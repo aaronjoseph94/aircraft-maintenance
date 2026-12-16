@@ -1,7 +1,7 @@
 /**
  * Responsibility: The Settings page: how the app behaves, in the My account,
- *   Alerts, This device, Flight Program, Organization and System sections,
- *   each a heading over cards of rows.
+ *   Alerts, This device, AI, Flight Program, Organization and System
+ *   sections, each a heading over cards of rows.
  * Layer: UI. React components; Administration (Admin.tsx) decides who can do
  *   what.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
@@ -20,14 +20,23 @@
  * each section repeats the permission check of the screen its panels came
  * from, so moving a panel here never changes who can use it:
  *   My account, Alerts, This device — everyone;
+ *   AI — everyone but an owner view for their own AI tool connections;
+ *     the Ask AI settings and the MCP switch inside it, system
+ *     administrators only;
  *   Flight Program — Flight Program administrators (and system
  *     administrators, for whom programPermission(…, "admin") is true);
  *   Organization and System — system administrators only.
- * Sections are deep-linkable: /settings#account, #alerts, #device, #program,
- * #organization, #system; so are the blocks src/domain/settingsAnchors.ts
- * names, such as #organization-flight-types.
+ * Sections are deep-linkable: /settings#account, #alerts, #device, #ai,
+ * #program, #organization, #system; so are the blocks
+ * src/domain/settingsAnchors.ts names, such as #organization-flight-types.
  */
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -42,6 +51,7 @@ import {
   Info,
   Moon,
   PencilSimple,
+  Sparkle,
   Sun,
   TreeStructure,
   UserCircle,
@@ -74,8 +84,10 @@ import {
 import { CENTS_PER_DOLLAR } from "../domain/costs/units";
 import { certificationsEffect } from "../domain/taskCards";
 import { emailKeyUnreadable } from "../domain/emailSettings";
+import { isOwnerView } from "../domain/ownerView";
 import {
   ABOUT_PATH,
+  AI_ANCHORS,
   ORGANIZATION_ANCHORS,
   SYSTEM_ANCHORS,
 } from "../domain/settingsAnchors";
@@ -116,11 +128,18 @@ import {
 import "../styles/screens/settings.css";
 
 type SectionKey =
-  "account" | "alerts" | "device" | "program" | "organization" | "system";
+  | "account"
+  | "alerts"
+  | "device"
+  | "ai"
+  | "program"
+  | "organization"
+  | "system";
 const SECTION_META: Record<SectionKey, { label: string; icon: IconType }> = {
   account: { label: "My account", icon: UserCircle },
   alerts: { label: "Alerts", icon: Bell },
   device: { label: "This device", icon: DeviceMobile },
+  ai: { label: "AI", icon: Sparkle },
   program: { label: "Flight Program", icon: Buildings },
   organization: { label: "Organization", icon: TreeStructure },
   system: { label: "System", icon: HardDrives },
@@ -128,13 +147,17 @@ const SECTION_META: Record<SectionKey, { label: string; icon: IconType }> = {
 // The block anchors each section holds, so a link to a block marks its
 // section current.
 const BLOCK_ANCHORS: Partial<Record<SectionKey, readonly string[]>> = {
+  ai: AI_ANCHORS,
   organization: ORGANIZATION_ANCHORS,
   system: SYSTEM_ANCHORS,
 };
 const SECTION_KEYS = Object.keys(SECTION_META) as SectionKey[];
 // From just under the top bar and the list's 24px offset (--topbar-h 64px)
 // down to 40% of the window: the section crossing it is the one being read.
-const SECTION_SPY_BAND = "-88px 0px -60% 0px";
+const SECTION_SPY_TOP_PX = 88;
+const SECTION_SPY_BAND = `-${SECTION_SPY_TOP_PX}px 0px -60% 0px`;
+// Fractional scroll positions leave the end of the page a pixel short.
+const END_OF_PAGE_SLACK_PX = 2;
 
 const MS_PER_DAY = 86_400_000;
 const OFFLINE_DAYS = OFFLINE_WINDOW / MS_PER_DAY;
@@ -144,10 +167,12 @@ type Program = NonNullable<Snapshot["programs"]>[number];
 /**
  * The Settings page: section links (a sticky side column from 1024px wide, a
  * row on top below that), then My account, Alerts and This device for
- * everyone, Flight Program for its administrators, and Organization and
- * System for system administrators. Opening /settings#<section> or
- * /settings#<block anchor> scrolls to it and marks its section current, and
- * the list marks the section being read as the page scrolls.
+ * everyone, AI for everyone who may connect an AI tool (and, for system
+ * administrators, set up Ask AI and the MCP switch), Flight Program for its
+ * administrators, and Organization and System for system administrators.
+ * Opening /settings#<section> or /settings#<block anchor> scrolls to it and
+ * marks its section current, and the list marks the section being read as
+ * the page scrolls.
  *
  * @returns The page; it needs a loaded snapshot.
  */
@@ -159,12 +184,7 @@ export function Settings() {
   // A password change makes the server forget this device's alerts; keying the
   // alerts block by this count remounts it, so its switch reads what is true.
   const [alertReads, setAlertReads] = useState(0);
-  // The router scrolls to a hash on navigation, but this screen loads on
-  // demand, so a deep link (or a link from another screen) can arrive before
-  // the section exists. Scroll once the section is rendered.
-  useEffect(() => {
-    if (hash) document.getElementById(hash)?.scrollIntoView();
-  }, [hash]);
+  useScrollToHash(hash, hashSection(hash, sections));
   const inView = useSectionInView(sections, hash);
   const current = sectionOf(inView ?? hash, sections);
   return (
@@ -178,6 +198,7 @@ export function Settings() {
           />
           <AlertsSection email={features.email} alertReads={alertReads} />
           <DeviceSection />
+          {sections.includes("ai") && <AiSection />}
           {sections.includes("program") && <ProgramSection />}
           {sections.includes("organization") && (
             <Section id="organization">
@@ -221,10 +242,26 @@ function SectionLinks({
   );
 }
 
+// The router scrolls to a hash on navigation, but this screen loads on
+// demand, so a deep link (or a link from another screen) can arrive before
+// the section exists. Scroll once the section is rendered. A block the person
+// may not see has no element: its section still opens.
+function useScrollToHash(hash: string, section: SectionKey | undefined) {
+  useEffect(() => {
+    if (!hash) return;
+    (
+      document.getElementById(hash) ??
+      (section && document.getElementById(section))
+    )?.scrollIntoView();
+  }, [hash, section]);
+}
+
 /**
  * The topmost section in the reading band under the top bar, so the section
  * list follows the page as it scrolls. A new hash (a click or a deep link)
- * clears it, so the hash selects until a section next crosses the band.
+ * clears it, so the hash selects until a section next crosses the band. At
+ * the end of the page the hash's own section wins while it is on screen: the
+ * last sections are too short to scroll up into the band.
  */
 function useSectionInView(sections: SectionKey[], hash: string) {
   const [inView, setInView] = useState<SectionKey>();
@@ -234,6 +271,7 @@ function useSectionInView(sections: SectionKey[], hash: string) {
     setInView(undefined);
   }
   const shown = sections.join(" ");
+  const linked = hashSection(hash, sections);
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
     const inBand = new Set<string>();
@@ -241,7 +279,8 @@ function useSectionInView(sections: SectionKey[], hash: string) {
       (entries) => {
         entries.forEach((e) => trackInBand(inBand, e));
         const first = SECTION_KEYS.find((k) => inBand.has(k));
-        if (first) setInView(first);
+        const next = linked && endShows(linked) ? linked : first;
+        if (next) setInView(next);
       },
       { rootMargin: SECTION_SPY_BAND },
     );
@@ -250,8 +289,24 @@ function useSectionInView(sections: SectionKey[], hash: string) {
       if (section) observer.observe(section);
     }
     return () => observer.disconnect();
-  }, [shown]);
+  }, [shown, linked]);
   return inView;
+}
+
+// Scrolled as far as the page goes, with the section on screen: below the top
+// bar and the band's top, since a section hidden under the bar is not read.
+function endShows(key: SectionKey) {
+  if (typeof window === "undefined") return false;
+  const atEnd =
+    window.innerHeight + window.scrollY >=
+    document.documentElement.scrollHeight - END_OF_PAGE_SLACK_PX;
+  const box = document.getElementById(key)?.getBoundingClientRect();
+  return (
+    atEnd &&
+    !!box &&
+    box.bottom > SECTION_SPY_TOP_PX &&
+    box.top < window.innerHeight
+  );
 }
 
 function trackInBand(inBand: Set<string>, e: IntersectionObserverEntry) {
@@ -286,7 +341,6 @@ function AccountSection({
       <Group>
         <PasswordBlock onChanged={onPasswordChanged} />
         <CertificationsBlock s={s} />
-        <McpConnectionsBlock />
         <HelpBlock />
       </Group>
     </Section>
@@ -638,6 +692,30 @@ function OfflineDataBlock({ s, pending }: { s: Snapshot; pending: number }) {
   );
 }
 
+/* ─────────────────────────────── AI ─────────────────────────────── */
+
+// Everyone offered the section manages their own AI tool tokens here; system
+// administrators also get the deployment-wide Ask AI and MCP settings above
+// them. Each block still checks its own permission, and the server decides.
+function AiSection() {
+  const isAdmin = useWorkspace((x) => x.snapshot!.user.isAdmin);
+  return (
+    <Section id="ai">
+      {isAdmin && (
+        <Group>
+          <Embed id="ask-ai">
+            <AssistantSettings />
+          </Embed>
+          <McpSwitchBlock />
+        </Group>
+      )}
+      <Group>
+        <McpConnectionsBlock />
+      </Group>
+    </Section>
+  );
+}
+
 /* ────────────────────────── Flight Program ───────────────────────── */
 
 function ProgramSection() {
@@ -792,46 +870,96 @@ function SettingsLink({
   );
 }
 
-/** The active program's default labor rate; the backend's
- * settings.laborRate command requires program-admin permission. */
+/** The active program's default labor rate: the figure, and a form that
+ * opens in its place to change it. The backend's settings.laborRate command
+ * requires program-admin permission. */
 function LaborRateSettings({ s }: { s: Snapshot }) {
-  const { backend, online, connected } = useWorkspace();
+  const { online, connected } = useWorkspace();
+  // "closed" is idle after the form closed: the Change rate button then takes
+  // focus back, so the keyboard stays where the form was.
+  const [mode, setMode] = useState<"idle" | "editing" | "closed">("idle");
+  const change = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (mode === "closed") change.current?.focus();
+  }, [mode]);
   const rate = laborRate(s);
   return (
     <section className="set-block" aria-labelledby="labor-rate-heading">
       <div className="set-block-text">
         <h3 id="labor-rate-heading">Default labor rate</h3>
-        <p className="set-value">{rateHint(rate)}</p>
+        <RateFigure rate={rate} />
         <p className="set-hint">
           Applied to labor that maintenance users record. Existing entries keep
           the rate they were recorded with.
         </p>
       </div>
       <div className="set-block-side set-inline-form">
-        <AsyncForm
-          key={rate}
-          submitLabel="Save"
-          disabled={!online || !connected}
-          onSubmit={async (data) => {
-            await backend!.costs({
-              action: "settings.laborRate",
-              laborRateCents: parseCents(value(data, "rate"), MAX_RATE_CENTS),
-            });
-          }}
-        >
-          <Field label="Rate per hour (USD)">
-            <input
-              name="rate"
-              required
-              inputMode="decimal"
-              defaultValue={
-                rate === undefined ? "" : (rate / CENTS_PER_DOLLAR).toFixed(2)
-              }
-            />
-          </Field>
-        </AsyncForm>
+        {mode === "editing" ? (
+          <LaborRateForm rate={rate} onClose={() => setMode("closed")} />
+        ) : (
+          <button
+            type="button"
+            ref={change}
+            className="button small"
+            disabled={!online || !connected}
+            onClick={() => setMode("editing")}
+          >
+            <PencilSimple size={15} aria-hidden="true" />
+            Change rate
+          </button>
+        )}
       </div>
     </section>
+  );
+}
+
+function RateFigure({ rate }: { rate: number | undefined }) {
+  if (rate === undefined)
+    return <p className="set-empty">No default rate set.</p>;
+  return (
+    <p className="set-rate">
+      <strong>{formatCents(rate)}</strong> per hour
+    </p>
+  );
+}
+
+// Close drops what was typed; Save closes the form once the server has the
+// rate, so the figure above is what the snapshot then says.
+function LaborRateForm({
+  rate,
+  onClose,
+}: {
+  rate: number | undefined;
+  onClose: () => void;
+}) {
+  const { backend, online, connected } = useWorkspace();
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus(), []);
+  return (
+    <AsyncForm
+      submitLabel="Save"
+      disabled={!online || !connected}
+      onClose={onClose}
+      onSubmit={async (data) => {
+        await backend!.costs({
+          action: "settings.laborRate",
+          laborRateCents: parseCents(value(data, "rate"), MAX_RATE_CENTS),
+        });
+        onClose();
+      }}
+    >
+      <Field label="Rate per hour (USD)">
+        <input
+          name="rate"
+          ref={field}
+          required
+          inputMode="decimal"
+          defaultValue={
+            rate === undefined ? "" : (rate / CENTS_PER_DOLLAR).toFixed(2)
+          }
+        />
+      </Field>
+    </AsyncForm>
   );
 }
 
@@ -851,9 +979,6 @@ function SystemSection({ features }: { features: DeploymentFeatures }) {
         <OffsiteBackups />
       </Group>
       <OutsideServicesGroup email={email} />
-      <Group>
-        <McpSwitchBlock />
-      </Group>
       <Group>
         <ExpiringDates scope="system" />
       </Group>
@@ -886,11 +1011,15 @@ function OutsideServicesGroup({
       <Embed>
         <TrackingSettings />
       </Embed>
-      <Embed>
-        <AssistantSettings />
-      </Embed>
     </Group>
   );
+}
+
+// An administrator has the Ask AI settings and the MCP switch; everyone else
+// has only their own connections, which an owner view never makes (it has no
+// Settings page), so that account would be offered an empty section.
+function showsAiSection(s: Snapshot) {
+  return s.user.isAdmin || !isOwnerView(s);
 }
 
 function visibleSections(s: Snapshot): SectionKey[] {
@@ -898,18 +1027,26 @@ function visibleSections(s: Snapshot): SectionKey[] {
     "account",
     "alerts",
     "device",
+    ...(showsAiSection(s) ? (["ai"] as const) : []),
     ...(programPermission(s, "admin") ? (["program"] as const) : []),
     ...(s.user.isAdmin ? (["organization", "system"] as const) : []),
   ];
 }
 
 // The section a /settings#<hash> opens: the section itself, or the one that
-// holds the block the anchor names; else the first.
-function sectionOf(hash: string, sections: SectionKey[]): SectionKey {
-  const holder = sections.find(
+// holds the block the anchor names; none for any other hash.
+function hashSection(
+  hash: string,
+  sections: SectionKey[],
+): SectionKey | undefined {
+  return sections.find(
     (key) => key === hash || BLOCK_ANCHORS[key]?.includes(hash),
   );
-  return holder ?? sections[0];
+}
+
+// The section a hash opens, else the first.
+function sectionOf(hash: string, sections: SectionKey[]): SectionKey {
+  return hashSection(hash, sections) ?? sections[0];
 }
 
 // A modified or middle click keeps the browser's own behaviour (a new tab or
@@ -961,10 +1098,4 @@ function factLines(lines: (string | undefined)[], empty: string) {
       {line}
     </span>
   ));
-}
-
-function rateHint(rate: number | undefined) {
-  return rate === undefined
-    ? "No default rate set."
-    : `Current rate ${formatCents(rate)} per hour.`;
 }

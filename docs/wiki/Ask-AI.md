@@ -119,20 +119,20 @@ a member without read access, that it is off.
 
 ### Messages
 
-| Message                                                                                                  | Why                                                           |
-| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| "Ask AI needs a connection and a provider key from a system administrator. Search still works."          | You are offline or in the demo                                |
-| "Ask AI is not available with your access. Search still works."                                          | An owner's portal, or no read permission                      |
-| "Ask AI is not set up. A system administrator can switch it on in Settings → System."                    | It is off, or has no key for the chosen provider              |
-| "You've asked Ask AI 20 questions this hour. Try again later."                                           | The hourly limit                                              |
-| "You've asked Ask AI 100 questions today. Try again tomorrow."                                           | The daily limit                                               |
-| "This month's Ask AI budget is used up; it resets on 1 January."                                         | The monthly budget is spent (the month named is the next one) |
-| "This month's Ask AI budget ran out before the answer was finished."                                     | The budget ran out while a question was being answered        |
-| "The Ask AI provider refused its key. A system administrator can update it in Settings → System."        | The saved key no longer works                                 |
-| "The Ask AI provider is busy. Try again in a minute."                                                    | The provider is overloaded or limiting requests               |
-| "Ask AI could not reach its provider. Try again later."                                                  | Any other provider failure                                    |
-| "(The answer was cut short.)"                                                                            | The answer reached its length limit                           |
-| "This month's Ask AI budget is over 80% used; a system administrator can raise it in Settings → System." | Under an answer, once spend reaches 80% of the monthly budget |
+| Message                                                                                              | Why                                                           |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| "Ask AI needs a connection and a provider key from a system administrator. Search still works."      | You are offline or in the demo                                |
+| "Ask AI is not available with your access. Search still works."                                      | An owner's portal, or no read permission                      |
+| "Ask AI is not set up. A system administrator can switch it on in Settings → AI."                    | It is off, or has no key for the chosen provider              |
+| "You've asked Ask AI 20 questions this hour. Try again later."                                       | The hourly limit                                              |
+| "You've asked Ask AI 100 questions today. Try again tomorrow."                                       | The daily limit                                               |
+| "This month's Ask AI budget is used up; it resets on 1 January."                                     | The monthly budget is spent (the month named is the next one) |
+| "This month's Ask AI budget ran out before the answer was finished."                                 | The budget ran out while a question was being answered        |
+| "The Ask AI provider refused its key. A system administrator can update it in Settings → AI."        | The saved key no longer works                                 |
+| "The Ask AI provider is busy. Try again in a minute."                                                | The provider is overloaded or limiting requests               |
+| "Ask AI could not reach its provider. Try again later."                                              | Any other provider failure                                    |
+| "(The answer was cut short.)"                                                                        | The answer reached its length limit                           |
+| "This month's Ask AI budget is over 80% used; a system administrator can raise it in Settings → AI." | Under an answer, once spend reaches 80% of the monthly budget |
 
 The provider's own error text is never shown, since it can repeat the key or
 the question.
@@ -140,7 +140,7 @@ the question.
 ## Set it up
 
 System administrators set Ask AI up in
-[Settings → System → Ask AI](Settings.md#ask-ai): the provider, the model, the
+[Settings → AI → Ask AI](Settings.md#ask-ai): the provider, the model, the
 monthly budget and prices, and the provider's key. Why it works this way, and
 exactly what leaves the install, is in
 [ADR-0024](../adr/0024-ask-ai-sends-questions-to-an-outside-provider.md).

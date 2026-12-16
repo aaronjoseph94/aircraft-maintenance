@@ -169,7 +169,11 @@ function SetupWizard({
   const open = useOpenStep();
   const drafts = useSetupDraft(draftKey, aircraft?.uuid);
   const current = aircraft ? (step ?? "components") : "aircraft";
-  const onStep = (next: SetupStep) => open(aircraft!.uuid, next);
+  // Until the aircraft is saved there is no setup to open a step of, so the
+  // wizard stays on its first step.
+  const onStep = (next: SetupStep) => {
+    if (aircraft) open(aircraft.uuid, next);
+  };
   return (
     <div className="ops-page setup-page">
       <WizardChrome
