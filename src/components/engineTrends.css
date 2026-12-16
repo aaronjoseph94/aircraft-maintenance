@@ -52,6 +52,41 @@
 .engine-empty {
   margin: var(--space-5) 0 0;
 }
+/* The two limits and Save share one row, the button level with the inputs;
+ * the fieldset still disables its controls. */
+.engine-limits form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0 var(--space-4);
+}
+.engine-limits fieldset,
+.engine-limits .form-grid {
+  display: contents;
+}
+.engine-limits .error {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+.engine-limits .form-footer {
+  grid-area: 1 / 3;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border: 0;
+}
+/* As tall as the fields beside it (the .field input height in styles.css),
+ * so the row reads as one line. */
+.engine-limits .form-footer .button {
+  min-height: 48px;
+}
+@media (max-width: 759px) {
+  .engine-limits form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .engine-limits .form-footer {
+    grid-area: auto;
+  }
+}
 .engine-chart-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));

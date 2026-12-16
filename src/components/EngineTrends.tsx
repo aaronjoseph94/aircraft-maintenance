@@ -333,12 +333,14 @@ function LimitsForm({
   disabled: boolean;
   onSave: (limits: EngineLimits) => Promise<void>;
 }) {
+  const headingId = useId();
   return (
-    <>
-      <h3>Limits for this aircraft</h3>
+    <section className="engine-limits" aria-labelledby={headingId}>
+      <h3 id={headingId}>Limits</h3>
       <AsyncForm
         key={`${limits.chtMaxF}:${limits.oilPressureMinPsi}`}
         submitLabel="Save limits"
+        secondarySubmit
         disabled={disabled}
         onSubmit={(d) =>
           onSave({
@@ -349,7 +351,7 @@ function LimitsForm({
       >
         <LimitFields limits={limits} />
       </AsyncForm>
-    </>
+    </section>
   );
 }
 

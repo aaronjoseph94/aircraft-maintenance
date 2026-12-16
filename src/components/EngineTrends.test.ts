@@ -365,6 +365,20 @@ describe("AircraftEngineTrends", () => {
     ]);
   });
 
+  it("sets the limits in a labelled section with a plain Save", async () => {
+    const html = await open();
+    expect(html).toMatch(
+      /<section class="engine-limits" aria-labelledby="([^"]+)"><h3 id="\1">Limits<\/h3><form>/,
+    );
+    expect(html).toContain('<button class="button"> Save limits</button>');
+    expect(html).not.toContain("Limits for this aircraft");
+    const chosen = await chooseLog(new File([JPI], "jpi.csv"));
+    expect(chosen.match(/<button class="button primary"/g)).toHaveLength(1);
+    expect(chosen).toContain(
+      '<button class="button primary"> Save engine summary</button>',
+    );
+  });
+
   it("shows the summary of a chosen log at once, with a Save under it", async () => {
     vi.spyOn(crypto, "randomUUID").mockReturnValue(UUID_1);
     const html = await open();
