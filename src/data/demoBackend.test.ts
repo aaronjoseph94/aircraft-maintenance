@@ -2766,6 +2766,24 @@ it("counts no people while active accounts hold only groups with no Flight Progr
   expect((await backend.gettingStartedFacts()).peopleAssigned).toBe(false);
 });
 
+it("counts no people while active accounts hold only a retired board group (ADR-0026)", async () => {
+  const { backend } = await demo("demo-getting-started-retired", (seed) => {
+    seed.groups.push({
+      id: "retired-board",
+      name: "Board (read-only)",
+      programUuid: seed.programs![0].uuid,
+      board: true,
+      aircraftIds: [],
+      permissions: ["read"],
+    });
+    seed.user = { ...seed.user, groupIds: ["retired-board"] };
+    seed.members = seed.members.map((m) =>
+      m.id === seed.user.id ? seed.user : { ...m, active: false },
+    );
+  });
+  expect((await backend.gettingStartedFacts()).peopleAssigned).toBe(false);
+});
+
 it("hides and shows Getting started for the whole demo, audited, against its version", async () => {
   const { backend, stored } = await demo("demo-getting-started-hide");
   const { useWorkspace } = await import("./store");
