@@ -192,6 +192,26 @@ describe("lists", () => {
     ]);
   });
 
+  // ADR-0026: the program administrator's list holds the retired group's
+  // people (so they can be found), and must say what the group is.
+  it.each(RETIRED_BOARD_KINDS)(
+    "lists a holder of retired board group %s as granting no access, with no group of any use",
+    (kind) => {
+      const retired = retiredBoardGroup(
+        kind,
+        s.activeProgramUuid!,
+        s.aircraft[0].uuid,
+      );
+      s.groups.push(retired);
+      s.members.push(member("pat", "Pat Holder", [retired.id]));
+      const row = render().match(
+        /<tr[^>]*>(?:(?!<\/tr>)[^])*Pat Holder[^]*?<\/tr>/,
+      )![0];
+      expect(row).toContain(`${retired.name} (Retired board group: no access)`);
+      expect(row).toContain("No Flight Program groups assigned");
+    },
+  );
+
   it("summarizes administrator, owner and other groups", () => {
     const html = render();
     expect(html).toContain("<dd>Everything in this Flight Program</dd>");
