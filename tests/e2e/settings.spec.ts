@@ -534,6 +534,45 @@ test("closing the labor rate form discards what was typed and returns focus to C
   await expect(rate).not.toHaveValue("123.45");
 });
 
+test("the labor rate's Save and Close keep their words whole with Larger text on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize(PHONE);
+  await page.addInitScript(() => localStorage.setItem("mr-large-text", "on"));
+  await openDemo(page, "/settings#program");
+  await expectSettings(page);
+  const labor = page
+    .locator("#program")
+    .getByRole("region", { name: "Default labor rate" });
+  await labor.getByRole("button", { name: "Change rate", exact: true }).click();
+  const names = ["Save", "Close"];
+  for (const name of names)
+    await expect(
+      labor.getByRole("button", { name, exact: true }),
+    ).toBeVisible();
+  // One evaluate reads both buttons and the page together: each word sits on
+  // one line, and nothing makes the page scroll sideways.
+  const lines = await page.evaluate((labels) => {
+    const buttons = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        ".set-inline-form .form-footer .button",
+      ),
+    ].filter((b) => labels.includes(b.textContent?.trim() ?? ""));
+    return {
+      lines: buttons.map((b) => {
+        const range = document.createRange();
+        range.selectNodeContents(b);
+        return new Set(
+          [...range.getClientRects()].map((r) => Math.round(r.top)),
+        ).size;
+      }),
+      wide: document.documentElement.scrollWidth > window.innerWidth,
+    };
+  }, names);
+  expect(lines.lines).toEqual([1, 1]);
+  expect(lines.wide).toBe(false);
+});
+
 test("alert email is chosen only under Alerts, and needs a connection", async ({
   page,
   context,
