@@ -1,10 +1,12 @@
 /**
- * Responsibility: Fails when any shipped file under src/ or convex/ decides
- *   read access from a group's own `read` permission instead of calling
- *   `readsProgram`, so a stored board group (ADR-0026) cannot grant access
- *   through a path nobody listed, and when a migration names a board group.
- * Layer: Test. Reads src and convex from disk; never writes a file.
- * Dependencies: vitest, node:fs, node:path.
+ * Responsibility: Fails when any shipped file decides read access from a
+ *   group's own `read` permission instead of calling `readsProgram`, or reads
+ *   a group's access flags in a file nobody reviewed, so a stored board group
+ *   (ADR-0026) cannot grant access through a path nobody listed, and when a
+ *   migration names a board group.
+ * Layer: Test. Reads src, convex, scripts and worker from disk; never writes
+ *   a file in the repository.
+ * Dependencies: vitest, node:fs, node:os, node:path.
  *
  * A retired board group grants nothing, and the only thing that knows it is
  * `readsProgram` in src/domain/model.ts. A new site that tests
@@ -14,32 +16,65 @@
  * (tests are the only ones skipped: they name the permission to expect it)
  * and fails on any such test outside the allow-list.
  *
+ * It is a tripwire, not a proof. It finds a test of the string "read" in
+ * every spelling that reached review: includes, indexOf and Set.has, == and
+ * ===, a constant bound to "read", a template literal, and a call or
+ * comparison wrapped over lines. A grant that never says "read" (a bare
+ * `programAdmin` or `owner` test, a membership lookup) cannot be seen as such;
+ * the second check pins which files read a group's flags at all, so a new
+ * reader has to be looked at and listed with its reason. What those files do
+ * with a flag is owned by the behaviour suites (the oracle tests of
+ * ADR-0026), not by this scan.
+ *
  * @vitest-environment node
  */
-import { readFileSync, readdirSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 
 const REPO_ROOT = path.resolve(__dirname, "..");
-const SCANNED_DIRS = ["src", "convex"];
-const SKIPPED_DIRS = new Set(["node_modules", "_generated"]);
-const SOURCE_FILE = /\.(?:ts|tsx)$/;
-const TEST_FILE = /\.test\.(?:ts|tsx)$/;
+// scripts and worker hold group fixtures and reports; a helper there could
+// grant as easily as one under src.
+const SCANNED_DIRS = ["src", "convex", "scripts", "worker"];
+const SKIPPED_DIRS = new Set(["node_modules", "_generated", "dist"]);
+const SOURCE_FILE = /\.(?:ts|tsx|mts|js|mjs)$/;
+const TEST_FILE = /\.test\.(?:ts|tsx|mts|js|mjs)$/;
 const PREDICATE_FILE = "src/domain/model.ts";
 // A scan that finds almost nothing would pass for the wrong reason.
 const MIN_FILES_SCANNED = 500;
 const MIGRATIONS_FILE = "convex/migrations.ts";
 
-// The ways source asks whether a permission list holds "read": a call to
-// includes or indexOf, and an equality either way round.
-const PERMISSION_TESTS = [
-  /\.(?:includes|indexOf)\(\s*["']read["']\s*\)/,
-  /[!=]==\s*["']read["']/,
-  /["']read["']\s*[!=]==/,
-];
+// Any quote, template literals included.
+const READ = "[\"'`]read[\"'`]";
+const CALLS = "(?:includes|indexOf|has)";
+// Reading a file's own constant is a test too, so the names bound to "read"
+// are collected from every file first.
+const READ_BINDING = new RegExp(
+  `(?:const|let|var)\\s+(\\w+)(?:\\s*:[^=;]+)?\\s*=\\s*${READ}\\s*(?:as const)?\\s*[;\\n,]`,
+  "g",
+);
 // A read result's `state` or `status` is "read" when the row was read: not a
 // permission.
-const READ_RESULT = String.raw`\.(?:state|status)\s*[!=]==\s*["']read["']`;
+const READ_RESULT = new RegExp(
+  `\\.(?:state|status)\\s*[!=]==?\\s*${READ}|${READ}\\s*[!=]==?\\s*\\w+\\.(?:state|status)\\b`,
+  "g",
+);
+
+/** What the scan found in one place. */
+interface Hit {
+  file: string;
+  line: number;
+  text: string;
+}
 
 /** A line that tests a permission for "read" and is let through, and why. */
 interface Allowed {
@@ -66,47 +101,186 @@ const ALLOWED: readonly Allowed[] = [
   },
 ];
 
-function sourceFiles(dir: string): string[] {
-  return readdirSync(path.join(REPO_ROOT, dir), {
-    withFileTypes: true,
-  }).flatMap((entry) => {
+/** A file that reads a group's `programAdmin`, `owner` or `board` flag. */
+interface FlagReader {
+  file: string;
+  reason: string;
+}
+
+// Every non-test file that reads a group's access flags. A flag read can
+// grant (an administrator group reaches every aircraft), so a new reader must
+// be looked at: is it behind `readsProgram`, or does it only describe,
+// validate or label a group? The test fails for a file not listed here and
+// for an entry whose file no longer reads a flag.
+const FLAG_READERS: readonly FlagReader[] = [
+  {
+    file: "convex/access.ts",
+    reason: "Copies the stored flags into a Group; decides nothing.",
+  },
+  {
+    file: "scripts/backup/exportSnapshot.ts",
+    reason: "Decodes the export's group rows, board flag included.",
+  },
+  {
+    file: "scripts/backup/recordsWorkbook.ts",
+    reason: "Reports access; writes a retired group as no access.",
+  },
+  {
+    file: "src/components/AdminGroupCards.tsx",
+    reason: "Card wording; checks board before owner and administrator.",
+  },
+  {
+    file: "src/components/PermissionGroupForm.tsx",
+    reason: "The form's own draft of a group; saveGroup guards the result.",
+  },
+  {
+    file: "src/components/ProgramUsers.tsx",
+    reason: "Labels a person's groups; a retired group stands alone.",
+  },
+  {
+    file: "src/components/UserProfile.tsx",
+    reason: "Labels the groups on the user access form.",
+  },
+  {
+    file: "src/domain/accountRules.ts",
+    reason: "Group input rules and the Observers lookup (behind readsProgram).",
+  },
+  {
+    file: "src/domain/adminOverview.ts",
+    reason: "Counts who reaches an aircraft among groups readsProgram kept.",
+  },
+  {
+    file: "src/domain/alerts.ts",
+    reason: "Who is emailed; each test sits in a chain with readsProgram.",
+  },
+  {
+    file: "src/domain/groupAccessReview.ts",
+    reason: "Leaves a retired group out of the review: it reaches no aircraft.",
+  },
+  {
+    file: "src/domain/groupAircraft.ts",
+    reason: "The aircraft choice of a group in a form; grants nothing.",
+  },
+  {
+    file: "src/domain/model.ts",
+    reason: "readsProgram itself, and can() after it.",
+  },
+  {
+    file: "src/domain/navigation.ts",
+    reason: "The menu role, derived from groups behind readsProgram.",
+  },
+  {
+    file: "src/domain/ownerView.ts",
+    reason: "Owner groups taken from reducedViewGroups, behind readsProgram.",
+  },
+  {
+    file: "src/domain/programs.ts",
+    reason:
+      "groupCoversAircraft, programPermission and the scoping, each behind readsProgram.",
+  },
+  {
+    file: "src/domain/trackingAccess.ts",
+    reason: "Tracking visibility; readsProgram comes first in the chain.",
+  },
+];
+
+const FLAG_READ = /\.(?:programAdmin|owner|board)\b/;
+
+function sourceFiles(root: string, dir: string): string[] {
+  const full = path.join(root, dir);
+  if (!existsSync(full)) return [];
+  return readdirSync(full, { withFileTypes: true }).flatMap((entry) => {
     const relative = `${dir}/${entry.name}`;
     if (entry.isDirectory())
-      return SKIPPED_DIRS.has(entry.name) ? [] : sourceFiles(relative);
+      return SKIPPED_DIRS.has(entry.name) ? [] : sourceFiles(root, relative);
     return SOURCE_FILE.test(entry.name) && !TEST_FILE.test(entry.name)
       ? [relative]
       : [];
   });
 }
 
-function linesOf(file: string): string[] {
-  return readFileSync(path.join(REPO_ROOT, file), "utf8").split("\n");
+function lineOf(text: string, index: number): number {
+  return text.slice(0, index).split("\n").length;
 }
 
-function testsPermission(line: string): boolean {
-  const withoutResults = line.replace(new RegExp(READ_RESULT, "g"), "");
-  return PERMISSION_TESTS.some((pattern) => pattern.test(withoutResults));
+/** Names that hold the string "read" in any scanned file. */
+function readNames(sources: readonly string[]): string[] {
+  const names = new Set<string>();
+  for (const source of sources)
+    for (const m of source.matchAll(READ_BINDING)) names.add(m[1]);
+  return [...names];
 }
 
-function permissionTests() {
-  const files = SCANNED_DIRS.flatMap(sourceFiles);
-  const hits = files.flatMap((file) =>
-    linesOf(file)
-      .map((text, index) => ({ file, line: index + 1, text: text.trim() }))
-      .filter((hit) => testsPermission(hit.text)),
+function permissionPatterns(names: readonly string[]): RegExp[] {
+  const operand = `(?:${[READ, ...names.map((n) => `\\b${n}\\b`)].join("|")})`;
+  return [
+    new RegExp(`\\.${CALLS}\\(\\s*${operand}\\s*[,)]`, "g"),
+    new RegExp(`[!=]==?\\s*${operand}`, "g"),
+    new RegExp(`${operand}\\s*[!=]==?`, "g"),
+    new RegExp(`\\bcase\\s+${operand}\\s*:`, "g"),
+    new RegExp(
+      `\\[\\s*${operand}\\s*(?:,[^\\]]*)?\\]\\s*\\.(?:includes|indexOf|some|every)\\(`,
+      "g",
+    ),
+  ];
+}
+
+/**
+ * The tests of a permission for "read" in one file's text, one per line.
+ *
+ * @param text - The file's source.
+ * @param names - Names bound to "read" anywhere in the scan.
+ */
+function testsOf(text: string, names: readonly string[] = []): number[] {
+  const clean = text.replace(READ_RESULT, (m) => m.replace(/[^\n]/g, " "));
+  const lines = new Set<number>();
+  for (const pattern of permissionPatterns(names))
+    for (const m of clean.matchAll(pattern))
+      lines.add(lineOf(clean, m.index ?? 0));
+  return [...lines].sort((a, b) => a - b);
+}
+
+function scanPermissions(root: string) {
+  const files = SCANNED_DIRS.flatMap((dir) => sourceFiles(root, dir));
+  const sources = files.map((f) => readFileSync(path.join(root, f), "utf8"));
+  const names = readNames(sources);
+  const hits: Hit[] = files.flatMap((file, i) => {
+    const lines = sources[i].split("\n");
+    return testsOf(sources[i], names).map((line) => ({
+      file,
+      line,
+      text: lines[line - 1].trim(),
+    }));
+  });
+  return { files, hits, names };
+}
+
+function scanFlagReaders(root: string): string[] {
+  return SCANNED_DIRS.flatMap((dir) => sourceFiles(root, dir)).filter((file) =>
+    FLAG_READ.test(readFileSync(path.join(root, file), "utf8")),
   );
-  return { files, hits };
 }
 
 const isAllowed = (hit: { file: string; text: string }) =>
   ALLOWED.some((a) => a.file === hit.file && hit.text.includes(a.text));
 
+const notOwn = (hit: Hit) => hit.file !== PREDICATE_FILE;
+
+function linesOf(file: string): string[] {
+  return readFileSync(path.join(REPO_ROOT, file), "utf8").split("\n");
+}
+
 describe("the only read-access predicate", () => {
-  const { files, hits } = permissionTests();
+  const { files, hits } = scanPermissions(REPO_ROOT);
 
   it("scans the shipped source", () => {
     expect(files.length).toBeGreaterThan(MIN_FILES_SCANNED);
     expect(files).toContain(PREDICATE_FILE);
+    for (const dir of SCANNED_DIRS)
+      expect(
+        files.some((f) => f.startsWith(`${dir}/`)),
+        dir,
+      ).toBe(true);
   });
 
   it("finds the one test of a group's read permission in readsProgram", () => {
@@ -118,7 +292,7 @@ describe("the only read-access predicate", () => {
 
   it("finds no other test of the permission, except the listed input checks", () => {
     const others = hits
-      .filter((hit) => hit.file !== PREDICATE_FILE)
+      .filter(notOwn)
       .filter((hit) => !isAllowed(hit))
       .map((hit) => `${hit.file}:${hit.line}: ${hit.text}`);
     expect(others).toEqual([]);
@@ -130,19 +304,111 @@ describe("the only read-access predicate", () => {
     );
     expect(entry.reason).not.toBe("");
   });
+});
 
-  it("knows what it counts: each shape of test is found, a read result is not", () => {
-    expect(testsPermission('g.permissions.includes("read")')).toBe(true);
-    expect(testsPermission("g.permissions.indexOf('read') >= 0")).toBe(true);
-    expect(testsPermission('permissions.some((p) => p !== "read")')).toBe(true);
-    expect(testsPermission('if ("read" === permission) return')).toBe(true);
+describe("what the scan counts as a test of the permission", () => {
+  const found = (text: string, names: string[] = []) =>
+    testsOf(text, names).length > 0;
+
+  it.each([
+    ['g.permissions.includes("read")', "includes"],
+    ["g.permissions.indexOf('read') >= 0", "indexOf"],
+    ['new Set(g.permissions).has("read")', "Set.has"],
+    ['permissions.some((p) => p !== "read")', "!=="],
+    ['if ("read" === permission) return', "literal first"],
+    ['permissions.some((p) => p == "read")', "loose =="],
+    ['permissions.some((p) => p != "read")', "loose !="],
+    ["permissions.includes(`read`)", "template literal"],
+    ['permissions.includes(\n  "read",\n)', "call over two lines"],
+    ['permissions.some((p) =>\n  p ===\n    "read")', "comparison over lines"],
+    ['switch (p) {\n case "read":\n return 1 }', "case"],
+    ['["read", "flight"].includes(p)', "array literal"],
+  ])("finds %s (%s)", (text) => {
+    expect(found(text)).toBe(true);
+  });
+
+  it("finds a test through a constant bound to read", () => {
+    expect(found("permissions.includes(READ)", ["READ"])).toBe(true);
+    expect(found("p === READ_PERMISSION", ["READ_PERMISSION"])).toBe(true);
+    expect(found("permissions.includes(READ)")).toBe(false);
     expect(
-      testsPermission('return row.state === "read" ? row.value : null'),
-    ).toBe(false);
-    expect(testsPermission('{loaded.status === "read" && <Row />}')).toBe(
-      false,
+      [...'export const READ: Permission = "read";'.matchAll(READ_BINDING)].map(
+        (m) => m[1],
+      ),
+    ).toEqual(["READ"]);
+  });
+
+  it.each([
+    'return row.state === "read" ? row.value : null',
+    '{loaded.status === "read" && <Row />}',
+    "if (read.state === `read`) return",
+    'permission === "readonly"',
+    'const label = "read";',
+  ])("does not count %s", (text) => {
+    expect(found(text)).toBe(false);
+  });
+});
+
+describe("a throwaway file that tests the permission", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "reads-program-only-"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  function plant(file: string, body: string): Hit[] {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), body);
+    return scanPermissions(root).hits.filter((hit) => hit.file === file);
+  }
+
+  it.each(["src", "convex", "scripts", "worker"])(
+    "is found under %s/",
+    (dir) => {
+      const hits = plant(`${dir}/offender.ts`, 'p.includes("read");\n');
+      expect(hits.map((hit) => hit.line)).toEqual([1]);
+    },
+  );
+
+  it("is found when the test names a constant defined in another file", () => {
+    plant("src/constants.ts", 'export const READ_ACCESS = "read";\n');
+    const hits = plant("convex/other.ts", "p.has(READ_ACCESS);\n");
+    expect(hits).toHaveLength(1);
+  });
+
+  it("is found in a .mjs helper and a two-line call", () => {
+    const hits = plant(
+      "scripts/helper.mjs",
+      "const ok = permissions.includes(\n  `read`,\n);\n",
     );
-    expect(testsPermission('permission === "readonly"')).toBe(false);
+    expect(hits.map((hit) => hit.line)).toEqual([1]);
+  });
+});
+
+describe("files that read a group's access flags", () => {
+  const readers = scanFlagReaders(REPO_ROOT);
+
+  it("are exactly the listed ones", () => {
+    const listed = FLAG_READERS.map((r) => r.file);
+    expect(readers.filter((f) => !listed.includes(f))).toEqual([]);
+    expect(listed.filter((f) => !readers.includes(f))).toEqual([]);
+  });
+
+  it.each(FLAG_READERS)("has a reason for $file", (entry) => {
+    expect(entry.reason.trim()).not.toBe("");
+  });
+
+  it("finds a new reader under scripts or worker", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "flag-readers-"));
+    try {
+      for (const file of ["scripts/x.mjs", "worker/y.ts"]) {
+        mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+        writeFileSync(path.join(root, file), "if (g.programAdmin) grant();\n");
+      }
+      expect(scanFlagReaders(root).sort()).toEqual([
+        "scripts/x.mjs",
+        "worker/y.ts",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
