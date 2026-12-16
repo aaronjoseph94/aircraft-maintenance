@@ -777,9 +777,17 @@ describe("saveWorkOrder refusals", () => {
     expect(saveWorkOrder(s, done, now).tasks[0].status).toBe("completed");
   });
 
-  it("refuses a change to a closed order and an empty revision", () => {
+  // Was "This work order is closed." for any save; a save of a closed order is
+  // now a correction (closedWorkOrderSave.test.ts), so this one, which names
+  // no reason and says status "open", is refused for the reason first.
+  it("refuses a save of a closed order without a reason, and an empty revision", () => {
     const { s, command, revision } = closed();
-    expect(refusal(s, command).message).toBe("This work order is closed.");
+    expect(refusal(s, command).message).toBe(
+      "A reason is required to change a closed work order.",
+    );
+    expect(refusal(s, { ...command, reason: "Typo" }).message).toBe(
+      "A closed work order's status cannot change.",
+    );
     expect(refusal(s, revision).message).toBe(
       "Change at least one field before saving a revision.",
     );

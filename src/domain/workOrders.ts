@@ -21,6 +21,13 @@ import {
   workOrderComponentIds,
   writesLogbookLine,
 } from "./workOrderComponentWork";
+import {
+  changesClosedOrder,
+  CLOSED_CHANGE_REFUSAL,
+  closedOrderChangeRefusal,
+  proposedClosedOrder,
+  recordedWorkPerformed,
+} from "./workOrderCorrection";
 import { logbookSelectionFields } from "./logbookWording";
 import {
   closeoutSchema,
@@ -68,6 +75,20 @@ const TASK_LIST_MAX = 500;
 const FILE_NAME_MAX_LENGTH = 255;
 const ORDER_NUMBER_DIGITS = 4;
 const CLOSED_STATUSES: readonly string[] = ["completed", "cancelled"];
+const CLOSE_REQUIREMENTS_REFUSAL =
+  "Complete or cancel every task and enter a completion date and release outcome before closing.";
+const CORRECTION_REASON_REFUSAL =
+  "A reason is required to change a closed work order.";
+const REVISION_LIMIT_REFUSAL = `This work order has reached ${ENTRY_LIST_MAX} revisions. No further corrections can be saved.`;
+const CORRECTION_HISTORY_FULL_REFUSAL =
+  "This work order's correction history is full. No further corrections can be saved.";
+
+/**
+ * The most bytes one stored work order may take. Convex limits a document to
+ * 1 MiB and the order is one JSON string; the margin covers the document's
+ * other fields and keeps room for the next correction's revision.
+ */
+export const WORK_ORDER_PAYLOAD_MAX_BYTES = 900_000;
 // Job cards spell their closed status "canceled".
 const CLOSED_CARD_STATUSES: readonly string[] = ["completed", "canceled"];
 
@@ -265,8 +286,9 @@ export type WorkTask = WorkOrder["tasks"][number];
 
 /**
  * A work-order command, naming the order and the version it was read at:
- * correct a component's close-out, revise a closed order, copy job card
- * templates, save the order, or add one work item.
+ * correct a component's close-out, revise a closed order (retired: a save
+ * with a `reason` corrects it now), copy job card templates, save the order,
+ * or add one work item.
  *
  * @throws {z.ZodError} From `parse()` on an invalid command.
  */
@@ -296,6 +318,10 @@ export const workOrderCommandSchema = z.discriminatedUnion("action", [
       .optional(),
     componentUuids: z.array(id).max(ENTRY_LIST_MAX),
     tasks: z.array(taskSchema).max(TASK_LIST_MAX),
+    // Read only when the order is closed (a correction); an open order's
+    // save ignores both and stores neither.
+    reason: text.optional(),
+    workPerformed: z.string().trim().max(WORK_PERFORMED_MAX_LENGTH).optional(),
   }),
   z.object({
     action: z.literal("add"),
@@ -595,8 +621,10 @@ export function componentReading(
 
 /**
  * Applies one work-order command to a working snapshot; saving an order as
- * completed closes it out through completeWorkOrder. A refused command leaves
- * the snapshot unchanged.
+ * completed closes it out through completeWorkOrder. Saving a closed order
+ * with a reason corrects it: a documentary revision that replays no close-out
+ * ({@link closedOrderChangeRefusal} says what may change). A refused command
+ * leaves the snapshot unchanged.
  *
  * Writes `workOrders`, `taskCards`, `archivedTaskCards` and `audit` (one
  * "taskCard.archived_with_task" entry per job card archived with a removed
@@ -612,7 +640,8 @@ export function componentReading(
  *   {@link workOrderNumberPrefix}); a stored number never changes.
  * @returns The saved order, its version advanced.
  * @throws {Rejection} A refused command, such as "This work order is
- *   closed."; a StaleRecordRejection for a stale order or component version;
+ *   closed." for adding work to a closed order, or "A reason is required to
+ *   change a closed work order." for saving one without; a StaleRecordRejection for a stale order or component version;
  *   and as completeWorkOrder, previewComponentCorrection and componentTotals.
  * @throws {z.ZodError} When the command or the saved order does not parse.
  */
@@ -630,7 +659,7 @@ export function saveWorkOrder(
   if (command.action === "revise")
     return reviseOrder(s, existing, command, now);
   if (existing && !isOpenWorkOrder(existing))
-    throw new Rejection("This work order is closed.");
+    return editClosedOrder(s, existing, command, now);
   const a = s.aircraft.find((a) => a.uuid === aircraftUuid)!;
   const draft = draftOrder(s, command, existing, a, now, options);
   assertComponentWork(s, draft.next, a);
@@ -823,25 +852,153 @@ function reviseOrder(
   now: number,
 ): WorkOrder {
   const order = assertRevisable(s, existing, command);
-  const { revisions = [], ...previousRecord } = order;
   const { workPerformed, ...fields } = command.fields;
+  const next = revisedOrder(
+    order,
+    { ...fields, revisedWorkPerformed: workPerformed },
+    { reason: command.reason, user: s.user, now },
+  );
+  return storeOrder(s, next);
+}
+
+// The order with `changes` applied, its version advanced and one revision
+// appended that keeps the whole previous record, without its own history.
+function revisedOrder(
+  order: WorkOrder,
+  changes: Partial<WorkOrder>,
+  by: { reason: string; user: Snapshot["user"]; now: number },
+): WorkOrder {
+  const { revisions = [], ...previousRecord } = order;
   const revision = {
     number: revisions.length + 1,
-    recordedAt: now,
-    authorId: s.user.id,
-    authorName: s.user.name,
-    reason: command.reason,
+    recordedAt: by.now,
+    authorId: by.user.id,
+    authorName: by.user.name,
+    reason: by.reason,
     previousRecord: JSON.stringify(previousRecord),
   };
-  const next = workOrderSchema.parse({
+  return workOrderSchema.parse({
     ...order,
-    ...fields,
-    revisedWorkPerformed: workPerformed,
+    ...changes,
     version: order.version + 1,
     revisions: [...revisions, revision],
   });
+}
+
+function storeOrder(s: Snapshot, next: WorkOrder): WorkOrder {
   s.workOrders = s.workOrders!.map((w) => (w.uuid === next.uuid ? next : w));
   return next;
+}
+
+// Only a save can edit a closed order; adding work or copying templates to
+// one stays refused.
+function editClosedOrder(
+  s: Snapshot,
+  existing: WorkOrder,
+  command: WorkOrderCommand,
+  now: number,
+): WorkOrder {
+  if (command.action !== "save")
+    throw new Rejection("This work order is closed.");
+  return correctClosedOrder(s, existing, command, now);
+}
+
+// A documentary correction through the normal form: it names a reason and
+// changes only what closedOrderChangeRefusal allows, and never replays
+// close-out tracking, job cards, parts or recurring requests (ADR-0028).
+function correctClosedOrder(
+  s: Snapshot,
+  existing: WorkOrder,
+  command: SaveCommand,
+  now: number,
+): WorkOrder {
+  if (!command.reason) throw new Rejection(CORRECTION_REASON_REFUSAL);
+  orderNumber([], command, existing, localDate(now));
+  const proposed = proposedClosedOrder(existing, command);
+  // Readings are taken at close-out only; naming them here is a change.
+  const refusal = command.completionReadings
+    ? CLOSED_CHANGE_REFUSAL
+    : closedOrderChangeRefusal(existing, proposed);
+  if (refusal) throw new Rejection(refusal);
+  const wording = correctedWording(s, existing, command);
+  if (!changesClosedOrder(existing, proposed) && !wording.changed)
+    throw new Rejection("Change at least one field before saving a revision.");
+  assertDates(command.fields, now);
+  assertCorrectedCompletion(proposed, wording);
+  if ((existing.revisions?.length ?? 0) >= ENTRY_LIST_MAX)
+    throw new Rejection(REVISION_LIMIT_REFUSAL);
+  const revisedWorkPerformed = wording.changed
+    ? wording.next
+    : existing.revisedWorkPerformed;
+  const next = revisedOrder(
+    existing,
+    { ...proposed, revisedWorkPerformed },
+    { reason: command.reason, user: s.user, now },
+  );
+  assertRoomForCorrection(next);
+  return storeOrder(s, next);
+}
+
+// The wording a correction leaves: the one it names, or the recorded one when
+// it names none. Compared trimmed, as the schema trims what it is sent.
+function correctedWording(
+  s: Snapshot,
+  existing: WorkOrder,
+  command: SaveCommand,
+) {
+  const prior = recordedWorkPerformed(s, existing);
+  const next = command.workPerformed ?? prior.trim();
+  return { prior, next, changed: next !== prior.trim() };
+}
+
+// A completed order keeps its release statement, completion date and
+// recorded wording, as revising it does; wording stored blank before closing
+// required it may stay blank.
+function assertCorrectedCompletion(
+  proposed: WorkOrder,
+  wording: { prior: string; next: string },
+) {
+  if (proposed.status !== "completed") return;
+  if (!proposed.releaseOutcome)
+    throw new Rejection("A completed work order requires a release statement.");
+  if (!proposed.completionDate) throw new Rejection(CLOSE_REQUIREMENTS_REFUSAL);
+  if (wording.prior.trim() && !wording.next)
+    throw new Rejection(
+      "A completed work order requires a description of the work performed.",
+    );
+}
+
+// Revisions live inside the order document, so a correction that would
+// outgrow it is refused rather than dropping an earlier revision. JSON
+// strings take up to 3 UTF-8 bytes per UTF-16 unit, so bytes are counted.
+function assertRoomForCorrection(next: WorkOrder) {
+  const bytes = new TextEncoder().encode(JSON.stringify(next)).length;
+  if (bytes > WORK_ORDER_PAYLOAD_MAX_BYTES)
+    throw new Rejection(CORRECTION_HISTORY_FULL_REFUSAL);
+}
+
+/**
+ * What the change log records for a work-order command: a save of a closed
+ * order is a correction and is logged as a revision, like the revise command,
+ * so history and reports read one action.
+ *
+ * @param command - The command being applied.
+ * @param before - The order as stored before it. Read from the store, never
+ *   from the command, so a client cannot disguise a correction as a save.
+ * @returns The action name and the reason the command carried, if it takes one.
+ */
+export function workOrderAuditFacts(
+  command: WorkOrderCommand,
+  before: WorkOrder | undefined,
+): { action: string; reason: string | undefined } {
+  if (command.action === "save" && before && !isOpenWorkOrder(before))
+    return { action: "workOrder.revise", reason: command.reason };
+  const takesReason =
+    command.action === "revise" || command.action === "correctComponent";
+  return {
+    action: "workOrder." + command.action,
+    reason: takesReason ? command.reason : undefined,
+  };
 }
 
 // A completed order's revision keeps its release statement and may not clear
@@ -866,10 +1023,7 @@ function assertRevisable(
     supervisor: existing.supervisor,
     scope: existing.scope,
     releaseOutcome: existing.releaseOutcome,
-    workPerformed:
-      existing.revisedWorkPerformed ??
-      existing.closeout?.workPerformed ??
-      workPerformedText(s, existing),
+    workPerformed: recordedWorkPerformed(s, existing),
   };
   if (completed && prior.workPerformed.trim() && !command.fields.workPerformed)
     throw new Rejection(
@@ -968,7 +1122,16 @@ function assertSaveFields(
   existing: WorkOrder | undefined,
   now: number,
 ) {
-  const { fields } = command;
+  assertDates(command.fields, now);
+  if (!existing && command.fields.status !== "open")
+    throw new Rejection("New work orders must start open.");
+  assertClosable(s, command);
+}
+
+function assertDates(
+  fields: Pick<WorkOrderFields, "dateOpened" | "completionDate">,
+  now: number,
+) {
   const latest = latestLocalDate(now);
   if (fields.dateOpened > latest)
     throw new Rejection("Date opened cannot be in the future.");
@@ -978,9 +1141,6 @@ function assertSaveFields(
       fields.completionDate > latest)
   )
     throw new Rejection("Completion date must be between opening and today.");
-  if (!existing && fields.status !== "open")
-    throw new Rejection("New work orders must start open.");
-  assertClosable(s, command);
 }
 
 function assertClosable(s: Snapshot, command: SaveCommand) {
@@ -991,9 +1151,7 @@ function assertClosable(s: Snapshot, command: SaveCommand) {
       !fields.releaseOutcome ||
       command.tasks.some((t) => !CLOSED_STATUSES.includes(t.status)))
   )
-    throw new Rejection(
-      "Complete or cancel every task and enter a completion date and release outcome before closing.",
-    );
+    throw new Rejection(CLOSE_REQUIREMENTS_REFUSAL);
   const openCard = (t: TaskCard) =>
     t.workOrderUuid === command.uuid &&
     !CLOSED_CARD_STATUSES.includes(t.status);
