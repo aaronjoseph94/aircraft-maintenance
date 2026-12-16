@@ -201,6 +201,18 @@ describe("FlightSessions", () => {
     expect(stored().map((f) => f.uuid)).toEqual([SECOND]);
   });
 
+  // Characterizes current behaviour: the whole tree a Flight Log (no plan)
+  // gets from FlightSessions, with icons and the saved-at time reduced.
+  it("renders the panel, the saved flight and no dialog as one tree", () => {
+    store([saved(FIRST, 0)]);
+    const html = render()
+      .replace(/<svg.*?<\/svg>/g, "<svg/>")
+      .replace(/Preflight saved [^·]*·/, "Preflight saved <SAVED_AT> ·");
+    expect(html).toMatchInlineSnapshot(
+      `"<section class="panel flight-session-panel flight-session"><div class="flight-session-head"><span class="ds-icon-tile md ds-tone-blue" aria-hidden="true"><svg/></span><div class="flight-session-intro"><h2>Start flight / End flight</h2></div><button class="button"><svg/> Start flight</button></div><p class="flight-note">Preflight is saved in this browser on this device. Return here to end the flight. Aircraft totals update after the completed flight is accepted.</p><div class="flight-session-list"><div class="flight-session-row"><span class="ds-icon-tile md ds-tone-blue" aria-hidden="true"><svg/></span><div class="flight-session-text"><span class="flight-session-route"><strong>N206DF</strong> · KPAO → KSQL</span><small>Preflight saved <SAVED_AT> · Opening Hobbs 2,341.2 h</small></div><div class="flight-session-actions"><button class="button primary small"><svg/> End flight</button><button class="button small">Cancel flight</button></div></div></div></section>"`,
+    );
+  });
+
   it("keeps Start flight a secondary button, with no step line under the title", () => {
     const html = render();
     expect(html).toMatch(/<button class="button">.*Start flight<\/button>/s);

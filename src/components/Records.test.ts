@@ -1,7 +1,7 @@
 /**
- * Responsibility: Pins what the record screens' docs promise: flight order,
- *   search, filters, paging, optional columns and the type of operation, who
- *   may correct or resolve, the report search and counts, the Sync center's
+ * Responsibility: Pins what the record screens' docs promise: flight order
+ *   and every sort, search, filters, the override marks, paging, optional
+ *   columns and the type of operation, who may correct or resolve, the report search and counts, the Sync center's
  *   entries, discard and its place for work from an earlier server, the
  *   history filter, account rows naming their account, and how an older
  *   refused sign-in reads.
@@ -96,7 +96,11 @@ vi.mock("react", async (original) => {
     useState: (initial: unknown) => {
       const slot = ui.slot++;
       if (!(slot in ui.states)) ui.states[slot] = initial;
-      return [ui.states[slot], (next: unknown) => (ui.states[slot] = next)];
+      const set = (next: unknown) => {
+        ui.states[slot] =
+          typeof next === "function" ? next(ui.states[slot]) : next;
+      };
+      return [ui.states[slot], set];
     },
   };
 });
@@ -260,6 +264,143 @@ describe("Flights search and paging", () => {
     const html = render(Flights);
     expect(figure(html, "Flights in this view")).toBe("12");
     expect(html).toMatch(/Awaiting review<.*?rec-summary-flag">1</s);
+  });
+});
+
+describe("Flights order and sorts", () => {
+  // Characterizes current behaviour. The ties are deliberate: t3 and t4 start
+  // at the same instant, t2 and t3 share a Hobbs reading and a landing count.
+  const sample = () =>
+    withFlights(
+      flight("t1", "2026-10-01", {
+        aircraftUuid: N208.uuid,
+        pilotId: "demo-pilot",
+        origin: "KBBB",
+        destination: "KAAA",
+        hobbsOn: 30,
+        tachOn: 20,
+        landings: 1,
+        operation: "t1",
+      }),
+      flight("t2", "2026-10-02", {
+        status: "review",
+        origin: "KAAA",
+        destination: "KAAA",
+        hobbsOn: 10,
+        tachOn: 20,
+        landings: 3,
+        operation: "t2",
+      }),
+      flight("t3", "2026-10-01", {
+        status: "rejected",
+        origin: "KCCC",
+        hobbsOn: 10,
+        landings: 3,
+        operation: "t3",
+      }),
+      flight("t4", "2026-10-01", {
+        pilotId: "demo-pilot",
+        origin: "KCCC",
+        hobbsOn: 20,
+        tachOn: 10,
+        landings: 1,
+        operation: "t4",
+      }),
+    );
+  const order = (html: string) =>
+    [...html.matchAll(/<span class="rec-operation">([^<]*)</g)].map(
+      (m) => m[1],
+    );
+
+  it("lists newest first, equal starts by uuid highest first", () => {
+    setWorkspace(sample());
+    expect(order(render(Flights))).toEqual(["t2", "t4", "t3", "t1"]);
+  });
+
+  // Each header sorts ascending on the first press and descending on the
+  // second; a blank reading stays last in both directions, and a tie keeps the
+  // list's own order.
+  it.each([
+    ["Aircraft · date", ["t4", "t3", "t2", "t1"], ["t1", "t2", "t4", "t3"]],
+    ["Route · operation", ["t2", "t1", "t4", "t3"], ["t4", "t3", "t1", "t2"]],
+    ["Pilot", ["t2", "t3", "t4", "t1"], ["t4", "t1", "t2", "t3"]],
+    ["Hobbs", ["t2", "t3", "t4", "t1"], ["t1", "t4", "t2", "t3"]],
+    ["Tach", ["t4", "t2", "t1", "t3"], ["t2", "t1", "t4", "t3"]],
+    ["Landings", ["t4", "t1", "t2", "t3"], ["t2", "t3", "t4", "t1"]],
+    ["Status", ["t4", "t1", "t2", "t3"], ["t3", "t2", "t4", "t1"]],
+  ])("sorts by %s, both ways", (label, ascending, descending) => {
+    setWorkspace(sample());
+    render(Flights);
+    handler(`button ${label}`)();
+    expect(order(render(Flights))).toEqual(ascending);
+    handler(`button ${label}`)();
+    expect(order(render(Flights))).toEqual(descending);
+  });
+});
+
+describe("Flights empty states and override marks", () => {
+  // Characterizes current behaviour.
+  it("titles an empty view, and says what to do for each cause", () => {
+    setWorkspace(withFlights());
+    const none = render(Flights);
+    expect(none).toContain("No flights in this view");
+    expect(none).toContain(
+      "Log your first flight to start building the aircraft record.",
+    );
+    setWorkspace(withFlights(flight("a", "2026-10-01")));
+    render(Flights);
+    handler("SearchField Search flights")("nothing like this");
+    const filtered = render(Flights);
+    expect(filtered).toContain("No flights in this view");
+    expect(filtered).not.toContain("Log your first flight");
+  });
+
+  it("marks a flight logged on a grounded aircraft on its row and card", () => {
+    const override = {
+      by: "demo-pilot",
+      name: "Jordan Lee",
+      reason: "Ferry to the shop",
+      at: Date.parse("2026-10-01T12:00:00Z"),
+      items: [
+        {
+          kind: "discrepancy" as const,
+          label: "Open discrepancy: Alternator inoperative",
+          entityUuid: "d1",
+        },
+      ],
+    };
+    setWorkspace(
+      withFlights(
+        flight("a", "2026-10-01", { dispatchOverride: override }),
+        flight("b", "2026-10-02"),
+      ),
+    );
+    const row = render(Flights);
+    expect(row.match(/Grounding overridden/g)).toHaveLength(1);
+    expect(row).toContain(
+      'title="Jordan Lee · Ferry to the shop · Open discrepancy: Alternator inoperative"',
+    );
+    ui.breakpoint = "phone";
+    const card = render(Flights);
+    expect(card).toContain("<h3>Grounding overridden</h3>");
+    expect(card).toContain("<p>Ferry to the shop</p>");
+    expect(card).toContain("Open discrepancy: Alternator inoperative");
+    expect(card.match(/<h3>Grounding overridden<\/h3>/g)).toHaveLength(1);
+  });
+
+  // Characterizes current behaviour: Correct follows the program's
+  // administration permission, not permission to fly the aircraft.
+  it("offers Correct to an administrator only, not to a person who may fly", () => {
+    const s = withFlights(flight("a", "2026-10-01"));
+    setWorkspace(asPilot(s));
+    expect(render(Flights)).not.toContain(">Correct<");
+    setWorkspace({
+      ...s,
+      user: { ...s.user, isAdmin: false, groupIds: [] },
+    });
+    expect(render(Flights)).not.toContain(">Correct<");
+    setWorkspace(s);
+    expect(render(Flights)).toContain(">Correct<");
   });
 });
 
