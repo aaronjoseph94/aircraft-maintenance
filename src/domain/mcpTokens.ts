@@ -62,7 +62,7 @@ export interface McpTokenSummary {
   lastUsedAt?: number;
 }
 
-/** What Settings → My account shows about the person's connections. */
+/** What Settings → AI shows about the person's connections. */
 export interface McpConnections {
   /** Whether a system administrator allows MCP connections. */
   enabled: boolean;

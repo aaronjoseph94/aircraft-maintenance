@@ -120,6 +120,9 @@ test("a money field refuses 45,50 instead of saving $4,550.00", async ({
 }) => {
   await page.goto("/settings");
   const section = page.getByRole("region", { name: "Default labor rate" });
+  await section
+    .getByRole("button", { name: "Change rate", exact: true })
+    .click();
   const rate = section.getByLabel("Rate per hour (USD)");
   const save = section.getByRole("button", { name: "Save", exact: true });
   await rate.fill("45,50");

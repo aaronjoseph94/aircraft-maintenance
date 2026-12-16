@@ -23,6 +23,9 @@ import {
   type AssistantToolSpec,
 } from "../src/domain/assistantTools";
 
+/** What a person is told when the provider refuses the saved key (401, 403). */
+export const PROVIDER_REFUSED_KEY_MESSAGE =
+  "The Ask AI provider refused its key. A system administrator can update it in Settings → AI.";
 /** The longest answer, thinking included, one provider call may write. */
 export const ASSISTANT_MAX_OUTPUT_TOKENS = 4096;
 /** How long one provider call may take before it is abandoned. */
@@ -153,16 +156,13 @@ export function openingMessages(
  * is never shown: it can echo the request, and so the key.
  *
  * @param status - The HTTP status, when the provider answered at all.
- * @returns A ConvexError: for 401 and 403, "The Ask AI provider refused its
- *   key. A system administrator can update it in Settings → System."; for
+ * @returns A ConvexError: for 401 and 403, PROVIDER_REFUSED_KEY_MESSAGE; for
  *   429 and any 5xx, "The Ask AI provider is busy. Try again in a minute.";
  *   otherwise "Ask AI could not reach its provider. Try again later."
  */
 export function providerFailure(status?: number): ConvexError<string> {
   if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN)
-    return new ConvexError(
-      "The Ask AI provider refused its key. A system administrator can update it in Settings → System.",
-    );
+    return new ConvexError(PROVIDER_REFUSED_KEY_MESSAGE);
   if (status === HTTP_TOO_MANY_REQUESTS || isServerError(status))
     return new ConvexError(
       "The Ask AI provider is busy. Try again in a minute.",

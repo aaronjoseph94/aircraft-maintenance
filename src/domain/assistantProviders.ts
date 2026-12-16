@@ -6,7 +6,7 @@
  *
  * Models and prices are list values as read on 6 Dec 2026 from each
  * provider's own model or price page; an administrator edits the prices in
- * Settings → System when a provider changes them. Where a price depends on
+ * Settings → AI when a provider changes them. Where a price depends on
  * the hour or the prompt's size, the table holds the peak or short-prompt
  * rate that an Ask AI question pays.
  */
