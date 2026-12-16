@@ -6,9 +6,9 @@
  *   flightFluids, auditHistory, optionLabels, retention), ./design,
  *   ./statusTone, ./DataTable, ./HistoryPager, ./ui, ./recordDates,
  *   ./AuditValues, ./Discrepancies (the report dialog), ./FlightRoute,
- *   ./StrandedWork (work from an earlier server), ./GroundingOverride, and the
- *   flight, logbook photo, paper check, chart, summary and records package
- *   components.
+ *   ./StrandedWork (work from an earlier server), ./GroundingOverride,
+ *   ./AircraftSelect, and the flight, logbook photo, paper check, chart,
+ *   summary and records package components.
  */
 import "../styles/screens/records.css";
 import { ReportDialog } from "./Discrepancies";
@@ -24,7 +24,7 @@ import { WeeklySummary } from "./AuditSummary";
 import { AuditValues } from "./AuditValues";
 import { programPermission } from "../domain/programs";
 import { optionLabel } from "../domain/optionLabels";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Airplane,
@@ -129,6 +129,7 @@ import {
   type LogbookPhotoTarget,
 } from "./LogbookPhotos";
 import { PaperCheckButton } from "./PaperCheck";
+import { AircraftSelect } from "./AircraftSelect";
 
 const FLIGHT_PHOTO_LABEL = "Add a photo of the logbook line";
 
@@ -1507,34 +1508,6 @@ function AircraftFilter({
         onChange={onChange}
       />
     </Toolbar>
-  );
-}
-
-function AircraftSelect({
-  s,
-  allLabel,
-  value,
-  onChange,
-}: {
-  s: Snapshot;
-  allLabel: string;
-  value: string;
-  onChange: (aircraftUuid: string) => void;
-}) {
-  const id = useId();
-  return (
-    <div className="rec-select">
-      <Airplane size={18} aria-hidden="true" />
-      <label htmlFor={id}>Aircraft</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{allLabel}</option>
-        {s.aircraft.map((a) => (
-          <option key={a.uuid} value={a.uuid}>
-            {a.registration}
-          </option>
-        ))}
-      </select>
-    </div>
   );
 }
 
