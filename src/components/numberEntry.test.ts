@@ -148,6 +148,19 @@ describe("the invalid mark", () => {
     expect(input.validationMessage).toBe(DECIMAL_COMMA_MESSAGE);
   });
 
+  it("stays when a deletion leaves the browser holding a lone minus sign", () => {
+    const input = guarded();
+    input.value = "-1";
+    type(input, { data: "," });
+    // Backspace inserts nothing; the browser reads "-" as bad input.
+    type(input, {});
+    input.value = "";
+    input.validity.badInput = true;
+    input.dispatchEvent(new Event("input"));
+    expect(input.validationMessage).toBe(DECIMAL_COMMA_MESSAGE);
+    expect(hasNumberEntryMark(input as unknown as HTMLInputElement)).toBe(true);
+  });
+
   it("stays when the refused comma was typed in an empty field", () => {
     const input = guarded();
     type(input, { data: "," });

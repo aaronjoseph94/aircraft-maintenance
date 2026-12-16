@@ -40,7 +40,8 @@ export function guardNumberEntry(root: Document | HTMLElement): () => void {
       event.preventDefault();
       markInvalid(input, problem);
     } else if (inserted.includes(".")) clearNumberEntryMark(input);
-    else if (input.dataset[FLAG] && input.value) accepted.set(input, inserted);
+    else if (inserted && input.dataset[FLAG] && input.value)
+      accepted.set(input, inserted);
   };
   const onInput = (event: Event) => {
     const input = numberInput(event.target);

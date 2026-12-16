@@ -74,6 +74,29 @@ test("digits added after a refused comma keep the refusal", async ({
   ).toBe(COMMA_MESSAGE);
 });
 
+test("deleting to a lone minus sign keeps the refusal, so -5 is not accepted unmarked", async ({
+  page,
+}) => {
+  await page.goto("/aircraft");
+  await page.getByRole("button", { name: "Add aircraft", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add aircraft" });
+  const adjustment = dialog.getByLabel("Total time adjustment (hours)", {
+    exact: false,
+  });
+  await adjustment.focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("-1,");
+  await expect(adjustment).toHaveAttribute("aria-invalid", "true");
+  await page.keyboard.press("Backspace");
+  await expect(adjustment).toHaveAttribute("aria-invalid", "true");
+  await page.keyboard.type("5");
+  await expect(adjustment).toHaveValue("-5");
+  await expect(adjustment).toHaveAttribute("aria-invalid", "true");
+  expect(
+    await adjustment.evaluate((i: HTMLInputElement) => i.validationMessage),
+  ).toBe(COMMA_MESSAGE);
+});
+
 test("a pasted comma or exponent is refused in a number field", async ({
   page,
 }) => {
