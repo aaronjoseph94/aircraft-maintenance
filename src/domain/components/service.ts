@@ -92,7 +92,9 @@ export function movement(
  *   before 17 December 1903. Check the year.", a past overhaul or repair of a
  *   component installed or removed after that date ("This component was
  *   installed or removed after <date>. Correct its times with Set baseline
- *   instead."), an installation state that changed, or an aircraft the caller
+ *   instead.") or whose readings were set or corrected after it ("This
+ *   component's readings were set or corrected after <date>. Correct its
+ *   times with Set baseline instead."), an installation state that changed, or an aircraft the caller
  *   may not maintain.
  */
 export function serviceComponent(
@@ -176,9 +178,10 @@ function isHistoricalService(c: ServiceAction) {
 }
 
 // Zeroing since-overhaul or since-repair time on a date before the component
-// last moved would erase the flying it did after that date. Only dates that
-// are not today in any time zone are checked, so a same-day save is never
-// refused over time-zone skew between two movement dates.
+// last moved, or had its readings verified, would erase the flying it did or
+// the reading a person set after that date. Only dates that are not today in
+// any time zone are checked, so a same-day save is never refused over
+// time-zone skew between two movement dates.
 function assertNotMovedSince(
   s: Snapshot,
   existing: Component,
@@ -186,16 +189,19 @@ function assertNotMovedSince(
   now: number,
 ) {
   if (!isHistoricalService(c) || isLocalToday(c.date, now)) return;
-  const moved = (s.management ?? []).some(
-    (r) =>
+  const later = (s.management ?? []).filter(
+    (r): r is ComponentMovement =>
       r.kind === "componentMovement" &&
       r.componentUuid === existing.uuid &&
-      (r.action === "INSTALL" || r.action === "REMOVE") &&
       r.date > c.date,
   );
-  if (moved)
+  if (later.some((m) => m.action === "INSTALL" || m.action === "REMOVE"))
     throw new Rejection(
       `This component was installed or removed after ${c.date}. Correct its times with Set baseline instead.`,
+    );
+  if (later.some((m) => m.action === "BASELINE" || m.action === "CORRECTION"))
+    throw new Rejection(
+      `This component's readings were set or corrected after ${c.date}. Correct its times with Set baseline instead.`,
     );
 }
 

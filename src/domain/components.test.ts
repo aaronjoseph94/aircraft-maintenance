@@ -1256,7 +1256,7 @@ describe("overhaul or repair of a component that moved after the service date", 
   const SERVICE_DATE = "2026-09-01";
   const MESSAGE = `This component was installed or removed after ${SERVICE_DATE}. Correct its times with Set baseline instead.`;
   const withMovement = (
-    action: "INSTALL" | "REMOVE" | "OVERHAUL" | "BASELINE",
+    action: "INSTALL" | "REMOVE" | "OVERHAUL" | "BASELINE" | "CORRECTION",
     date: string,
     componentUuid = "component",
   ) => {
@@ -1288,14 +1288,28 @@ describe("overhaul or repair of a component that moved after the service date", 
     for (const date of [SERVICE_DATE, "2026-08-31"])
       expect(repairOn(withMovement("REMOVE", date)).timeSinceRepair).toBe(0);
   });
-  it.each(["OVERHAUL", "BASELINE"] as const)(
-    "ignores a later %s entry, which does not move the component",
+  it.each(["BASELINE", "CORRECTION"] as const)(
+    "refuses when a %s of the component is dated after the date",
     (action) => {
-      expect(repairOn(withMovement(action, "2026-09-02")).timeSinceRepair).toBe(
-        0,
+      expect(() => repairOn(withMovement(action, "2026-09-02"))).toThrow(
+        new Rejection(
+          `This component's readings were set or corrected after ${SERVICE_DATE}. Correct its times with Set baseline instead.`,
+        ),
       );
     },
   );
+  it.each(["BASELINE", "CORRECTION"] as const)(
+    "allows a %s on the date or before it",
+    (action) => {
+      for (const date of [SERVICE_DATE, "2026-08-31"])
+        expect(repairOn(withMovement(action, date)).timeSinceRepair).toBe(0);
+    },
+  );
+  it("ignores a later OVERHAUL entry, which does not move the component", () => {
+    expect(
+      repairOn(withMovement("OVERHAUL", "2026-09-02")).timeSinceRepair,
+    ).toBe(0);
+  });
   it("ignores another component's movements", () => {
     const s = withMovement("INSTALL", "2026-09-02", "another");
     expect(repairOn(s).timeSinceRepair).toBe(0);

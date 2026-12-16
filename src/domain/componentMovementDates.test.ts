@@ -206,4 +206,41 @@ describe("a shop overhaul or repair with a past service date", () => {
     );
     expect(movements(s)).toEqual([moved]);
   });
+  it("refuses a date before a baseline that verified the readings, saving nothing", () => {
+    const { s, engine } = inventoryEngine();
+    applyManagement(
+      s,
+      {
+        ...common(engine),
+        action: "component.baseline",
+        installedSeconds: engine.installedSeconds,
+        installedCycles: engine.installedCycles,
+        timeSinceNew: 300 * 3600,
+        timeSinceOverhaul: 200 * 3600,
+        timeSinceRepair: engine.timeSinceRepair,
+        cyclesSinceNew: engine.cyclesSinceNew,
+        serviceDaysBase: engine.serviceDaysBase,
+        date: USER_TODAY,
+      },
+      NOW,
+    );
+    const before = structuredClone(s.management);
+    const auditRows = s.audit.length;
+    const stored = (s.management ?? []).find((r) => r.uuid === "engine");
+    expect(() =>
+      applyManagement(
+        s,
+        serviceCommand(
+          { ...engine, version: stored!.version },
+          "overhaul",
+          "2026-06-01",
+        ),
+        NOW,
+      ),
+    ).toThrow(
+      "This component's readings were set or corrected after 2026-06-01. Correct its times with Set baseline instead.",
+    );
+    expect(s.management).toEqual(before);
+    expect(s.audit).toHaveLength(auditRows);
+  });
 });
