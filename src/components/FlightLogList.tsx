@@ -312,13 +312,7 @@ function FlightRow({ log, flight: f }: FlightProps) {
       <td className="rec-fluids">
         <FluidSummary log={log} flight={f} aircraft={aircraft} />
       </td>
-      <td className="rec-photos">
-        <LogbookPhotoStrip
-          target={photoTarget(f)}
-          label={FLIGHT_PHOTO_LABEL}
-          compact
-        />
-      </td>
+      <PhotoCell flight={f} />
       <td className={statusClass(log)}>
         <FlightStatus flight={f} />
       </td>
@@ -349,6 +343,18 @@ function AircraftCell({
       {f.dispatchOverride && (
         <GroundingOverridePill override={f.dispatchOverride} />
       )}
+    </td>
+  );
+}
+
+function PhotoCell({ flight: f }: { flight: Flight }) {
+  return (
+    <td className="rec-photos">
+      <LogbookPhotoStrip
+        target={photoTarget(f)}
+        label={FLIGHT_PHOTO_LABEL}
+        compact
+      />
     </td>
   );
 }

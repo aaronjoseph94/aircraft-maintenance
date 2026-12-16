@@ -130,19 +130,7 @@ function LogbookPhotoControl({
       >
         <Camera size={18} aria-hidden="true" />
         {compact ? <span className="sr-only">{text}</span> : text}
-        <input
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="lp-input"
-          disabled={busy}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            // Cleared so choosing the same file again still fires onChange.
-            e.target.value = "";
-            void attach(file);
-          }}
-        />
+        <PhotoFileInput busy={busy} onFile={attach} />
       </label>
       {message && (
         <small role="status" className="lp-status">
@@ -155,6 +143,30 @@ function LogbookPhotoControl({
         </small>
       )}
     </div>
+  );
+}
+
+function PhotoFileInput({
+  busy,
+  onFile,
+}: {
+  busy: boolean;
+  onFile: (file: File | undefined) => Promise<void>;
+}) {
+  return (
+    <input
+      type="file"
+      accept="image/*"
+      capture="environment"
+      className="lp-input"
+      disabled={busy}
+      onChange={(e) => {
+        const file = e.target.files?.[0];
+        // Cleared so choosing the same file again still fires onChange.
+        e.target.value = "";
+        void onFile(file);
+      }}
+    />
   );
 }
 
