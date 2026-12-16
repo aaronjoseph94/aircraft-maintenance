@@ -20,13 +20,16 @@ const FLAG = "numberEntryProblem";
  * with a comma or an "e" is refused and the field is marked invalid with the
  * reason (the browser shows it beside the field and will not submit the
  * form). The mark stays, so digits typed after the refused comma cannot slip
- * through as a larger number; it clears when the user types a decimal point
- * or empties the field.
+ * through as a larger number; it clears when the user types a decimal point,
+ * empties the field, or replaces its whole value with accepted text.
  *
  * @param root - The document, or a part of it, to watch.
  * @returns A function that stops watching.
  */
 export function guardNumberEntry(root: Document | HTMLElement): () => void {
+  // Text accepted into a marked, non-empty field, until its input event
+  // shows whether it replaced the value or was added to the refused digits.
+  const accepted = new WeakMap<HTMLInputElement, string>();
   const onBeforeInput = (event: Event) => {
     const input = numberInput(event.target);
     if (!input || !(event instanceof InputEvent)) return;
@@ -37,10 +40,16 @@ export function guardNumberEntry(root: Document | HTMLElement): () => void {
       event.preventDefault();
       markInvalid(input, problem);
     } else if (inserted.includes(".")) clearNumberEntryMark(input);
+    else if (inserted && input.dataset[FLAG] && input.value)
+      accepted.set(input, inserted);
   };
   const onInput = (event: Event) => {
     const input = numberInput(event.target);
-    if (input?.value === "" && !input.validity.badInput)
+    if (!input) return;
+    // The browser has applied the text: only a replaced value equals it.
+    const replaced = accepted.get(input) === input.value;
+    accepted.delete(input);
+    if (replaced || (input.value === "" && !input.validity.badInput))
       clearNumberEntryMark(input);
   };
   root.addEventListener("beforeinput", onBeforeInput, true);

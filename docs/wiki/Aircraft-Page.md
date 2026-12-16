@@ -55,9 +55,11 @@ connection.
 **Example:** after a flight in N206DF, a mechanic imports the engine monitor file
 to see whether any cylinder ran hot.
 
-1. On the aircraft's row, choose **Engine trends**, then the **Engine monitor CSV**: a JPI EDM CSV export, or a Garmin
-   G1000/G3X data log from the SD card (up to 7 MiB).
-2. Choose **Preview summary**, check it, then **Save engine summary**.
+1. On the aircraft's row, choose **Engine trends**, then **Import engine monitor CSV** and pick the file: a JPI EDM
+   CSV export, or a Garmin G1000/G3X data log from the SD card (up to 7 MiB). Only a summary of each file is kept;
+   the raw samples are not stored.
+2. Check the **Engine summary to save**, then choose **Save engine summary** under it. Nothing is stored until then;
+   picking another file replaces the summary, and Escape asks before it discards one you have not saved.
 
 | Flag                         | Limit                                                    |
 | ---------------------------- | -------------------------------------------------------- |
@@ -65,7 +67,10 @@ to see whether any cylinder ran hot.
 | Cruise oil pressure          | **Minimum cruise oil pressure (psi)**, 25 unless changed |
 | CHT spread between cylinders | 50 °F, fixed                                             |
 
-Importing, removing an import and **Save limits** need maintenance permission.
+**Flagged imports** lists the imports outside a limit, and shows only when there is one. The two limits that can
+change are under **Limits**, with their own **Save limits**.
+
+Importing, removing an import and saving limits need maintenance permission.
 A file can be imported once, and an aircraft keeps up to 1,000 imports.
 
 ## Time source and total time

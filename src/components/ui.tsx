@@ -1,6 +1,7 @@
 /**
  * Responsibility: Shared building blocks for forms and pages: the modal, the
- *   async form and delete button, revealing a refused save, labelled fields,
+ *   async form (with the rule for its submit button's accessible name) and
+ *   delete button, revealing a refused save, labelled fields,
  *   empty states, page titles, safe links, file and blank-CSV downloads, and
  *   the text shown for an error.
  * Layer: UI. Shared components; no Convex imports.
@@ -130,6 +131,13 @@ export function DeleteFileButton({
  * @param props.onChange - Receives the form data after every change.
  * @param props.onClose - Adds a Close button, disabled only while submitting.
  * @param props.submitLabel - Defaults to "Save".
+ * @param props.submitName - The submit button's accessible name, for a form
+ *   beside another with the same label. It must start with the label (see
+ *   {@link submitNameFits}) so speech input still finds the button by what it
+ *   shows; a name that does not is ignored, and the button is named by its
+ *   label.
+ * @param props.secondarySubmit - Draws the submit button as a plain button,
+ *   for a form beside its window's main action.
  * @param props.clearErrorOn - A value that changes when something else on the
  *   screen succeeds (a sibling form saved, a vendor was added); the error is
  *   stale by then and goes away.
@@ -142,6 +150,8 @@ export function AsyncForm({
   onChange,
   children,
   submitLabel = "Save",
+  submitName,
+  secondarySubmit = false,
   disabled = false,
   clearErrorOn,
 }: {
@@ -150,6 +160,8 @@ export function AsyncForm({
   onChange?: (data: FormData) => void;
   children: ReactNode;
   submitLabel?: string;
+  submitName?: string;
+  secondarySubmit?: boolean;
   disabled?: boolean;
   clearErrorOn?: string | number;
 }) {
@@ -174,10 +186,29 @@ export function AsyncForm({
         busy={busy}
         disabled={disabled}
         submitLabel={submitLabel}
+        submitName={fittingName(submitLabel, submitName)}
+        secondary={secondarySubmit}
         onClose={onClose}
       />
     </form>
   );
+}
+
+/**
+ * Whether a button's accessible name keeps its visible label as its start, as
+ * WCAG 2.5.3 (Label in Name) asks, so a person who says "Save" to speech input
+ * reaches a button named "Save limits".
+ *
+ * @param label - The text the button shows.
+ * @param name - The accessible name it is given.
+ * @returns True when the name is the label, or the label followed by a space
+ *   or punctuation and more words; the comparison ignores case.
+ */
+export function submitNameFits(label: string, name: string): boolean {
+  const shown = label.trim().toLowerCase();
+  const spoken = name.trim().toLowerCase();
+  if (!shown || !spoken.startsWith(shown)) return false;
+  return !/[\p{L}\p{N}]/u.test(spoken.charAt(shown.length));
 }
 
 /**
@@ -363,16 +394,24 @@ function FormFooter({
   busy,
   disabled,
   submitLabel,
+  submitName,
+  secondary,
   onClose,
 }: {
   busy: boolean;
   disabled: boolean;
   submitLabel: string;
+  submitName?: string;
+  secondary: boolean;
   onClose?: () => void;
 }) {
   return (
     <div className="form-footer">
-      <button className="button primary" disabled={busy || disabled}>
+      <button
+        className={secondary ? "button" : "button primary"}
+        disabled={busy || disabled}
+        aria-label={submitName}
+      >
         {busy && <CircleNotch className="spin" size={16} aria-hidden="true" />}{" "}
         {submitLabel}
       </button>
@@ -388,6 +427,14 @@ function FormFooter({
       )}
     </div>
   );
+}
+
+// A name that hides the label is dropped rather than shipped: nothing on
+// screen shows an accessible name, so a misfit would go unseen. The test over
+// src reads every literal submitName beside a literal label and fails an
+// expression it cannot compare; a name built at run time is not checked.
+function fittingName(label: string, name: string | undefined) {
+  return name !== undefined && submitNameFits(label, name) ? name : undefined;
 }
 
 function useProgramSubmit(onSubmit: (data: FormData) => Promise<void>) {
