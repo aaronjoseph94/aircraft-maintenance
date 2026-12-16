@@ -14,6 +14,8 @@ import {
   ACCENT_PALETTES,
   contrastRatio,
   hueSaturation,
+  ROW_HOVER_MAX_CONTRAST,
+  ROW_HOVER_MIN_CONTRAST,
   type DarkAccentPalette,
   type LightAccentPalette,
 } from "./accentPalettes";
@@ -60,10 +62,6 @@ const DARK_TOKENS: Record<keyof DarkAccentPalette, string> = {
   bandEnd: "--band-end",
 };
 const css = readFileSync("src/styles/tokens.css", "utf8");
-// A hover is a hint, not a state: the wash stays within this ratio of the
-// card, and above the floor so a later edit cannot make it invisible.
-const ROW_HOVER_MAX_CONTRAST = 1.045;
-const ROW_HOVER_MIN_CONTRAST = 1.02;
 
 describe("contrastRatio", () => {
   it("gives WCAG's ratio, the same either way round", () => {
@@ -159,15 +157,6 @@ describe.each(ACCENT_PRESETS)("the %s preset", (id) => {
     expect(
       declared(`.dark[data-accent="${id}"],\n.dark [data-accent="${id}"]`),
     ).toEqual(tokensOf(ACCENT_PALETTES[id].dark, DARK_TOKENS));
-  });
-});
-
-describe("the dark row hover", () => {
-  it("stays within 1.045:1 of the dark card, and visible", () => {
-    const dark = declared(":root.dark,\n.dark");
-    const ratio = contrastRatio(dark["--row-hover-bg"], dark["--surface"]);
-    expect(ratio).toBeLessThanOrEqual(ROW_HOVER_MAX_CONTRAST);
-    expect(ratio).toBeGreaterThan(ROW_HOVER_MIN_CONTRAST);
   });
 });
 

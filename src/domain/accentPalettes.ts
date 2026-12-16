@@ -5,8 +5,7 @@
  * Dependencies: ./branding (AccentId).
  *
  * src/styles/tokens.css holds the same values as CSS custom properties; a
- * test keeps the two equal. A row's hover wash stays within 1.045:1 of the
- * card, so it reads as a hint and never as a selected row. The accent is used in the app only, never in
+ * test keeps the two equal. The accent is used in the app only, never in
  * PDFs, email or the manifest's theme_color.
  */
 import type { AccentId } from "./branding";
@@ -55,14 +54,27 @@ export interface DarkAccentPalette extends AccentPalette {
 }
 
 /**
+ * The most a row's hover wash may differ from the card (WCAG ratio). A hover
+ * is a hint, not a state: a darker wash reads as a selected row.
+ */
+export const ROW_HOVER_MAX_CONTRAST = 1.045;
+
+/**
+ * The least a row's hover wash may differ from the card, so a later edit
+ * cannot make the hover invisible.
+ */
+export const ROW_HOVER_MIN_CONTRAST = 1.02;
+
+/**
  * Every preset's palettes. Cobalt is the default: the Sky blue, equal to
  * `:root` and `.dark`. Each meets 4.5:1 for text (white on the fill and
  * along the header band, ink and accent on the page, the card and the
  * inset, ink and muted text on the soft wash) and 3:1 for the fill and the
- * chart series on those surfaces, in both themes, and keeps a hue of
- * 200–330° so green, gold and red mean status only. Each dark fill has its
- * own lighter shade, because the light one is too dark to mark a control on
- * the black page.
+ * chart series on those surfaces, in both themes, keeps a hue of
+ * 200–330° so green, gold and red mean status only, and keeps its row hover
+ * wash within {@link ROW_HOVER_MAX_CONTRAST} of the card. Each dark fill has
+ * its own lighter shade, because the light one is too dark to mark a control
+ * on the black page.
  */
 export const ACCENT_PALETTES: Readonly<
   Record<AccentId, { light: LightAccentPalette; dark: DarkAccentPalette }>

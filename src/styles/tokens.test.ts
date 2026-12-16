@@ -4,15 +4,21 @@
  *   it is drawn on, white text and the focus ring on the header band, a dark
  *   value for every colour, no brown, orange or cream in the light, dark
  *   or printed palette tokens (translucent ones as painted on the page), and
- *   a browser bar that matches the band.
+ *   a browser bar that matches the band, and a hovered row that stays within
+ *   the hover limits of the card.
  * Layer: Test. Vitest suite; reads the stylesheets and the page, never writes.
  * Dependencies: src/styles/tokens.css, src/components/planning.css (print
- *   palette), index.html, node:fs, node:path.
+ *   palette), index.html, src/domain/accentPalettes.ts (hover limits),
+ *   node:fs, node:path.
  */
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+  ROW_HOVER_MAX_CONTRAST,
+  ROW_HOVER_MIN_CONTRAST,
+} from "../domain/accentPalettes";
 
 type Palette = Map<string, string>;
 type Pair = [front: string, back: string];
@@ -199,11 +205,6 @@ describe.each(THEMES)("the %s palette", (_name, palette) => {
     expect(below(palette, pairs, UI_MIN_CONTRAST)).toEqual([]);
   });
 });
-
-// A hover is a hint, not a state: within this ratio of the card, and above
-// the floor so a later edit cannot make it invisible.
-const ROW_HOVER_MAX_CONTRAST = 1.045;
-const ROW_HOVER_MIN_CONTRAST = 1.02;
 
 describe.each([
   ["light", light],
