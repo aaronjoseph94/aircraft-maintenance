@@ -272,7 +272,7 @@ function SettingsFields(props: {
       )}
       <NumberFields
         numbers={numbers}
-        showPrices={showsPrices(saved, edit.entries)}
+        showPrices={edit.pricesShown}
         onChange={edit.setNumber}
       />
     </fieldset>
@@ -594,27 +594,35 @@ function useRun(fallback: string, onStale: (message: string) => void) {
 }
 
 // The form's entries, and the refusal its last submit gave: a refusal per
-// keystroke would be read out on every character.
+// keystroke would be read out on every character. The price fields, once they
+// have appeared, stay until the change is saved (the form is then keyed anew),
+// so a price being typed never disappears under the person typing it.
 function useEntries(saved: Settings) {
   const [entries, setEntries] = useState<Entries>(() => ({
     fields: saved,
     numbers: numbersOf(saved),
   }));
   const [problem, setProblem] = useState("");
+  const [shown, setShown] = useState(false);
+  const apply = (next: Entries) => {
+    setEntries(next);
+    if (showsPrices(saved, next)) setShown(true);
+  };
   return {
     entries,
     problem,
+    pricesShown: shown || showsPrices(saved, entries),
     refuse: setProblem,
     change: (part: Partial<Settings>) =>
-      setEntries({ ...entries, fields: { ...entries.fields, ...part } }),
+      apply({ ...entries, fields: { ...entries.fields, ...part } }),
     setNumber: (field: NumberField, value: string) =>
-      setEntries({
+      apply({
         ...entries,
         numbers: { ...entries.numbers, [field]: value },
       }),
     setProvider: (provider: AssistantProvider) =>
-      setEntries(chooseProvider(entries, provider)),
-    setModel: (model: string) => setEntries(chooseModel(entries, model)),
+      apply(chooseProvider(entries, provider)),
+    setModel: (model: string) => apply(chooseModel(entries, model)),
   };
 }
 

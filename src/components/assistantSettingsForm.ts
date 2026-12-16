@@ -130,8 +130,9 @@ export function chooseModel(
  * Whether the price fields are shown. A listed model at its list price is
  * saved without showing them; they appear for a model the provider does not
  * list, or for prices that are not the list price, saved or typed. So a price
- * the administrator cannot see is never one that was typed or saved by hand,
- * and fields that appeared stay until the change is saved.
+ * the administrator cannot see is never one that was typed or saved by hand.
+ * This is the rule for the entries as they are now; the form keeps the fields
+ * once they have appeared, until the change is saved.
  *
  * @param saved - The settings in force.
  * @param entries - What the form holds.

@@ -375,6 +375,31 @@ describe("the price fields", () => {
     ).not.toContain(PRICE_LABEL);
   });
 
+  it("stay once they have appeared, until the change is saved, showing what will be sent", async () => {
+    render(status());
+    choose("model", "a-model-the-list-lacks");
+    choose("inputUsdPerMillion", "7");
+    choose("model", listed.id);
+    const html = render();
+    expect(html).toContain(PRICE_LABEL);
+    expect(valueOf(html, "inputUsdPerMillion")).toBe(
+      String(listed.prices.inputUsdPerMillion),
+    );
+    await submit("Ask AI settings");
+    expect(backend.saveAssistantSettings).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ model: listed.id, ...listed.prices }),
+    );
+  });
+
+  it("send exactly what was stored when a custom saved price is saved untouched", async () => {
+    const saved = { ...DEFAULT_ASSISTANT_SETTINGS, ...custom, version: 2 };
+    render(status({ settings: saved }));
+    await submit("Ask AI settings");
+    expect(backend.saveAssistantSettings).toHaveBeenCalledExactlyOnceWith(
+      saved,
+    );
+  });
+
   it("show a price typed by hand and send exactly it", async () => {
     render(status());
     choose("model", "a-model-the-list-lacks");
