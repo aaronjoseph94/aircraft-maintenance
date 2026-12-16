@@ -425,7 +425,7 @@ describe("a refusal", () => {
   it.each([
     "You've asked Ask AI 20 questions this hour. Try again later.",
     "This month's Ask AI budget is used up; it resets on 1 January.",
-    "The Ask AI provider refused its key. A system administrator can update it in Settings → System.",
+    "The Ask AI provider refused its key. A system administrator can update it in Settings → AI.",
   ])("shows %s as written, in an alert", (message) => {
     scene.reply = { state: "failed", message };
     const html = panel();
