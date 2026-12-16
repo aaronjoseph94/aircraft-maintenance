@@ -49,8 +49,6 @@ history.
 
 ## Board view
 
-![The board view: fleet tiles and aircraft](images/board-view.png)
-
 1. Open **Board view**. It opens on **Fleet summary**.
 2. Check the tiles: Airworthy, Due soon, Setup incomplete, Grounded and
    Overdue items.

@@ -177,21 +177,6 @@
     ]
   },
   {
-    "file": "docs/wiki/images/board-view.png",
-    "route": "/board",
-    "viewport": {
-      "width": 1280,
-      "height": 800
-    },
-    "actions": [
-      {
-        "do": "wait",
-        "role": "heading",
-        "name": "Fleet summary"
-      }
-    ]
-  },
-  {
     "file": "docs/wiki/images/flight-log.png",
     "route": "/flights",
     "viewport": {
