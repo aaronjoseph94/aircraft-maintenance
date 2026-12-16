@@ -22,6 +22,7 @@ type Deletion = ReturnType<typeof useGroupDeletion>;
  * @param props.group - The group to delete.
  * @param props.onDeleting - Called with the group's id when the person
  *   confirms, before the deletion is sent, so the list can keep focus.
+ * @param props.onDeleteFailed - Called when the server refuses the deletion.
  * @returns The button, and the confirmation dialog while open. Deleting sends
  *   the plan back, so the server refuses if the group or its members changed
  *   after the preview.
@@ -29,12 +30,14 @@ type Deletion = ReturnType<typeof useGroupDeletion>;
 export function DeleteGroupButton({
   group,
   onDeleting,
+  onDeleteFailed,
 }: {
   group: Group;
   onDeleting?: (id: string) => void;
+  onDeleteFailed?: () => void;
 }) {
   const { online, connected } = useWorkspace();
-  const deletion = useGroupDeletion(group, onDeleting);
+  const deletion = useGroupDeletion(group, onDeleting, onDeleteFailed);
   return (
     <>
       <button
@@ -54,7 +57,11 @@ export function DeleteGroupButton({
   );
 }
 
-function useGroupDeletion(group: Group, onDeleting?: (id: string) => void) {
+function useGroupDeletion(
+  group: Group,
+  onDeleting?: (id: string) => void,
+  onDeleteFailed?: () => void,
+) {
   const { backend } = useWorkspace();
   const [isOpen, setOpen] = useState(false);
   const [plan, setPlan] = useState<GroupDeletionPlan>();
@@ -71,7 +78,13 @@ function useGroupDeletion(group: Group, onDeleting?: (id: string) => void) {
   }
   async function remove(confirmed: GroupDeletionPlan) {
     onDeleting?.(group.id);
-    await backend!.deleteGroup(group.id, confirmed.expected);
+    try {
+      await backend!.deleteGroup(group.id, confirmed.expected);
+    } catch (error) {
+      // Refused: the group stays, so focus has nowhere new to go.
+      onDeleteFailed?.();
+      throw error;
+    }
     setOpen(false);
   }
   return { isOpen, plan, error, open, remove, close: () => setOpen(false) };

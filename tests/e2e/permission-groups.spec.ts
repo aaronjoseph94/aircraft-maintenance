@@ -247,10 +247,12 @@ test("focus moves to the next group, then to the heading, as groups are deleted"
   await groupsTab(page);
   const cards = page.locator(".adm-group");
   expect(await cards.count()).toBeGreaterThan(1);
-  const status = page.getByRole("status").filter({ hasText: /deleted/ });
+  const status = page.locator("#group-deleted-announcer");
   while ((await cards.count()) > 1) {
+    const name = await cards.first().locator(".adm-group-name").innerText();
     await deleteFirstGroup(page);
-    await expect(status).toHaveText("Permission group deleted.");
+    // Each deletion is announced, by the group's name, so no two are alike.
+    await expect(status).toHaveText(`Permission group ${name} deleted.`);
     const focused = await page.evaluate(() => {
       const el = document.activeElement;
       return {
@@ -260,9 +262,12 @@ test("focus moves to the next group, then to the heading, as groups are deleted"
     });
     expect(focused).toEqual({ tag: "BUTTON", inCard: true });
   }
+  const last = await cards.first().locator(".adm-group-name").innerText();
   await deleteFirstGroup(page);
   await expect(cards).toHaveCount(0);
-  // The page's heading takes focus, so the person is not left on the body.
+  // The page's heading takes focus, so the person is not left on the body,
+  // and the last deletion is announced although the list is gone.
+  await expect(status).toHaveText(`Permission group ${last} deleted.`);
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -270,6 +275,57 @@ test("focus moves to the next group, then to the heading, as groups are deleted"
       ),
     )
     .toBe(true);
+});
+
+// A deletion the server refuses (its members changed since the preview)
+// keeps the group, moves no focus and announces nothing.
+test("a refused deletion keeps the group, the focus and the silence", async ({
+  page,
+}) => {
+  await openAdmin(page);
+  await groupsTab(page);
+  const card = page.locator(".adm-group").first();
+  const name = await card.locator(".adm-group-name").innerText();
+  await card.getByRole("button", { name: "Delete group", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(name);
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("mr-v1");
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+    const tx = db.transaction("snapshots", "readwrite");
+    const cursor = tx.objectStore("snapshots").openCursor();
+    cursor.onsuccess = () => {
+      const entry = cursor.result;
+      if (!entry) return;
+      const s = entry.value;
+      const group = s.groups[0];
+      s.members.push({
+        id: "late-member",
+        name: "Late Member",
+        email: "late@example.test",
+        isAdmin: false,
+        active: true,
+        groupIds: [group.id],
+      });
+      entry.update(s);
+      entry.continue();
+    };
+    await new Promise<void>((resolve) => (tx.oncomplete = () => resolve()));
+    db.close();
+  });
+  await dialog
+    .getByRole("button", { name: "Delete permission group", exact: true })
+    .click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.locator(".adm-group").filter({ hasText: name }),
+  ).toHaveCount(1);
+  await expect(page.locator("#group-deleted-announcer")).toHaveCount(0);
 });
 
 async function deleteFirstGroup(page: Page) {

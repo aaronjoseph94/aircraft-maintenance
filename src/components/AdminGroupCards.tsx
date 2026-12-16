@@ -9,7 +9,7 @@
  *   groupAircraft, model), ./DataTable, ./DeleteGroupButton, ./design,
  *   src/styles/screens/admin.css.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { FolderLock } from "@phosphor-icons/react";
 import {
   activeGroupMembers,
@@ -73,7 +73,7 @@ export function GroupCards({
   label?: string;
 } & CardContext) {
   const paged = usePagedList(groups);
-  const { rootRef, announcement, onDeleting } = useFocusAfterDeletion(
+  const { rootRef, onDeleting, onDeleteFailed } = useFocusAfterDeletion(
     paged.items,
   );
   return (
@@ -83,9 +83,6 @@ export function GroupCards({
       role={label ? "region" : undefined}
       aria-label={label}
     >
-      <p className="sr-only" role="status">
-        {announcement}
-      </p>
       <div key={paged.motionKey} className="dt-body">
         {paged.items.map((group) => (
           <GroupCard
@@ -93,6 +90,7 @@ export function GroupCards({
             group={group}
             members={activeGroupMembers(group, members)}
             onDeleting={onDeleting}
+            onDeleteFailed={onDeleteFailed}
             {...card}
           />
         ))}
@@ -116,10 +114,11 @@ type CardProps = CardContext & {
   group: Group;
   members: Member[];
   onDeleting: (id: string) => void;
+  onDeleteFailed: () => void;
 };
 
 function GroupCard(props: CardProps) {
-  const { group, enabled, onEdit, onDeleting } = props;
+  const { group, enabled, onEdit, onDeleting, onDeleteFailed } = props;
   return (
     <article className="adm-group list-row">
       <GroupSummary {...props} />
@@ -133,7 +132,11 @@ function GroupCard(props: CardProps) {
             Edit group
           </button>
         )}
-        <DeleteGroupButton group={group} onDeleting={onDeleting} />
+        <DeleteGroupButton
+          group={group}
+          onDeleting={onDeleting}
+          onDeleteFailed={onDeleteFailed}
+        />
       </div>
     </article>
   );
@@ -211,11 +214,13 @@ function memberNames(members: Member[]): string {
   return `${members.length} active: ${named}${more > 0 ? ` and ${more} more` : ""}`;
 }
 
-const DELETED_MESSAGE = "Permission group deleted.";
+const ANNOUNCER_ID = "group-deleted-announcer";
+const ANNOUNCE_DELAY_MS = 50;
 
 /** Where focus was when a group was confirmed for deletion. */
 type PendingDeletion = {
   id: string;
+  name: string;
   index: number;
   heading: HTMLElement | null;
 };
@@ -223,34 +228,57 @@ type PendingDeletion = {
 // Deleting removes the card that held focus, which would leave it on the
 // page's body. Focus moves to the control of the card that takes its place,
 // or to the section's heading when no card is left (the list is gone by then,
-// so that is done as it unmounts), and the status line says what happened.
+// so that is done as it unmounts), and a status line says which group went.
 function useFocusAfterDeletion(items: readonly Group[]) {
   const rootRef = useRef<HTMLDivElement>(null);
   const pending = useRef<PendingDeletion | null>(null);
-  const [announcement, setAnnouncement] = useState("");
   useEffect(() => {
     const p = pending.current;
     if (!p || items.some((g) => g.id === p.id)) return;
     pending.current = null;
     focusCardAt(rootRef.current, p);
-    setAnnouncement(DELETED_MESSAGE);
+    announce(`Permission group ${p.name} deleted.`);
   }, [items]);
   useEffect(
     () => () => {
-      if (pending.current) focusHeading(pending.current.heading);
+      const p = pending.current;
+      if (!p) return;
+      focusHeading(p.heading);
+      announce(`Permission group ${p.name} deleted.`);
     },
     [],
   );
   function onDeleting(id: string) {
+    const index = items.findIndex((g) => g.id === id);
     pending.current = {
       id,
-      index: items.findIndex((g) => g.id === id),
+      name: items[index]?.name ?? "",
+      index,
       heading: headingOf(rootRef.current),
     };
   }
-  return { rootRef, announcement, onDeleting };
+  return {
+    rootRef,
+    onDeleting,
+    onDeleteFailed: () => (pending.current = null),
+  };
 }
 
+// The status line lives on the page, not in the list: the list unmounts when
+// its last card is deleted, and an unchanged line is not read again, so it is
+// emptied first and set a moment later.
+function announce(text: string) {
+  let line = document.getElementById(ANNOUNCER_ID);
+  if (!line) {
+    line = document.createElement("p");
+    line.id = ANNOUNCER_ID;
+    line.className = "sr-only";
+    line.setAttribute("role", "status");
+    document.body.append(line);
+  }
+  line.textContent = "";
+  window.setTimeout(() => (line.textContent = text), ANNOUNCE_DELAY_MS);
+}
 function focusCardAt(root: HTMLElement | null, p: PendingDeletion) {
   const cards = root?.querySelectorAll<HTMLElement>("article.adm-group");
   const card = cards?.[Math.min(p.index, cards.length - 1)];
