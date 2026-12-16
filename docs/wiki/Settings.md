@@ -74,9 +74,11 @@ These settings stay on this device and do not follow your account.
 
 Everyone has **AI tool connections (MCP)** here for their own tokens. System
 administrators also see **Ask AI** and **MCP connections** above it, in this
-order. An account that has no connections to manage, such as an owner's, is
-not offered the section. Links to `/settings#ask-ai`, `#mcp-connections` and
-`#ai-tool-connections` open it.
+order. Links to `/settings#ask-ai`, `#mcp-connections` and
+`#ai-tool-connections` open the section, and the section list marks it
+current, for everyone: a person who is not an administrator has no Ask AI or
+MCP block, so those links take them to the section itself. Owners and board
+members have no Settings page.
 
 ### Ask AI
 
@@ -92,16 +94,16 @@ the UTC calendar month. Once spend reaches 80% of the cap, the panel adds
 "80% of this month's Ask AI budget is used." At the cap, questions are
 refused until the 1st.
 
-| Control                                                            | Does                                                                                                                                                                                                                      |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Ask AI on**                                                      | Switches asking on or off for everyone                                                                                                                                                                                    |
-| **Provider**                                                       | **Anthropic**, **OpenAI**, **Groq**, **OpenRouter**, **Google Gemini**, **Mistral**, **DeepSeek**, **xAI** or **Other (OpenAI-compatible)**. Choosing one fills in its default model and list prices                      |
-| **Model**                                                          | Chosen from the provider's list; choosing one fills in its list prices. A saved model the list lacks stays selected. Typed for **Other (OpenAI-compatible)**                                                              |
-| **API address**                                                    | For **Other (OpenAI-compatible)** only: the API root, starting with https://. Questions and record details go to this address, so use only a provider your organization has an agreement with                             |
-| **Monthly cap (US dollars)**                                       | The most questions may cost in a month, from $0 to $200, in whole cents. $25 until you change it                                                                                                                          |
-| **Input $ per million tokens** and **Output $ per million tokens** | Shown only for a model the provider's list lacks, or when the saved prices differ from the list price; otherwise the list prices are saved without being shown. Each question is counted at these prices when it is asked |
-| **Save Ask AI settings**                                           | Saves all of the above: "Ask AI settings saved."                                                                                                                                                                          |
-| **Update…** beside the key                                         | Opens **Update Ask AI key**: enter the **New API key** and choose **Save key** ("Ask AI key saved."). The key shows **Key saved** or **No key**                                                                           |
+| Control                                                            | Does                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ask AI on**                                                      | Switches asking on or off for everyone                                                                                                                                                                                                                               |
+| **Provider**                                                       | **Anthropic**, **OpenAI**, **Groq**, **OpenRouter**, **Google Gemini**, **Mistral**, **DeepSeek**, **xAI** or **Other (OpenAI-compatible)**. Choosing one fills in its default model and list prices                                                                 |
+| **Model**                                                          | Chosen from the provider's list; choosing one fills in its list prices. A saved model the list lacks stays selected. Typed for **Other (OpenAI-compatible)**                                                                                                         |
+| **API address**                                                    | For **Other (OpenAI-compatible)** only: the API root, starting with https://. Questions and record details go to this address, so use only a provider your organization has an agreement with                                                                        |
+| **Monthly cap (US dollars)**                                       | The most questions may cost in a month, from $0 to $200, in whole cents. $25 until you change it                                                                                                                                                                     |
+| **Input $ per million tokens** and **Output $ per million tokens** | Shown only for a model the provider's list lacks, or when the saved prices differ from the list price; otherwise the list prices are saved without being shown. Once they appear they stay until you save. Each question is counted at these prices when it is asked |
+| **Save Ask AI settings**                                           | Saves all of the above: "Ask AI settings saved."                                                                                                                                                                                                                     |
+| **Update…** beside the key                                         | Opens **Update Ask AI key**: enter the **New API key** and choose **Save key** ("Ask AI key saved."). The key shows **Key saved** or **No key**                                                                                                                      |
 
 The key is sealed on the server and never shown again, and the field is empty
 each time the dialog opens. It works only for the provider and API address it
