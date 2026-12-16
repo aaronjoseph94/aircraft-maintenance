@@ -1,8 +1,12 @@
 /**
- * Responsibility: Revises a closed work order's written record, and lists
- *   each earlier version of that record.
+ * Responsibility: Lists each earlier version of a closed work order's written
+ *   record, and offers the one-release revise form a job card's dialog opens.
  * Layer: UI. React components; the domain and the server append the
  *   revision, which keeps the previous record whole.
+ *
+ * The work order's own form corrects a closed order now (ADR-0028), so this
+ * panel no longer offers a Revise button; the revise command stays for one
+ * release, for the job card dialog and for devices still on an old copy.
  * Dependencies: src/data/store.ts, src/domain (model, workOrders,
  *   workOrderCloseout, logbook), ./ui.tsx, ./LogbookEntry.tsx.
  */
@@ -37,14 +41,16 @@ type ControlProps = RecordProps & {
 };
 
 /**
- * The revisions panel of a completed or cancelled work order: revise its
- * supervisor, scope, work performed wording and release statement with a
- * reason, and read each earlier version, newest first. Revising needs a
- * connection and the maintenance permission for the aircraft.
+ * The revisions panel of a completed or cancelled work order: each earlier
+ * version, newest first. With `initiallyEditing` it also shows the form that
+ * revises its supervisor, scope, work performed wording and release statement
+ * with a reason, which needs a connection and the maintenance permission for
+ * the aircraft.
  *
  * @param props.onDone - Called once a revision is saved.
- * @param props.initiallyEditing - Opens the revision form at once.
- * @returns Nothing for an open work order or before the snapshot loads.
+ * @param props.initiallyEditing - Shows the revision form at once.
+ * @returns Nothing for an open work order, one with no revisions and no form,
+ *   or before the snapshot loads.
  * @throws {z.ZodError} When a stored previous record no longer parses.
  */
 export function WorkOrderRevisions({
@@ -59,6 +65,7 @@ export function WorkOrderRevisions({
   const { snapshot, backend, online, connected } = useWorkspace();
   const [editing, setEditing] = useState(initiallyEditing);
   if (!snapshot || isOpenWorkOrder(order)) return null;
+  if (!editing && !order.revisions?.length) return null;
   const allowed =
     online && connected && can(snapshot, order.aircraftUuid, "maintenance");
   const workPerformed = recordedWording(snapshot, order);
@@ -123,17 +130,7 @@ function RevisionsIntro({ count }: { count?: number }) {
 
 function ReviseControl(props: ControlProps) {
   const { allowed, onEditing } = props;
-  if (!props.editing)
-    return (
-      <button
-        type="button"
-        className="button"
-        disabled={!allowed}
-        onClick={() => onEditing(true)}
-      >
-        Revise work order
-      </button>
-    );
+  if (!props.editing) return null;
   return (
     <AsyncForm
       submitLabel="Save revision"

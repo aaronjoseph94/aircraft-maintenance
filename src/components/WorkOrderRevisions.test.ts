@@ -115,21 +115,26 @@ function render(order: WorkOrder, initiallyEditing = false) {
 }
 
 describe("WorkOrderRevisions", () => {
-  it("revises only a closed order, with a connection and maintenance permission", () => {
+  // Was a "Revise work order" button on the work order screen; that screen
+  // corrects through its own form now, so the panel lists history only and the
+  // form opens from a job card's dialog (initiallyEditing).
+  it("lists the revisions of a closed order and offers the form only when asked, with a connection and maintenance permission", () => {
     const command = workOrderCommand();
     expect(render(saveWorkOrder(s, command, NOW))).toBe("");
-    const order = closedOrder();
-    expect(render(order)).toContain(
-      'class="button">Revise work order</button>',
-    );
+    const order = closedOrder(1);
+    expect(render({ ...order, revisions: undefined })).toBe("");
+    expect(render(order)).toContain("Revisions · Revision 1");
+    expect(render(order)).not.toContain("Revise work order");
+    expect(render(order)).not.toContain("<form");
+    expect(render(order, true)).not.toContain('<fieldset disabled=""');
     ui.workspace.connected = false;
-    expect(render(order)).toContain('disabled="">Revise work order');
+    expect(render(order, true)).toContain('<fieldset disabled=""');
     ui.workspace.connected = true;
     const permissions: Permission[] = ["read", "flight"];
     const group = { ...s.groups[0], programAdmin: false, permissions };
     s.user = { ...s.user, isAdmin: false, groupIds: [group.id] };
     s.groups = [group];
-    expect(render(order)).toContain('disabled="">Revise work order');
+    expect(render(order, true)).toContain('<fieldset disabled=""');
   });
 
   it("sends the revised record with its reason", async () => {
