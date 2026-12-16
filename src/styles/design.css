@@ -450,7 +450,7 @@
   text-overflow: ellipsis;
 }
 /* The one style for a summary figure on every screen: light, never bold.
- * Screens add a status dot beside it, never their own size or weight. */
+ * Screens never add their own size or weight. */
 .ds-kpi-value,
 .ds-stat-value {
   font-variant-numeric: tabular-nums;
@@ -459,18 +459,6 @@
   line-height: 1;
   letter-spacing: -0.02em;
   color: var(--text);
-}
-.ds-kpi-value.ds-tone-warn {
-  color: var(--warn);
-}
-.ds-kpi-value.ds-tone-danger {
-  color: var(--danger);
-}
-.ds-kpi-value.ds-tone-good {
-  color: var(--good);
-}
-.ds-kpi-value.ds-tone-blue {
-  color: var(--blue);
 }
 .ds-kpi-foot {
   font-size: 12px;
@@ -1051,14 +1039,6 @@ button.ds-list-row {
 .ds-round-button:hover {
   background: var(--blue-soft);
   color: var(--blue-on-soft);
-}
-/* Legacy: for the dark panels of screens not yet moved to white. */
-.ds-round-button.on-navy {
-  background: color-mix(in srgb, var(--on-band) 12%, transparent);
-  color: var(--on-band);
-}
-.ds-round-button.on-navy:hover {
-  background: color-mix(in srgb, var(--on-band) 20%, transparent);
 }
 
 /* ---------- Dialog: centred modal ≥760px, bottom sheet below ---------- */
