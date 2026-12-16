@@ -124,6 +124,39 @@ describe("saveGroup with a retired board group", () => {
         ).rejects.toMatchObject(refusal(NOT_ADMIN));
   });
 
+  // An administrator of another program must not learn that a board group
+  // exists in this one: the answer is the one a plain group gets.
+  it("answers an administrator of another program as it does for a plain group", async () => {
+    const world = await seedWorld();
+    const other = await world.t.run(async (ctx) => {
+      const group = await ctx.db.insert("groups", {
+        programUuid: "other-program",
+        name: "Other administrators",
+        programAdmin: true,
+        aircraftIds: [],
+        permissions: ["read"],
+      });
+      return addMember(ctx, "other admin", [group]);
+    });
+    const client = world.t.withIdentity({ subject: other.subject });
+    const outcome = (form: ReturnType<typeof formOf>) =>
+      client.mutation(api.admin.saveGroup, form).then(
+        () => "saved",
+        (e: { data?: unknown }) => e.data,
+      );
+    const plain = await outcome(formOf(world.groups.pilots));
+    for (const form of [
+      formOf(world.stored.B1),
+      formOf(world.stored.B2),
+      formOf(undefined, { board: true }),
+    ]) {
+      const answered = await outcome(form);
+      expect(answered).not.toMatch(/board/i);
+      if (form.id) expect(answered).toBe(plain);
+    }
+    expect(plain).not.toBe("saved");
+  });
+
   it("still makes and edits an ordinary group, which never stores a board flag", async () => {
     const world = await seedWorld();
     const id = await world.manager.mutation(
