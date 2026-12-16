@@ -415,6 +415,9 @@ function DueLink({ item, s }: { item: ForecastItem; s: Snapshot }) {
     >
       <strong>{name}</strong>
       {overdue && <span className="mcal-overdue">Overdue</span>}
+      {!overdue && tone === "warn" && (
+        <span className="mcal-soon">Due soon</span>
+      )}
       {basis && basis !== "calendar" && !overdue && (
         <span className="mcal-note">Projected by {BASIS_WORDS[basis]}</span>
       )}

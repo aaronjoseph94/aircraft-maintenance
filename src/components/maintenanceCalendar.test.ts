@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins how the maintenance calendar marks a day's due items:
- *   the tone class each item carries, the word "Overdue" beside a danger dot,
- *   a day's list named by its date with one entry per item, and a stylesheet
- *   that gives a due-soon or overdue item a coloured dot and nothing else.
+ *   the tone class each item carries, the words "Overdue" and "Due soon"
+ *   beside their dots, a day's list named by its date with one entry per
+ *   item, and a stylesheet that gives a due-soon or overdue item a coloured
+ *   dot and nothing else.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/MaintenanceCalendar.tsx,
  *   src/components/maintenanceCalendar.css (read as text), src/data/demo.ts,
@@ -144,9 +145,47 @@ describe("MaintenanceCalendar day cells", () => {
   });
 });
 
+describe("MaintenanceCalendar due-soon cue", () => {
+  // Read inside the test, so it falls on the day the clock was set to.
+  const late = () =>
+    ({
+      projection: { date: localDate(), basis: "calendar", overdue: true },
+    }) as Partial<ForecastItem>;
+
+  it("says Due soon in words on a due-soon item, and on no other", () => {
+    const cell = todayCell(
+      render(
+        item("soon", "due-soon"),
+        item("fine", "ok"),
+        item("late", "due-soon", late()),
+      ),
+    );
+    expect(
+      cell.match(/<span class="mcal-soon">Due soon<\/span>/g),
+    ).toHaveLength(1);
+    expect(cell).toMatch(
+      new RegExp(
+        `mcal-tone-warn" title="${REGISTRATION} · Item soon"><strong>${REGISTRATION} · Item soon</strong><span class="mcal-soon">Due soon`,
+      ),
+    );
+    const entries = cell.split("<li>").slice(1);
+    expect(entries.map((e) => e.includes("Due soon"))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it("gives a due-soon item a word the stylesheet styles like Overdue's", () => {
+    expect(declarations("\\.mcal-overdue,\\s*\\.mcal-soon")).toEqual([
+      "font-weight: var(--fw-semibold)",
+    ]);
+  });
+});
+
 describe("maintenance calendar stylesheet", () => {
-  // The dot is the whole mark: a tinted cell or an edge would say it twice,
-  // and a due-soon item has no word, so its colour must stay quiet.
+  // The dot is the colour mark and the words carry the state: a tinted cell
+  // or an edge would only say the colour twice.
   it("gives a due-soon item a gold dot and no fill or edge", () => {
     expect(declarations("\\.mcal-tone-warn")).toEqual([
       "--mcal-dot: var(--warn-dot)",
