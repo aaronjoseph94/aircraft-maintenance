@@ -1570,23 +1570,35 @@ describe("a component's baseline and service date", () => {
   });
   it("saves a past-dated overhaul, refuses a future one, and logs the service", async () => {
     const { t, ids, admin, execute, row } = await stored();
-    await execute(admin)({
+    const overhaul = {
       ...common(),
       action: "component.service",
       uuid: "pump",
       version: 1,
       operation: "overhaul",
       date: "2026-01-10",
-    });
+    };
+    await execute(admin)(overhaul);
     expect(await row("pump")).toMatchObject({
       timeSinceOverhaul: 0,
       calendarOverhaulDate: "2026-01-10",
       version: 2,
     });
     const audit = await t.run((ctx) => ctx.db.query("audit").collect());
-    expect(
-      audit.find((a) => a.action === "component.service.overhaul"),
-    ).toMatchObject({ entityUuid: "pump", actorId: ids.admin });
+    const entry = audit.find((a) => a.action === "component.service.overhaul");
+    expect(entry).toMatchObject({
+      entityUuid: "pump",
+      actorId: ids.admin,
+      reason: overhaul.reason,
+      programUuid: "demo-program",
+    });
+    expect(JSON.parse(entry!.before!)).toMatchObject({
+      timeSinceOverhaul: null,
+    });
+    expect(JSON.parse(entry!.after!)).toMatchObject({
+      timeSinceOverhaul: 0,
+      calendarOverhaulDate: "2026-01-10",
+    });
     await expect(
       execute(admin)({
         ...common(),
@@ -1634,5 +1646,23 @@ describe("a component's baseline and service date", () => {
       data: "This component was installed or removed after 2026-01-10. Correct its times with Set baseline instead.",
     });
     expect(await row("pump")).toEqual(component);
+  });
+  it("refuses a past-dated overhaul before a baseline that verified the readings", async () => {
+    const { admin, execute, row } = await stored();
+    await execute(admin)(baseline(40 * HOUR, 1));
+    const before = await row("pump");
+    await expect(
+      execute(admin)({
+        ...common(),
+        action: "component.service",
+        uuid: "pump",
+        version: 2,
+        operation: "overhaul",
+        date: "2026-01-10",
+      }),
+    ).rejects.toMatchObject({
+      data: "This component's readings were set or corrected after 2026-01-10. Correct its times with Set baseline instead.",
+    });
+    expect(await row("pump")).toEqual(before);
   });
 });

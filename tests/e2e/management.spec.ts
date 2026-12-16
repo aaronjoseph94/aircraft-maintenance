@@ -858,7 +858,6 @@ async function addLocation(page: Page) {
   await expect(page.getByRole("dialog")).not.toBeVisible();
 }
 
-/** Records a workshop overhaul as a service event on the open component. */
 // A stored pump with 100 hours since new, 20 since overhaul and 10 since
 // repair, tracked on time, cycles and calendar; returns its list row.
 async function addStoredPump(page: Page, partNumber: string) {
@@ -897,6 +896,7 @@ async function addStoredPump(page: Page, partNumber: string) {
   return page.getByRole("row").filter({ hasText: partNumber });
 }
 
+/** Records a workshop overhaul as a service event on the open component. */
 async function recordOverhaul(page: Page) {
   await page.getByLabel("Service action").selectOption("overhaul");
   await page.getByLabel("Work performed / reason").fill("Workshop overhaul");
