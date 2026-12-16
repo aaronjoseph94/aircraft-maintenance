@@ -4,7 +4,8 @@
  *   signoff fill in, that the card remembers whether a person entered it,
  *   and how a person keeps the date the app filled in; the day a screen
  *   judges a date on; what may become a template; what counts as recorded
- *   work; and why a card is read-only.
+ *   work; and why a card is read-only: no access or archived, never
+ *   completed, canceled or on a closed order.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/taskCards.ts, ./workOrders, ./model, ./rejection;
  *   tests/fixtures (task cards, work orders); src/data/demo.ts.
@@ -693,25 +694,6 @@ describe("why a card is read-only", () => {
         w.s.archivedTaskCards = [w.card];
       },
     ],
-    [
-      "This job card is completed and read-only.",
-      (w) => {
-        w.card.status = "completed";
-      },
-    ],
-    [
-      "This job card is canceled and read-only.",
-      (w) => {
-        w.card.status = "canceled";
-      },
-    ],
-    [
-      "This job card's work order is closed, so the card is read-only.",
-      (w) => {
-        w.s.workOrders!.find((o) => o.uuid === w.order.uuid)!.status =
-          "completed";
-      },
-    ],
   ];
 
   it("gives no reason for a card the user may change", () => {
@@ -726,4 +708,21 @@ describe("why a card is read-only", () => {
     expect(taskReadOnlyReason(w.s, w.card)).toBe(reason);
     expect(taskWritable(w.s, w.card)).toBe(false);
   });
+
+  it.each([
+    ["completed", "completed"],
+    ["canceled", "completed"],
+    ["completed", "cancelled"],
+    ["canceled", "open"],
+  ] as const)(
+    "gives no reason for a %s card on a %s order, which a correction may change",
+    (status, orderStatus) => {
+      const w = onOrder();
+      w.card.status = status;
+      w.s.workOrders!.find((o) => o.uuid === w.order.uuid)!.status =
+        orderStatus;
+      expect(taskReadOnlyReason(w.s, w.card)).toBeUndefined();
+      expect(taskWritable(w.s, w.card)).toBe(true);
+    },
+  );
 });

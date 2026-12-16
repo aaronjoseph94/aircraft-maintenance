@@ -303,9 +303,9 @@ function completedFrom(w: Doc<"workOrders">, floor: string) {
   return w.completionDate !== undefined && w.completionDate >= floor;
 }
 
-// Open job cards, those closed from the cutoff on (a closed card takes no
-// more edits, so its closedAt is its last change) and every card on no work
-// order. A card written before its columns has no closedAt, so it is read
+// Open job cards, those closed from the cutoff on (a closed card's closedAt
+// is its last update, which a correction moves forward) and every card on no
+// work order. A card written before its columns has no closedAt, so it is read
 // with the open ones.
 async function changedCardDocs(ctx: Ctx, fleet: Fleet, cutoff: number) {
   const cards = () => ctx.db.query("taskCards");
