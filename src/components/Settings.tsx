@@ -1,7 +1,7 @@
 /**
  * Responsibility: The Settings page: how the app behaves, in the My account,
- *   Alerts, This device, Flight Program, Organization and System sections,
- *   each a heading over cards of rows.
+ *   Alerts, This device, AI, Flight Program, Organization and System
+ *   sections, each a heading over cards of rows.
  * Layer: UI. React components; Administration (Admin.tsx) decides who can do
  *   what.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
@@ -20,12 +20,15 @@
  * each section repeats the permission check of the screen its panels came
  * from, so moving a panel here never changes who can use it:
  *   My account, Alerts, This device — everyone;
+ *   AI — everyone but an owner view for their own AI tool connections;
+ *     the Ask AI settings and the MCP switch inside it, system
+ *     administrators only;
  *   Flight Program — Flight Program administrators (and system
  *     administrators, for whom programPermission(…, "admin") is true);
  *   Organization and System — system administrators only.
- * Sections are deep-linkable: /settings#account, #alerts, #device, #program,
- * #organization, #system; so are the blocks src/domain/settingsAnchors.ts
- * names, such as #organization-flight-types.
+ * Sections are deep-linkable: /settings#account, #alerts, #device, #ai,
+ * #program, #organization, #system; so are the blocks
+ * src/domain/settingsAnchors.ts names, such as #organization-flight-types.
  */
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -42,6 +45,7 @@ import {
   Info,
   Moon,
   PencilSimple,
+  Sparkle,
   Sun,
   TreeStructure,
   UserCircle,
@@ -74,8 +78,10 @@ import {
 import { CENTS_PER_DOLLAR } from "../domain/costs/units";
 import { certificationsEffect } from "../domain/taskCards";
 import { emailKeyUnreadable } from "../domain/emailSettings";
+import { isOwnerView } from "../domain/ownerView";
 import {
   ABOUT_PATH,
+  AI_ANCHORS,
   ORGANIZATION_ANCHORS,
   SYSTEM_ANCHORS,
 } from "../domain/settingsAnchors";
@@ -116,11 +122,18 @@ import {
 import "../styles/screens/settings.css";
 
 type SectionKey =
-  "account" | "alerts" | "device" | "program" | "organization" | "system";
+  | "account"
+  | "alerts"
+  | "device"
+  | "ai"
+  | "program"
+  | "organization"
+  | "system";
 const SECTION_META: Record<SectionKey, { label: string; icon: IconType }> = {
   account: { label: "My account", icon: UserCircle },
   alerts: { label: "Alerts", icon: Bell },
   device: { label: "This device", icon: DeviceMobile },
+  ai: { label: "AI", icon: Sparkle },
   program: { label: "Flight Program", icon: Buildings },
   organization: { label: "Organization", icon: TreeStructure },
   system: { label: "System", icon: HardDrives },
@@ -128,6 +141,7 @@ const SECTION_META: Record<SectionKey, { label: string; icon: IconType }> = {
 // The block anchors each section holds, so a link to a block marks its
 // section current.
 const BLOCK_ANCHORS: Partial<Record<SectionKey, readonly string[]>> = {
+  ai: AI_ANCHORS,
   organization: ORGANIZATION_ANCHORS,
   system: SYSTEM_ANCHORS,
 };
@@ -144,8 +158,9 @@ type Program = NonNullable<Snapshot["programs"]>[number];
 /**
  * The Settings page: section links (a sticky side column from 1024px wide, a
  * row on top below that), then My account, Alerts and This device for
- * everyone, Flight Program for its administrators, and Organization and
- * System for system administrators. Opening /settings#<section> or
+ * everyone, AI for everyone who may connect an AI tool (and, for system
+ * administrators, set up Ask AI and the MCP switch), Flight Program for its
+ * administrators, and Organization and System for system administrators. Opening /settings#<section> or
  * /settings#<block anchor> scrolls to it and marks its section current, and
  * the list marks the section being read as the page scrolls.
  *
@@ -178,6 +193,7 @@ export function Settings() {
           />
           <AlertsSection email={features.email} alertReads={alertReads} />
           <DeviceSection />
+          {sections.includes("ai") && <AiSection />}
           {sections.includes("program") && <ProgramSection />}
           {sections.includes("organization") && (
             <Section id="organization">
@@ -286,7 +302,6 @@ function AccountSection({
       <Group>
         <PasswordBlock onChanged={onPasswordChanged} />
         <CertificationsBlock s={s} />
-        <McpConnectionsBlock />
         <HelpBlock />
       </Group>
     </Section>
@@ -634,6 +649,30 @@ function OfflineDataBlock({ s, pending }: { s: Snapshot; pending: number }) {
   );
 }
 
+/* ─────────────────────────────── AI ─────────────────────────────── */
+
+// Everyone offered the section manages their own AI tool tokens here; system
+// administrators also get the deployment-wide Ask AI and MCP settings above
+// them. Each block still checks its own permission, and the server decides.
+function AiSection() {
+  const isAdmin = useWorkspace((x) => x.snapshot!.user.isAdmin);
+  return (
+    <Section id="ai">
+      {isAdmin && (
+        <Group>
+          <Embed id="ask-ai">
+            <AssistantSettings />
+          </Embed>
+          <McpSwitchBlock />
+        </Group>
+      )}
+      <Group>
+        <McpConnectionsBlock />
+      </Group>
+    </Section>
+  );
+}
+
 /* ────────────────────────── Flight Program ───────────────────────── */
 
 function ProgramSection() {
@@ -848,9 +887,6 @@ function SystemSection({ features }: { features: DeploymentFeatures }) {
       </Group>
       <OutsideServicesGroup email={email} />
       <Group>
-        <McpSwitchBlock />
-      </Group>
-      <Group>
         <ExpiringDates scope="system" />
       </Group>
       <Group>
@@ -882,11 +918,15 @@ function OutsideServicesGroup({
       <Embed>
         <TrackingSettings />
       </Embed>
-      <Embed>
-        <AssistantSettings />
-      </Embed>
     </Group>
   );
+}
+
+// An administrator has the Ask AI settings and the MCP switch; everyone else
+// has only their own connections, which an owner view never makes (it has no
+// Settings page), so that account would be offered an empty section.
+function showsAiSection(s: Snapshot) {
+  return s.user.isAdmin || !isOwnerView(s);
 }
 
 function visibleSections(s: Snapshot): SectionKey[] {
@@ -894,6 +934,7 @@ function visibleSections(s: Snapshot): SectionKey[] {
     "account",
     "alerts",
     "device",
+    ...(showsAiSection(s) ? (["ai"] as const) : []),
     ...(programPermission(s, "admin") ? (["program"] as const) : []),
     ...(s.user.isAdmin ? (["organization", "system"] as const) : []),
   ];

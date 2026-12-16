@@ -22,7 +22,7 @@ import { demoSnapshot } from "../data/demo";
 import { MCP_OFF_MESSAGE, type McpConnections } from "../domain/mcpTokens";
 import type { Snapshot } from "../domain/model";
 import { zoneLabel } from "../domain/recordsTimeZone";
-import { ORGANIZATION_ANCHORS } from "../domain/settingsAnchors";
+import { AI_ANCHORS, ORGANIZATION_ANCHORS } from "../domain/settingsAnchors";
 import { Settings } from "./Settings";
 import {
   CURRENT_PASSWORD_WRONG,
@@ -431,13 +431,13 @@ function blockTitles(html: string) {
 const MEMBER_TITLES = [
   "Password",
   "Certifications",
-  "AI tool connections (MCP)",
   "Help",
   "Alert email",
   "Alerts on this device",
   "Theme",
   "Larger text",
   "Offline data",
+  "AI tool connections (MCP)",
 ];
 const PROGRAM_TITLES = [
   "Program details",
@@ -451,17 +451,24 @@ describe("settings", () => {
       "My account",
       "Alerts",
       "This device",
+      "AI",
       "Flight Program",
       "Organization",
       "System",
     ]);
     asMember({ groupIds: ["demo-pilots"] });
-    expect(sections(render())).toEqual(["My account", "Alerts", "This device"]);
+    expect(sections(render())).toEqual([
+      "My account",
+      "Alerts",
+      "This device",
+      "AI",
+    ]);
     s.groups = s.groups.map((g) => ({ ...g, programAdmin: true }));
     expect(sections(render())).toEqual([
       "My account",
       "Alerts",
       "This device",
+      "AI",
       "Flight Program",
     ]);
   });
@@ -502,6 +509,7 @@ describe("settings", () => {
     const html = render(h(Settings));
     // Organization's blocks in anchor order, then System's.
     expect(blockIds(html)).toEqual([
+      ...AI_ANCHORS,
       ...ORGANIZATION_ANCHORS,
       "offsite-backups",
       "email-sending",
@@ -524,30 +532,109 @@ describe("settings", () => {
     );
   });
 
-  it("puts Ask AI in the System card directly after Flight tracking, for system administrators only", () => {
-    const html = render(h(Settings));
-    const system = html.slice(html.indexOf('id="system"'));
-    expect(system.match(/\[AssistantSettings\]/g)).toHaveLength(1);
-    const panels = [...system.matchAll(/\[([A-Za-z]+)\]/g)].map((m) => m[1]);
-    expect(panels[panels.indexOf("TrackingSettings") + 1]).toBe(
-      "AssistantSettings",
+  it("puts Ask AI first in the AI section, then the MCP switch, then the person's own connections, for system administrators", async () => {
+    render(h(Settings));
+    const html = await runEffects();
+    const ai = html.split('<section id="ai"')[1].split("<section id=")[0];
+    expect(ai.match(/\[AssistantSettings\]/g)).toHaveLength(1);
+    expect(blockTitles(ai)).toEqual([
+      "MCP connections",
+      "AI tool connections (MCP)",
+    ]);
+    expect(ai.indexOf("[AssistantSettings]")).toBeLessThan(
+      ai.indexOf("MCP connections"),
     );
-    expect(panels.indexOf("AddressVerificationSettings")).toBeLessThan(
-      panels.indexOf("TrackingSettings"),
+    expect(ai.indexOf("MCP connections")).toBeLessThan(
+      ai.indexOf("AI tool connections (MCP)"),
     );
-    asProgramAdmin();
-    expect(render(h(Settings))).not.toContain("[AssistantSettings]");
-    asMember({ groupIds: ["demo-pilots"] });
-    ui.workspace.hash = "system";
-    const byUrl = render(h(Settings));
-    expect(sections(byUrl)).not.toContain("System");
-    expect(byUrl).not.toContain("[AssistantSettings]");
+    // Nothing of it is left in System.
+    const system = html.slice(html.indexOf('<section id="system"'));
+    expect(system).not.toContain("[AssistantSettings]");
+    expect(system).not.toContain("MCP connections");
   });
+
+  it("shows a person who is not a system administrator no Ask AI form and no MCP switch, whatever the address says", async () => {
+    asProgramAdmin();
+    ui.workspace.hash = "ask-ai";
+    render(h(Settings));
+    const html = await runEffects();
+    expect(sections(html)).toContain("AI");
+    expect(html).not.toContain("[AssistantSettings]");
+    expect(html).not.toContain("Allow MCP connections");
+    expect(html).not.toContain('id="ask-ai"');
+    expect(html).not.toContain('id="mcp-connections"');
+    expect(html).toContain('id="ai-tool-connections"');
+  });
+
+  // The AI section is offered to everyone who has connections to manage, and
+  // to a system administrator for the Ask AI settings; an owner view has
+  // neither, so it would be an empty section.
+  describe("who is offered the AI section", () => {
+    const aiLinks = (html: string) => html.match(/href="#ai"/g)?.length ?? 0;
+
+    it("offers it to a system administrator, a member, a person in no group and the demo", () => {
+      expect(aiLinks(render(h(Settings)))).toBe(1);
+      asMember({ groupIds: ["demo-pilots"] });
+      expect(aiLinks(render())).toBe(1);
+      asMember({ groupIds: [] });
+      expect(aiLinks(render())).toBe(1);
+      ui.workspace.demo = true;
+      expect(aiLinks(render())).toBe(1);
+    });
+
+    it("hides it, and its nav entry, from an owner view that is not an administrator", () => {
+      asMember({ groupIds: ["owners"] });
+      s.groups = [
+        ...s.groups,
+        {
+          id: "owners",
+          name: "Aircraft owners",
+          programUuid: s.activeProgramUuid,
+          owner: true,
+          aircraftIds: [],
+          permissions: ["read"],
+        },
+      ];
+      const html = render(h(Settings));
+      expect(sections(html)).toEqual(["My account", "Alerts", "This device"]);
+      expect(aiLinks(html)).toBe(0);
+      expect(html).not.toContain('id="ai"');
+    });
+
+    it("opens the first section for /settings#ai when the section is hidden", () => {
+      asMember({ groupIds: ["owners"] });
+      s.groups = [
+        ...s.groups,
+        {
+          id: "owners",
+          name: "Aircraft owners",
+          programUuid: s.activeProgramUuid,
+          owner: true,
+          aircraftIds: [],
+          permissions: ["read"],
+        },
+      ];
+      ui.workspace.hash = "ai";
+      expect(render(h(Settings))).toContain(
+        'href="#account" aria-current="location"',
+      );
+    });
+  });
+
+  it.each(AI_ANCHORS)(
+    "opens the AI section for the old address /settings#%s",
+    (anchor) => {
+      ui.workspace.hash = anchor;
+      const html = render(h(Settings));
+      expect(html).toContain('href="#ai" aria-current="location"');
+      expect(html).toContain(`id="${anchor}"`);
+    },
+  );
 
   it("keeps Organization and System blocks from a Flight Program administrator", () => {
     asProgramAdmin();
     const html = render(h(Settings));
-    expect(blockIds(html)).toEqual([]);
+    expect(blockIds(html)).toEqual(["ai-tool-connections"]);
     expect(blockTitles(html)).toEqual([...MEMBER_TITLES, ...PROGRAM_TITLES]);
     // The same rule as the Flight Programs screen's button.
     expect(ui.buttons.map((b) => b.text)).toContain(
@@ -592,7 +679,7 @@ describe("settings", () => {
   it("offers a member without program administration only the account, alert and device blocks", () => {
     asMember({ groupIds: ["demo-pilots"] });
     const html = render(h(Settings));
-    expect(blockIds(html)).toEqual([]);
+    expect(blockIds(html)).toEqual(["ai-tool-connections"]);
     expect(blockTitles(html)).toEqual(MEMBER_TITLES);
     expect(ui.buttons.map((b) => b.text)).not.toContain(
       "Edit Flight Program details",
@@ -628,32 +715,31 @@ describe("settings", () => {
       ["account", 2],
       ["alerts", 1],
       ["device", 2],
+      ["ai", 2],
       ["program", 3],
       ["organization", 4],
-      ["system", 5],
+      ["system", 4],
     ]);
     // The cards stand still: no staggered "rise" class or --i index remains.
     expect(html).not.toMatch(/class="[^"]*\brise\b|--i:|set-section-head/);
   });
 
-  it("places AI tool connections after Certifications, and the MCP switch in a card of its own after the outside services", async () => {
+  it("moves AI tool connections and the MCP switch out of My account and System into the AI section", async () => {
     render(h(Settings));
     const html = await runEffects();
     const titlesIn = (key: string) =>
       blockTitles(
         html.split(`<section id="${key}"`)[1].split("<section id=")[0],
       );
-    expect(titlesIn("account")).toEqual([
-      "Password",
-      "Certifications",
+    expect(titlesIn("account")).toEqual(["Password", "Certifications", "Help"]);
+    expect(titlesIn("ai")).toEqual([
+      "MCP connections",
       "AI tool connections (MCP)",
-      "Help",
     ]);
     expect(titlesIn("system")).toEqual([
       "Deployment status",
       "Off-site backups",
       "Email sending",
-      "MCP connections",
       "Deployment expiring dates",
     ]);
     expect(html).toContain("Create token");
@@ -678,7 +764,7 @@ describe("settings", () => {
   it("shows no line under a section heading and no block that only links", () => {
     const html = render(h(Settings));
     // Each section's heading is followed at once by its card.
-    expect(html.match(/<\/h2><div class="set-card">/g)).toHaveLength(6);
+    expect(html.match(/<\/h2><div class="set-card">/g)).toHaveLength(7);
     for (const gone of [
       "Related pages",
       "Under the bell",
@@ -757,6 +843,7 @@ describe("settings", () => {
       "account",
       "alerts",
       "device",
+      "ai",
       "program",
       "organization",
       "system",

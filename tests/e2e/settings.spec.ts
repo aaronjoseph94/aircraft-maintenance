@@ -22,6 +22,7 @@ const SECTIONS = [
   "My account",
   "Alerts",
   "This device",
+  "AI",
   "Flight Program",
   "Organization",
   "System",
@@ -45,7 +46,7 @@ const PILOT: MemberGroup = {
   permissions: ["read", "flight", "discrepancy"],
 };
 
-test("system administrators see all six sections with the moved panels", async ({
+test("system administrators see all seven sections with the moved panels", async ({
   page,
 }) => {
   await openDemo(page);
@@ -127,12 +128,12 @@ test("system administrators see all six sections with the moved panels", async (
     ).toHaveCount(0);
 });
 
-test("System holds an Ask AI row that says it needs a live deployment, with no form", async ({
+test("AI holds an Ask AI row that says it needs a live deployment, with no form", async ({
   page,
 }) => {
   await openDemo(page);
   await expectSettings(page);
-  const row = page.locator("#system").getByRole("region", {
+  const row = page.locator("#ai").getByRole("region", {
     name: "Ask AI",
     exact: true,
   });
@@ -155,9 +156,9 @@ test("System holds an Ask AI row that says it needs a live deployment, with no f
 test("the Ask AI row fits a phone, in Larger text too", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.addInitScript(() => localStorage.setItem("mr-large-text", "on"));
-  await openDemo(page, "/settings#system");
+  await openDemo(page, "/settings#ai");
   await expectSettings(page);
-  const row = page.locator("#system").getByRole("region", {
+  const row = page.locator("#ai").getByRole("region", {
     name: "Ask AI",
     exact: true,
   });
@@ -175,30 +176,28 @@ test("AI tool connections explain the demo has none, and the MCP switch stays of
 }) => {
   await openDemo(page);
   await expectSettings(page);
-  const account = page.locator("#account");
+  const ai = page.locator("#ai");
   await expect(
-    account.getByRole("heading", {
+    ai.getByRole("heading", {
       level: 3,
       name: "AI tool connections (MCP)",
       exact: true,
     }),
   ).toBeVisible();
   await expect(
-    account.getByText(
+    ai.getByText(
       "AI tool connections need a real account on a live deployment; the demo has none.",
     ),
   ).toBeVisible();
-  await expect(
-    account.getByRole("button", { name: "Create token" }),
-  ).toHaveCount(0);
+  await expect(ai.getByRole("button", { name: "Create token" })).toHaveCount(0);
   const allow = page
-    .locator("#system")
+    .locator("#ai")
     .getByRole("switch", { name: "Allow MCP connections" });
   await expect(allow).toBeDisabled();
   await expect(allow).not.toBeChecked();
 });
 
-test("a pilot has the connections block in My account and never the MCP switch", async ({
+test("a pilot has the connections block in AI and never the MCP switch", async ({
   page,
 }) => {
   await openDemo(page);
@@ -207,7 +206,7 @@ test("a pilot has the connections block in My account and never the MCP switch",
   await expectSettings(page);
   await expect(
     page
-      .locator("#account")
+      .locator("#ai")
       .getByRole("heading", { name: "AI tool connections (MCP)" }),
   ).toBeVisible();
   await expect(
@@ -225,13 +224,26 @@ test("the AI tool connections block fits a phone without sideways scroll", async
   await openDemo(page);
   await expectSettings(page);
   await page
-    .locator("#account")
+    .locator("#ai")
     .getByRole("heading", { name: "AI tool connections (MCP)" })
     .scrollIntoViewIfNeeded();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(PHONE.width);
 });
+
+for (const anchor of ["ask-ai", "mcp-connections", "ai-tool-connections"])
+  test(`the old address /settings#${anchor} opens the AI section`, async ({
+    page,
+  }) => {
+    await openDemo(page, `/settings#${anchor}`);
+    await expectSettings(page);
+    const jump = page.getByRole("navigation", { name: "Settings sections" });
+    await expect(
+      jump.getByRole("link", { name: "AI", exact: true }),
+    ).toHaveAttribute("aria-current", "location");
+    await expect(page.locator(`#${anchor}`)).toBeInViewport();
+  });
 
 test("program administrators get Flight Program settings but not System", async ({
   page,
@@ -244,6 +256,7 @@ test("program administrators get Flight Program settings but not System", async 
     "My account",
     "Alerts",
     "This device",
+    "AI",
     "Flight Program",
   ]);
   for (const heading of [
@@ -288,12 +301,14 @@ test("program administrators get Flight Program settings but not System", async 
   await expect(page.getByText("Related pages")).toHaveCount(0);
 });
 
-test("pilots see only My account, Alerts and This device", async ({ page }) => {
+test("pilots see only My account, Alerts, This device and AI", async ({
+  page,
+}) => {
   await openDemo(page);
   await expectSettings(page);
   await becomeMember(page, PILOT);
   await expectSettings(page);
-  await expectSections(page, ["My account", "Alerts", "This device"]);
+  await expectSections(page, ["My account", "Alerts", "This device", "AI"]);
   for (const heading of ["Default labor rate", "Aircraft Spruce account"])
     await expect(
       page.getByRole("heading", { name: heading, exact: true }),
