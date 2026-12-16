@@ -200,6 +200,25 @@ describe.each(THEMES)("the %s palette", (_name, palette) => {
   });
 });
 
+// A hover is a hint, not a state: within this ratio of the card, and above
+// the floor so a later edit cannot make it invisible.
+const ROW_HOVER_MAX_CONTRAST = 1.045;
+const ROW_HOVER_MIN_CONTRAST = 1.02;
+
+describe.each([
+  ["light", light],
+  ["dark", dark],
+])("the %s row hover", (_theme, palette) => {
+  it("stays within 1.045:1 of the card and above 1.02:1", () => {
+    const ratio = contrast(
+      colour(palette, "row-hover-bg"),
+      colour(palette, "surface"),
+    );
+    expect(ratio).toBeLessThanOrEqual(ROW_HOVER_MAX_CONTRAST);
+    expect(ratio).toBeGreaterThan(ROW_HOVER_MIN_CONTRAST);
+  });
+});
+
 describe("the light palette's graphics", () => {
   it("draws a caution icon in the gold of the caution dot", () => {
     expect(colour(light, "warn-icon")).toBe(colour(light, "warn-dot"));

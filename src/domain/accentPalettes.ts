@@ -5,7 +5,8 @@
  * Dependencies: ./branding (AccentId).
  *
  * src/styles/tokens.css holds the same values as CSS custom properties; a
- * test keeps the two equal. The accent is used in the app only, never in
+ * test keeps the two equal. A row's hover wash stays within 1.045:1 of the
+ * card, so it reads as a hint and never as a selected row. The accent is used in the app only, never in
  * PDFs, email or the manifest's theme_color.
  */
 import type { AccentId } from "./branding";
@@ -81,7 +82,7 @@ export const ACCENT_PALETTES: Readonly<
       sky: "#3f86e6",
       skyPale: "#9cc8f6",
       bandTextEnd: "#2c6fd9",
-      rowHoverBg: "#eef4fe",
+      rowHoverBg: "#f8fbff",
     },
     dark: {
       blue: "#9cbcff",
@@ -113,7 +114,7 @@ export const ACCENT_PALETTES: Readonly<
       sky: "#4372e2",
       skyPale: "#9ebdf4",
       bandTextEnd: "#305ad5",
-      rowHoverBg: "#f5f7fd",
+      rowHoverBg: "#f9fafe",
     },
     dark: {
       blue: "#8fa8e8",
@@ -145,7 +146,7 @@ export const ACCENT_PALETTES: Readonly<
       sky: "#3d3ee8",
       skyPale: "#9ba1f7",
       bandTextEnd: "#302adb",
-      rowHoverBg: "#f5f6ff",
+      rowHoverBg: "#f9faff",
     },
     dark: {
       blue: "#8b93ff",
@@ -177,7 +178,7 @@ export const ACCENT_PALETTES: Readonly<
       sky: "#6e34f1",
       skyPale: "#af96fc",
       bandTextEnd: "#6421e4",
-      rowHoverBg: "#f8f5ff",
+      rowHoverBg: "#fbfaff",
     },
     dark: {
       blue: "#a78bfa",
@@ -209,7 +210,7 @@ export const ACCENT_PALETTES: Readonly<
       sky: "#cc41e4",
       skyPale: "#e29df5",
       bandTextEnd: "#c028d2",
-      rowHoverBg: "#fdf5fd",
+      rowHoverBg: "#fef9fe",
     },
     dark: {
       blue: "#e48bf0",
@@ -241,7 +242,7 @@ export const ACCENT_PALETTES: Readonly<
       sky: "#7a8ea6",
       skyPale: "#bdcad5",
       bandTextEnd: "#63768e",
-      rowHoverBg: "#f7f9fb",
+      rowHoverBg: "#fafbfc",
     },
     dark: {
       blue: "#a3b1c6",

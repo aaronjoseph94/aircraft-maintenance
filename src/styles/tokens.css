@@ -50,7 +50,7 @@
   --selected-ring: #bcd6fb;
   /* The wash of a hovered or keyboard-focused row and of a selected one
    * (rows.css). Solid, so a pinned table cell hides what scrolls under it. */
-  --row-hover-bg: #eef4fe;
+  --row-hover-bg: #f8fbff;
   --row-selected-bg: var(--blue-soft);
 
   /* Status. A *-dot is the 8px dot, a bar or a chart fill; a *-bg is the
@@ -299,7 +299,7 @@
   --blue-fill: #2a69d8;
   --blue-on-soft: #c4d8ff;
   --selected-ring: #3f5fb0;
-  --row-hover-bg: #18181c;
+  --row-hover-bg: #13161d;
   --good: #5fd6a0;
   --good-dot: #2fc27a;
   --good-bg: #0f322d;
@@ -382,7 +382,7 @@
   --sky: #3f86e6;
   --sky-pale: #9cc8f6;
   --band-text-end: #2c6fd9;
-  --row-hover-bg: #eef4fe;
+  --row-hover-bg: #f8fbff;
   --blue-on-white: #1f5fcf;
 }
 .dark[data-accent="cobalt"],
@@ -414,7 +414,7 @@
   --sky: #4372e2;
   --sky-pale: #9ebdf4;
   --band-text-end: #305ad5;
-  --row-hover-bg: #f5f7fd;
+  --row-hover-bg: #f9fafe;
   --blue-on-white: #1e40af;
 }
 .dark[data-accent="navy"],
@@ -446,7 +446,7 @@
   --sky: #3d3ee8;
   --sky-pale: #9ba1f7;
   --band-text-end: #302adb;
-  --row-hover-bg: #f5f6ff;
+  --row-hover-bg: #f9faff;
   --blue-on-white: #4f46e5;
 }
 .dark[data-accent="indigo"],
@@ -478,7 +478,7 @@
   --sky: #6e34f1;
   --sky-pale: #af96fc;
   --band-text-end: #6421e4;
-  --row-hover-bg: #f8f5ff;
+  --row-hover-bg: #fbfaff;
   --blue-on-white: #7c3aed;
 }
 .dark[data-accent="violet"],
@@ -510,7 +510,7 @@
   --sky: #cc41e4;
   --sky-pale: #e29df5;
   --band-text-end: #c028d2;
-  --row-hover-bg: #fdf5fd;
+  --row-hover-bg: #fef9fe;
   --blue-on-white: #a21caf;
 }
 .dark[data-accent="plum"],
@@ -542,7 +542,7 @@
   --sky: #7a8ea6;
   --sky-pale: #bdcad5;
   --band-text-end: #63768e;
-  --row-hover-bg: #f7f9fb;
+  --row-hover-bg: #fafbfc;
   --blue-on-white: #475569;
 }
 .dark[data-accent="slate"],
