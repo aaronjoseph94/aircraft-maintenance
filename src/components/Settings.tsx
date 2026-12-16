@@ -30,7 +30,13 @@
  * #program, #organization, #system; so are the blocks
  * src/domain/settingsAnchors.ts names, such as #organization-flight-types.
  */
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -858,6 +864,10 @@ function LaborRateSettings({ s }: { s: Snapshot }) {
   // "closed" is idle after the form closed: the Change rate button then takes
   // focus back, so the keyboard stays where the form was.
   const [mode, setMode] = useState<"idle" | "editing" | "closed">("idle");
+  const change = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (mode === "closed") change.current?.focus();
+  }, [mode]);
   const rate = laborRate(s);
   return (
     <section className="set-block" aria-labelledby="labor-rate-heading">
@@ -875,8 +885,8 @@ function LaborRateSettings({ s }: { s: Snapshot }) {
         ) : (
           <button
             type="button"
+            ref={change}
             className="button small"
-            autoFocus={mode === "closed"}
             disabled={!online || !connected}
             onClick={() => setMode("editing")}
           >
@@ -909,6 +919,8 @@ function LaborRateForm({
   onClose: () => void;
 }) {
   const { backend, online, connected } = useWorkspace();
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus(), []);
   return (
     <AsyncForm
       submitLabel="Save"
@@ -925,8 +937,8 @@ function LaborRateForm({
       <Field label="Rate per hour (USD)">
         <input
           name="rate"
+          ref={field}
           required
-          autoFocus
           inputMode="decimal"
           defaultValue={
             rate === undefined ? "" : (rate / CENTS_PER_DOLLAR).toFixed(2)

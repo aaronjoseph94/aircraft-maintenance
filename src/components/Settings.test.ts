@@ -1420,7 +1420,7 @@ describe("settings", () => {
       );
     });
 
-    it("opens the field in place, with focus on it, and saves the typed rate once", async () => {
+    it("opens the field in place and saves the typed rate once", async () => {
       s.costs = [
         { kind: "settings", programUuid: "demo-program", laborRateCents: 8550 },
       ] as Snapshot["costs"];
@@ -1429,16 +1429,14 @@ describe("settings", () => {
       render();
       const field = ui.fields.get("Rate per hour (USD)")!;
       expect(field.defaultValue).toBe("85.50");
-      expect(field.autoFocus).toBe(true);
       expect(buttonProps("Change rate")).toBeUndefined();
       await saveRate("90.25");
       expect(calls).toEqual([
         ["costs", { action: "settings.laborRate", laborRateCents: 9025 }],
       ]);
-      // Saved: the form is gone and focus goes back to Change rate.
+      // Saved: the form is gone. Where focus goes is pinned in the browser spec.
       render();
       expect(ui.fields.has("Rate per hour (USD)")).toBe(false);
-      expect(buttonProps("Change rate")?.autoFocus).toBe(true);
     });
 
     it("discards what was typed on Close: nothing is sent and the next opening starts from the saved rate", () => {
@@ -1452,15 +1450,13 @@ describe("settings", () => {
       render();
       expect(calls).toEqual([]);
       expect(ui.fields.has("Rate per hour (USD)")).toBe(false);
-      expect(buttonProps("Change rate")?.autoFocus).toBe(true);
       click("Change rate");
       render();
       expect(ui.fields.get("Rate per hour (USD)")!.defaultValue).toBe("85.50");
     });
 
-    it("leaves focus alone on the first view, and offers no change offline", () => {
+    it("offers no change offline", () => {
       render(h(Settings));
-      expect(buttonProps("Change rate")?.autoFocus).toBe(false);
       ui.workspace.online = false;
       render();
       expect(buttonProps("Change rate")?.disabled).toBe(true);
