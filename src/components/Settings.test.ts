@@ -1319,28 +1319,81 @@ describe("settings", () => {
     expect(csv).not.toContain(String(at));
   });
 
-  it("saves the labor rate in cents and shows the current one", async () => {
-    const html = render(h(Settings));
-    expect(html).toContain('<p class="set-value">No default rate set.</p>');
-    // The records caveat stays: a changed rate must not rewrite old entries.
-    expect(html).toContain(
-      "Existing entries keep the rate they were recorded with.",
-    );
-    const data = new FormData();
-    data.set("rate", "85.5");
-    await (ui.forms.get("Save")!.onSubmit as (d: FormData) => Promise<void>)(
-      data,
-    );
-    expect(calls).toEqual([
-      ["costs", { action: "settings.laborRate", laborRateCents: 8550 }],
-    ]);
-    s.costs = [
-      { kind: "settings", programUuid: "demo-program", laborRateCents: 8550 },
-    ] as Snapshot["costs"];
-    expect(render()).toContain(
-      '<p class="set-value">Current rate $85.50 per hour.</p>',
-    );
-    expect(ui.fields.get("Rate per hour (USD)")!.defaultValue).toBe("85.50");
+  describe("the default labor rate", () => {
+    const click = (text: string) =>
+      (ui.buttons.find((b) => b.text === text)!.props.onClick as () => void)();
+    const buttonProps = (text: string) =>
+      ui.buttons.find((b) => b.text === text)?.props;
+    const saveRate = (typed: string) => {
+      const data = new FormData();
+      data.set("rate", typed);
+      return (ui.forms.get("Save")!.onSubmit as (d: FormData) => Promise<void>)(
+        data,
+      );
+    };
+
+    it("shows the rate as text with a Change rate button and no field", () => {
+      const html = render(h(Settings));
+      expect(html).toContain('<p class="set-empty">No default rate set.</p>');
+      // The records caveat stays: a changed rate must not rewrite old entries.
+      expect(html).toContain(
+        "Existing entries keep the rate they were recorded with.",
+      );
+      expect(buttonProps("Change rate")).toBeDefined();
+      expect(ui.fields.has("Rate per hour (USD)")).toBe(false);
+      s.costs = [
+        { kind: "settings", programUuid: "demo-program", laborRateCents: 8550 },
+      ] as Snapshot["costs"];
+      expect(render()).toContain(
+        '<p class="set-rate"><strong>$85.50</strong> per hour</p>',
+      );
+    });
+
+    it("opens the field in place, with focus on it, and saves the typed rate once", async () => {
+      s.costs = [
+        { kind: "settings", programUuid: "demo-program", laborRateCents: 8550 },
+      ] as Snapshot["costs"];
+      render(h(Settings));
+      click("Change rate");
+      render();
+      const field = ui.fields.get("Rate per hour (USD)")!;
+      expect(field.defaultValue).toBe("85.50");
+      expect(field.autoFocus).toBe(true);
+      expect(buttonProps("Change rate")).toBeUndefined();
+      await saveRate("90.25");
+      expect(calls).toEqual([
+        ["costs", { action: "settings.laborRate", laborRateCents: 9025 }],
+      ]);
+      // Saved: the form is gone and focus goes back to Change rate.
+      render();
+      expect(ui.fields.has("Rate per hour (USD)")).toBe(false);
+      expect(buttonProps("Change rate")?.autoFocus).toBe(true);
+    });
+
+    it("discards what was typed on Close: nothing is sent and the next opening starts from the saved rate", () => {
+      s.costs = [
+        { kind: "settings", programUuid: "demo-program", laborRateCents: 8550 },
+      ] as Snapshot["costs"];
+      render(h(Settings));
+      click("Change rate");
+      render();
+      click("Close");
+      render();
+      expect(calls).toEqual([]);
+      expect(ui.fields.has("Rate per hour (USD)")).toBe(false);
+      expect(buttonProps("Change rate")?.autoFocus).toBe(true);
+      click("Change rate");
+      render();
+      expect(ui.fields.get("Rate per hour (USD)")!.defaultValue).toBe("85.50");
+    });
+
+    it("leaves focus alone on the first view, and offers no change offline", () => {
+      render(h(Settings));
+      expect(buttonProps("Change rate")?.autoFocus).toBe(false);
+      ui.workspace.online = false;
+      render();
+      expect(buttonProps("Change rate")?.disabled).toBe(true);
+    });
   });
 
   it("puts each expiring date's status beside its name, with no badge column", () => {

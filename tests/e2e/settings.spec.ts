@@ -445,19 +445,47 @@ test("a labor rate saved in Settings shows on Costs", async ({ page }) => {
   await openDemo(page, "/settings#program");
   await expectSettings(page);
   const program = page.locator("#program");
-  await program
-    .getByLabel("Rate per hour (USD)", { exact: true })
-    .fill("95.50");
-  await program.getByRole("button", { name: "Save", exact: true }).click();
+  const labor = program.getByRole("region", { name: "Default labor rate" });
+  await labor.getByRole("button", { name: "Change rate", exact: true }).click();
+  const rate = labor.getByLabel("Rate per hour (USD)", { exact: true });
+  await expect(rate).toBeFocused();
+  await rate.fill("95.50");
+  await labor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(labor.getByText("$95.50", { exact: true })).toBeVisible();
+  await expect(rate).toHaveCount(0);
   await expect(
-    program.getByText("Current rate $95.50 per hour."),
-  ).toBeVisible();
+    labor.getByRole("button", { name: "Change rate", exact: true }),
+  ).toBeFocused();
   await page.goto("/costs");
   await expect(
     page.getByRole("heading", { name: "Costs", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Default rate $95.50 per hour.")).toBeVisible();
   await expect(page.getByLabel("Rate per hour (USD)")).toHaveCount(0);
+});
+
+test("closing the labor rate form discards what was typed and returns focus to Change rate", async ({
+  page,
+}) => {
+  await openDemo(page, "/settings#program");
+  await expectSettings(page);
+  const labor = page
+    .locator("#program")
+    .getByRole("region", { name: "Default labor rate" });
+  const change = labor.getByRole("button", {
+    name: "Change rate",
+    exact: true,
+  });
+  const rate = labor.getByLabel("Rate per hour (USD)", { exact: true });
+  await change.click();
+  await expect(rate).toBeFocused();
+  await rate.fill("123.45");
+  await labor.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(rate).toHaveCount(0);
+  await expect(change).toBeFocused();
+  await expect(labor.getByText("123.45")).toHaveCount(0);
+  await change.click();
+  await expect(rate).not.toHaveValue("123.45");
 });
 
 test("alert email is chosen only under Alerts, and needs a connection", async ({

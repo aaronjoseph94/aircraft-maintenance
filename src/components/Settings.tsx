@@ -827,46 +827,90 @@ function SettingsLink({
   );
 }
 
-/** The active program's default labor rate; the backend's
- * settings.laborRate command requires program-admin permission. */
+/** The active program's default labor rate: the figure, and a form that
+ * opens in its place to change it. The backend's settings.laborRate command
+ * requires program-admin permission. */
 function LaborRateSettings({ s }: { s: Snapshot }) {
-  const { backend, online, connected } = useWorkspace();
+  const { online, connected } = useWorkspace();
+  // "closed" is idle after the form closed: the Change rate button then takes
+  // focus back, so the keyboard stays where the form was.
+  const [mode, setMode] = useState<"idle" | "editing" | "closed">("idle");
   const rate = laborRate(s);
   return (
     <section className="set-block" aria-labelledby="labor-rate-heading">
       <div className="set-block-text">
         <h3 id="labor-rate-heading">Default labor rate</h3>
-        <p className="set-value">{rateHint(rate)}</p>
+        <RateFigure rate={rate} />
         <p className="set-hint">
           Applied to labor that maintenance users record. Existing entries keep
           the rate they were recorded with.
         </p>
       </div>
       <div className="set-block-side set-inline-form">
-        <AsyncForm
-          key={rate}
-          submitLabel="Save"
-          disabled={!online || !connected}
-          onSubmit={async (data) => {
-            await backend!.costs({
-              action: "settings.laborRate",
-              laborRateCents: parseCents(value(data, "rate"), MAX_RATE_CENTS),
-            });
-          }}
-        >
-          <Field label="Rate per hour (USD)">
-            <input
-              name="rate"
-              required
-              inputMode="decimal"
-              defaultValue={
-                rate === undefined ? "" : (rate / CENTS_PER_DOLLAR).toFixed(2)
-              }
-            />
-          </Field>
-        </AsyncForm>
+        {mode === "editing" ? (
+          <LaborRateForm rate={rate} onClose={() => setMode("closed")} />
+        ) : (
+          <button
+            type="button"
+            className="button small"
+            autoFocus={mode === "closed"}
+            disabled={!online || !connected}
+            onClick={() => setMode("editing")}
+          >
+            <PencilSimple size={15} aria-hidden="true" />
+            Change rate
+          </button>
+        )}
       </div>
     </section>
+  );
+}
+
+function RateFigure({ rate }: { rate: number | undefined }) {
+  if (rate === undefined)
+    return <p className="set-empty">No default rate set.</p>;
+  return (
+    <p className="set-rate">
+      <strong>{formatCents(rate)}</strong> per hour
+    </p>
+  );
+}
+
+// Close drops what was typed; Save closes the form once the server has the
+// rate, so the figure above is what the snapshot then says.
+function LaborRateForm({
+  rate,
+  onClose,
+}: {
+  rate: number | undefined;
+  onClose: () => void;
+}) {
+  const { backend, online, connected } = useWorkspace();
+  return (
+    <AsyncForm
+      submitLabel="Save"
+      disabled={!online || !connected}
+      onClose={onClose}
+      onSubmit={async (data) => {
+        await backend!.costs({
+          action: "settings.laborRate",
+          laborRateCents: parseCents(value(data, "rate"), MAX_RATE_CENTS),
+        });
+        onClose();
+      }}
+    >
+      <Field label="Rate per hour (USD)">
+        <input
+          name="rate"
+          required
+          autoFocus
+          inputMode="decimal"
+          defaultValue={
+            rate === undefined ? "" : (rate / CENTS_PER_DOLLAR).toFixed(2)
+          }
+        />
+      </Field>
+    </AsyncForm>
   );
 }
 
@@ -998,10 +1042,4 @@ function factLines(lines: (string | undefined)[], empty: string) {
       {line}
     </span>
   ));
-}
-
-function rateHint(rate: number | undefined) {
-  return rate === undefined
-    ? "No default rate set."
-    : `Current rate ${formatCents(rate)} per hour.`;
 }
