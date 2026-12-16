@@ -293,13 +293,7 @@ function FlightRow({ log, flight: f }: FlightProps) {
   const aircraft = aircraftOf(log.s, f);
   return (
     <tr>
-      <td>
-        <strong className="rec-reg">{aircraft?.registration}</strong>
-        <span className="rec-when">{dateTime(f.startTime)}</span>
-        {f.dispatchOverride && (
-          <GroundingOverridePill override={f.dispatchOverride} />
-        )}
-      </td>
+      <AircraftCell flight={f} aircraft={aircraft} />
       <RouteCell flight={f} aircraft={aircraft} />
       <td>{pilotOf(log.s, f)}</td>
       <ReadingCells log={log} flight={f} />
@@ -330,6 +324,24 @@ function FlightRow({ log, flight: f }: FlightProps) {
         </td>
       )}
     </tr>
+  );
+}
+
+function AircraftCell({
+  flight: f,
+  aircraft,
+}: {
+  flight: Flight;
+  aircraft?: Aircraft;
+}) {
+  return (
+    <td>
+      <strong className="rec-reg">{aircraft?.registration}</strong>
+      <span className="rec-when">{dateTime(f.startTime)}</span>
+      {f.dispatchOverride && (
+        <GroundingOverridePill override={f.dispatchOverride} />
+      )}
+    </td>
   );
 }
 
