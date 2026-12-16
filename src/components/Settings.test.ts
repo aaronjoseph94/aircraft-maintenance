@@ -1247,6 +1247,31 @@ describe("settings", () => {
     expect(csv).not.toContain(String(at));
   });
 
+  // ADR-0026: the extract is a file people filter, so a retired board group
+  // must not turn up as an administrator or with the permissions it stores.
+  it("writes a retired board group in the permission-groups extract as granting nothing", async () => {
+    s.groups = [
+      {
+        id: "rb2",
+        name: "Board administrators",
+        programUuid: "demo-program",
+        aircraftIds: [],
+        permissions: ["read", "flight", "resolve"],
+        board: true,
+        programAdmin: true,
+      },
+    ];
+    render(h(Settings));
+    const cards = ui.stubList.filter((x) => x.name === "CsvExportCard");
+    const system = cards[cards.length - 1];
+    (system.props.onDownload as (table: string) => void)("groups");
+    const csv = await blobs.get("blob:1")!.text();
+    expect(csv).toContain("Retired board group: no access");
+    expect(csv).toContain('"[]"');
+    expect(csv).not.toContain("resolve");
+    expect(csv).not.toContain("programAdmin");
+  });
+
   it("saves the labor rate in cents and shows the current one", async () => {
     const html = render(h(Settings));
     expect(html).toContain('<p class="set-value">No default rate set.</p>');

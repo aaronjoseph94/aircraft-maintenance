@@ -3,13 +3,14 @@
  *   Program's tables, or (System) the deployment's, from this device's
  *   snapshot, each saying plainly that it is not a backup.
  * Layer: UI. React components; the snapshot is already scoped to the user.
- * Dependencies: src/domain (csv, model), ./ProgramUsers (CsvExportCard), ./ui.
+ * Dependencies: src/domain (csv, groupExtract, model), ./ProgramUsers (CsvExportCard), ./ui.
  *
  * Work orders, job cards, AD compliance, costs, purchasing and files are not
  * in the extracts: the off-site backup copy holds everything (ADR-0008), and
  * an aircraft's records package holds its complete record.
  */
 import { toCsv } from "../domain/csv";
+import { groupExtractRows } from "../domain/groupExtract";
 import { localDate, type Snapshot } from "../domain/model";
 import { CsvExportCard } from "./ProgramUsers";
 import { download } from "./ui";
@@ -128,5 +129,7 @@ function tableCsv(s: Snapshot, table: ExtractTable) {
     return toCsv(
       s.audit.map((row) => ({ ...row, at: new Date(row.at).toISOString() })),
     );
+  // A retired board group is written as granting nothing (ADR-0026).
+  if (table === "groups") return toCsv(groupExtractRows(s.groups));
   return toCsv((s[table] ?? []).map((row) => ({ ...row })));
 }
