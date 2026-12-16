@@ -26,6 +26,11 @@ import {
   saveWorkOrder,
   type WorkOrder,
 } from "../domain/workOrders";
+import {
+  taskCardDefaults,
+  taskCardSchema,
+  type TaskCard,
+} from "../domain/taskCards";
 import { workOrderCommand } from "../../tests/fixtures/workOrders";
 import { AddToWorkOrder, WorkOrders } from "./WorkOrders";
 
@@ -388,6 +393,57 @@ describe("work order form", () => {
       '<option value="parts-delay" selected="">Parts delay',
     );
     expect(task).toContain('<option value="in-progress">In progress</option>');
+  });
+
+  it("offers Completed for an item whose job cards are signed off or canceled, and not beside one still open, as saving does (K1, K5)", () => {
+    const open = order(["Wash"]);
+    const card = (patch: Partial<TaskCard>, index: number) =>
+      taskCardSchema.parse({
+        ...taskCardDefaults(open.aircraftUuid),
+        uuid: crypto.randomUUID(),
+        version: 1,
+        cardNumber: `TC-TEST-${index}`,
+        title: "Item card",
+        workOrderUuid: open.uuid,
+        workTaskUuid: open.tasks[0].uuid,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: "seed",
+        technicianSignoff: null,
+        inspectionSignoff: null,
+        stepSignoffs: {},
+        ...patch,
+      });
+    const signature = { userId: "u1", name: "Pat", at: now };
+    const completed: Partial<TaskCard> = {
+      status: "completed",
+      technicianSignoff: signature,
+    };
+    const completedOption = (cards: Partial<TaskCard>[]) => {
+      s.taskCards = cards.map(card);
+      const html = act("Details");
+      const task = html.match(
+        />Task 1 status<\/label><select[^>]*>.*?<\/select>/s,
+      )?.[0];
+      return task?.match(/<option value="completed"[^>]*>/)?.[0];
+    };
+    const DISABLED = '<option value="completed" disabled="">';
+    expect(completedOption([completed, { status: "ready" }])).toBe(DISABLED);
+    ui.states.clear();
+    expect(completedOption([completed, { status: "canceled" }])).toBe(
+      '<option value="completed">',
+    );
+    // An item whose cards are all canceled is judged as one with no card: with
+    // an active template, both wait for the template to be copied.
+    const template: Partial<TaskCard> = {
+      status: "draft",
+      workOrderUuid: "",
+      inspectionUuid: "insp-1",
+    };
+    ui.states.clear();
+    expect(completedOption([template])).toBe(DISABLED);
+    ui.states.clear();
+    expect(completedOption([template, { status: "canceled" }])).toBe(DISABLED);
   });
 
   it("labels an archived task's status at removal", () => {

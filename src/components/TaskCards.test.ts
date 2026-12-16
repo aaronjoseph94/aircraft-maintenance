@@ -6,7 +6,8 @@
  *   the signoff buttons of a list and of the form stay clickable, say why
  *   a click cannot sign and judge a date a person entered by the device's
  *   date, that the form's button saves unsaved changes first, how the
- *   form offers and sends "Keep this date", and the spaced line a record
+ *   form offers and sends "Keep this date", what a completed or canceled
+ *   card offers and says before it is changed, and the spaced line a record
  *   with no job cards shows. Saving from the form and
  *   uploads need a browser: tests/e2e/task-cards.spec.ts.
  * Layer: Test. Vitest suite; never shipped in the build.
@@ -22,7 +23,9 @@ import { localDate } from "../domain/model";
 import {
   taskCardDefaults,
   taskCardFieldsSchema,
+  taskCardStatuses,
   type TaskCard,
+  type TaskEvidence,
   type TaskCardFields,
 } from "../domain/taskCards";
 import {
@@ -125,10 +128,11 @@ const STOCK = {
   locationUuid: "store",
   programUuid: "demo-program",
 };
-const snapshot = (cards: TaskCard[]) =>
+const snapshot = (cards: TaskCard[], evidence: TaskEvidence[] = []) =>
   ({
     ...demoSnapshot(),
     taskCards: cards,
+    taskEvidence: evidence,
     workOrders: [OPEN, CLOSED].map((w) => ({ ...w, aircraftUuid: "demo-206" })),
     management: [
       {
@@ -552,8 +556,14 @@ it.each<[string, Partial<TaskCard>, () => void, "Technician" | "Inspection"]>([
     "Technician",
   ],
   [
-    "This job card's work order is closed, so the card is read-only.",
-    { workOrderUuid: CLOSED.uuid },
+    "Set this completed job card back to Ready before signing it.",
+    { workOrderUuid: CLOSED.uuid, status: "completed" },
+    () => {},
+    "Technician",
+  ],
+  [
+    "Set this canceled job card back to Ready before signing it.",
+    { status: "canceled" },
     () => {},
     "Technician",
   ],
@@ -650,9 +660,10 @@ const openForm = (
     signing = undefined as string | undefined,
     reason = NO_REASON,
     kept = false,
+    evidence = [] as TaskEvidence[],
   } = {},
 ) => {
-  workspace.snapshot = snapshot([stored]);
+  workspace.snapshot = snapshot([stored], evidence);
   const fields = { ...taskCardFieldsSchema.parse(stored), ...edits };
   return render(ArchivedJobCardButton, { card: stored }, [
     ...[true, signing, reason],
@@ -969,3 +980,106 @@ it("sorts job card rows by number in natural order, and by aircraft", () => {
   expect(numbers("card", "desc")).toEqual(["TC-10", "TC-2", "TC-1"]);
   expect(numbers("aircraft", "asc")).toEqual(["TC-1", "TC-10", "TC-2"]);
 });
+
+const BACK_TO_WORK = ["draft", "ready", "in-progress", "completed", "canceled"];
+const closedCard = (status: "completed" | "canceled", n = 40) =>
+  card(n, {
+    ...{ status, technicianSignoff: SIGNED, inspectionSignoff: SIGNED },
+    ...{ workOrderUuid: CLOSED.uuid },
+  });
+const statusValues = (html: string, label: RegExp) =>
+  [...(html.match(label)?.[1] ?? "").matchAll(/<option value="([^"]*)"/g)].map(
+    (option) => option[1],
+  );
+const FORM_STATUS = /Task status<\/label><select[^>]*>(.*?)<\/select>/s;
+const LIST_STATUS = /aria-label="Task status for [^"]*"[^>]*>(.*?)<\/select>/s;
+
+it.each(["completed", "canceled"] as const)(
+  "offers a %s card its way back to work in the form and the list, with its evidence upload open (J5, J11)",
+  (status) => {
+    const form = openForm(closedCard(status));
+    expect(statusValues(form, FORM_STATUS)).toEqual(BACK_TO_WORK);
+    expect(form).toContain('data-label="Upload evidence"');
+    older.loaded = { loading: false, error: "", offline: false };
+    const list = listCards([{ ...closedCard(status), ...ON_ITEM }]);
+    expect(statusValues(list, LIST_STATUS)).toEqual(BACK_TO_WORK);
+    expect(list).not.toMatch(/<select[^>]*job-card-status-select[^>]*disabled/);
+  },
+);
+
+it("offers a card that is not closed every status", () => {
+  const form = openForm(card(41));
+  expect(statusValues(form, FORM_STATUS)).toEqual(taskCardStatuses);
+});
+
+it("says, before saving, that a change to a completed card sets it back to Ready and clears its signoffs, and says nothing else (J14)", () => {
+  const NOTICE =
+    "Saving these changes sets this job card back to Ready and clears its signoffs.";
+  const shown = `<div role="status"><p class="notice">${NOTICE}</p></div>`;
+  const stored = closedCard("completed");
+  expect(openForm(stored, { findings: "Seal worn" })).toContain(shown);
+  // The live region stays on the page when there is nothing to say.
+  for (const edits of [{}, { status: "ready" as const }]) {
+    const html = openForm(stored, edits);
+    expect(html).toContain('<div role="status"></div>');
+    expect(html).not.toContain(NOTICE);
+  }
+  for (const other of [closedCard("canceled"), card(42)])
+    expect(openForm(other, { findings: "Seal worn" })).not.toContain(NOTICE);
+});
+
+it("says, beside the upload, that adding evidence clears a signed card's signoffs, and sets a completed one back to Ready (M4)", () => {
+  const notice = (text: string) =>
+    `<div role="status"><p class="notice">${text.replace("'", "&#x27;")}</p></div>`;
+  const READY =
+    "Adding evidence sets this job card back to Ready and clears its signoffs.";
+  const CLEARS = "Adding evidence clears this job card's signoffs.";
+  expect(openForm(closedCard("completed"))).toContain(notice(READY));
+  expect(openForm(closedCard("canceled"))).toContain(notice(CLEARS));
+  const unsigned = openForm(card(44));
+  expect(unsigned).not.toContain(READY);
+  expect(unsigned).not.toContain(CLEARS);
+});
+
+it("says that a content change clears the signoffs of a canceled card, which stays canceled (L1)", () => {
+  const html = openForm(closedCard("canceled"), { findings: "Seal worn" });
+  expect(html).toContain(
+    '<div role="status"><p class="notice">Saving these changes clears this job card&#x27;s signoffs.</p></div>',
+  );
+});
+
+it("offers to delete evidence on a card of an open order, and not on a card of a closed one (H1)", () => {
+  const evidence = (taskCardUuid: string): TaskEvidence[] => [
+    {
+      uuid: "ev-1",
+      taskCardUuid,
+      name: "scan.pdf",
+      size: 1,
+      uploadedAt: 1,
+      category: "photo",
+    },
+  ];
+  const unsigned = {
+    ...{ technicianSignoff: null, inspectionSignoff: null, stepSignoffs: {} },
+  };
+  const open = card(45, { status: "ready", ...unsigned, ...ON_ITEM });
+  expect(openForm(open, {}, { evidence: evidence(open.uuid) })).toContain(
+    'aria-label="Delete scan.pdf"',
+  );
+  const closed = { ...closedCard("completed"), ...unsigned };
+  expect(
+    openForm(closed, {}, { evidence: evidence(closed.uuid) }),
+  ).not.toContain('aria-label="Delete scan.pdf"');
+});
+
+it.each(["completed", "canceled"] as const)(
+  "says, from the form, to set a %s card back to Ready before signing it, and saves nothing (J8)",
+  async (status) => {
+    openForm(closedCard(status));
+    await hooks.clicks.get("Technician signoff")!();
+    expect(taskCard).not.toHaveBeenCalled();
+    expect(hooks.updates[FORM_REASON]).toEqual([
+      said(`Set this ${status} job card back to Ready before signing it.`),
+    ]);
+  },
+);

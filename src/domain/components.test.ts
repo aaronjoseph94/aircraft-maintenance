@@ -431,12 +431,12 @@ describe("legacy component behavior", () => {
           action: "component.service",
           uuid: c.uuid,
           version: 1,
-          date: "2026-09-28",
+          date: "2026-10-01",
           operation: "repair",
         },
         now,
       ),
-    ).toThrow("today");
+    ).toThrow("Service date cannot be in the future.");
   });
   it("requires both source and destination maintenance permission when installing elsewhere", () => {
     const s = demoSnapshot(),
@@ -729,7 +729,7 @@ it("re-bases TSO requirements and renews overhaul limits when overhaul is record
     dueSeconds: 200 * 3600,
   });
 });
-it("accepts any time zone's local today for current-reading service dates", () => {
+it("accepts any time zone's local today as a service date, and no later one", () => {
   const s = demoSnapshot();
   const c = { ...base(), timeSinceOverhaul: 50 * 3600 };
   // now is 2026-09-29T12:00Z: local today is 09-29 or 09-30 somewhere.
@@ -740,7 +740,7 @@ it("accepts any time zone's local today for current-reading service dates", () =
     ).toBe(0);
   expect(() =>
     serviceComponent(s, c, { operation: "repair", date: "2026-10-01" }, now),
-  ).toThrow("today");
+  ).toThrow("Service date cannot be in the future.");
 });
 it("warns 10 landings ahead by default and asks for a landing baseline before a time baseline", () => {
   const s = demoSnapshot(),
@@ -915,6 +915,50 @@ it("re-bases only the reset counters, and refuses work dated before a later comp
     "A component requirement has later compliance. Review its tracking before backdating this repair or overhaul.",
   );
 });
+describe("re-basing for work that keeps later compliance", () => {
+  const later = { ...requirement(), uuid: "later", lastDate: "2026-01-31" };
+  const earlier = { ...requirement(), uuid: "earlier", lastDate: "2025-12-01" };
+  const work = {
+    overhaul: false,
+    repair: true,
+    date: "2026-01-15",
+    keepLaterCompliance: true,
+  };
+  const rebase = (
+    extra: Partial<typeof work>,
+    ...reqs: ComponentRequirement[]
+  ) => {
+    const s = demoSnapshot();
+    s.management = [base(), ...reqs];
+    return rebaseServicedRequirements(
+      s,
+      base(),
+      componentTotals(base()),
+      { ...work, ...extra },
+      now,
+    );
+  };
+  it("leaves a requirement complied with after the work as it is and re-bases the rest", () => {
+    expect(rebase({}, later, earlier).map((r) => r.uuid)).toEqual(["earlier"]);
+  });
+  it("leaves a later overhaul requirement unrenewed", () => {
+    const overhaul = {
+      ...later,
+      requirementType: "Overhaul Requirement" as const,
+    };
+    const renewed = rebase(
+      { overhaul: true, repair: false },
+      overhaul,
+      earlier,
+    );
+    expect(renewed.map((r) => r.uuid)).toEqual([]);
+  });
+  it("still refuses when the work does not ask to keep it", () => {
+    expect(() => rebase({ keepLaterCompliance: false }, later)).toThrow(
+      "A component requirement has later compliance.",
+    );
+  });
+});
 
 const TODAY = "2026-09-29";
 const AIRCRAFT = demoSnapshot().aircraft[0];
@@ -1057,7 +1101,15 @@ const REFUSALS: Record<string, Record<string, (s: Snapshot) => unknown>> = {
       {},
     ),
     "Use today’s date for current reading snapshots. Set verified historical values through the baseline form.":
-      service({}, { operation: "repair", date: "2026-09-01" }),
+      service({}, { operation: "install", date: "2026-09-01" }),
+    "Service date cannot be in the future.": service(
+      {},
+      { operation: "repair", date: "2026-10-01" },
+    ),
+    "Service date cannot be before 17 December 1903. Check the year.": service(
+      {},
+      { operation: "overhaul", date: "1903-12-16" },
+    ),
     "Component installation state has changed.": service(
       {},
       { operation: "remove" },
@@ -1122,6 +1174,169 @@ describe.each(Object.entries(REFUSALS))("%s refusals", (_, refusals) => {
     const error = thrownBy(() => run(demoSnapshot()));
     expect(error).toEqual(new Error(message));
     expect(error instanceof Rejection).toBe(!FAULTS.has(message));
+  });
+});
+
+// Characterizes current behaviour: a move is dated today, in any time zone,
+// whatever a past service date may now be for an overhaul or repair.
+describe("installing or removing on another day", () => {
+  it.each([
+    ["install", "2026-09-01"],
+    ["remove", "2026-09-01"],
+    ["install", "2026-10-01"],
+    ["remove", "2026-10-01"],
+  ] as const)("refuses %s dated %s", (operation, date) => {
+    const error = thrownBy(() =>
+      service({}, { operation, date })(demoSnapshot()),
+    );
+    expect(error).toEqual(
+      new Error(
+        "Use today’s date for current reading snapshots. Set verified historical values through the baseline form.",
+      ),
+    );
+    expect(error).toBeInstanceOf(Rejection);
+  });
+});
+
+describe("overhaul or repair with a past service date", () => {
+  const PAST = "2026-09-01";
+  const OPERATIONS = ["overhaul", "repair"] as const;
+  const serviceOn = (
+    operation: ServiceAction["operation"],
+    date: string,
+    s = demoSnapshot(),
+    existing = part({}),
+  ) => serviceComponent(s, existing, { operation, date }, now);
+
+  it.each(OPERATIONS)("saves %s dated before today", (operation) => {
+    const next = serviceOn(operation, PAST);
+    expect(next.calendarOverhaulDate).toBe(PAST);
+    expect(next.version).toBe(part({}).version + 1);
+    const reset =
+      operation === "overhaul" ? next.timeSinceOverhaul : next.timeSinceRepair;
+    expect(reset).toBe(0);
+  });
+  it.each(OPERATIONS)(
+    "refuses a service date after every time zone's today for %s",
+    (operation) => {
+      expect(() => serviceOn(operation, "2026-10-01")).toThrow(
+        new Rejection("Service date cannot be in the future."),
+      );
+    },
+  );
+  it.each(OPERATIONS)(
+    "accepts the first record date for %s, not the day before",
+    (operation) => {
+      expect(serviceOn(operation, "1903-12-17").calendarOverhaulDate).toBe(
+        "1903-12-17",
+      );
+      expect(() => serviceOn(operation, "1903-12-16")).toThrow(
+        new Rejection(
+          "Service date cannot be before 17 December 1903. Check the year.",
+        ),
+      );
+    },
+  );
+  it.each(OPERATIONS)(
+    "still refuses %s of a component out for repair or installed, whatever the date",
+    (operation) => {
+      expect(() =>
+        serviceOn(operation, PAST, demoSnapshot(), part({ outForRepair })),
+      ).toThrow("Receive this component from repair");
+      expect(() =>
+        serviceOn(operation, PAST, demoSnapshot(), part(INSTALLED)),
+      ).toThrow(
+        "Move the component to inventory before recording overhaul or repair.",
+      );
+    },
+  );
+});
+
+describe("overhaul or repair of a component that moved after the service date", () => {
+  const SERVICE_DATE = "2026-09-01";
+  const MESSAGE = `This component was installed or removed after ${SERVICE_DATE}. Correct its times with Set baseline instead.`;
+  const withMovement = (
+    action: "INSTALL" | "REMOVE" | "OVERHAUL" | "BASELINE" | "CORRECTION",
+    date: string,
+    componentUuid = "component",
+  ) => {
+    const s = demoSnapshot();
+    const moved = movement(
+      part({ uuid: componentUuid }),
+      action,
+      s,
+      "move-" + action,
+      "Moved",
+      now,
+      date,
+    );
+    s.management = [moved];
+    return s;
+  };
+  const repairOn = (s: Snapshot, date = SERVICE_DATE) =>
+    serviceComponent(s, part({}), { operation: "repair", date }, now);
+
+  it.each(["INSTALL", "REMOVE"] as const)(
+    "refuses when the component was %s after the date",
+    (action) => {
+      expect(() => repairOn(withMovement(action, "2026-09-02"))).toThrow(
+        new Rejection(MESSAGE),
+      );
+    },
+  );
+  it("allows a movement on the same date, and one before it", () => {
+    for (const date of [SERVICE_DATE, "2026-08-31"])
+      expect(repairOn(withMovement("REMOVE", date)).timeSinceRepair).toBe(0);
+  });
+  it.each(["BASELINE", "CORRECTION"] as const)(
+    "refuses when a %s of the component is dated after the date",
+    (action) => {
+      expect(() => repairOn(withMovement(action, "2026-09-02"))).toThrow(
+        new Rejection(
+          `This component's readings were set or corrected after ${SERVICE_DATE}. Correct its times with Set baseline instead.`,
+        ),
+      );
+    },
+  );
+  it.each(["BASELINE", "CORRECTION"] as const)(
+    "allows a %s on the date or before it",
+    (action) => {
+      for (const date of [SERVICE_DATE, "2026-08-31"])
+        expect(repairOn(withMovement(action, date)).timeSinceRepair).toBe(0);
+    },
+  );
+  it("ignores a later OVERHAUL entry, which does not move the component", () => {
+    expect(
+      repairOn(withMovement("OVERHAUL", "2026-09-02")).timeSinceRepair,
+    ).toBe(0);
+  });
+  it("ignores another component's movements", () => {
+    for (const action of [
+      "INSTALL",
+      "REMOVE",
+      "BASELINE",
+      "CORRECTION",
+    ] as const)
+      expect(
+        repairOn(withMovement(action, "2026-09-02", "another")).timeSinceRepair,
+      ).toBe(0);
+  });
+  it("does not check a date that is today in some time zone", () => {
+    const s = withMovement("INSTALL", "2026-09-30");
+    expect(repairOn(s, "2026-09-29").timeSinceRepair).toBe(0);
+  });
+  it("reports an installed component before it checks the movements", () => {
+    const s = withMovement("INSTALL", "2026-09-02");
+    expect(() =>
+      serviceComponent(
+        s,
+        part(INSTALLED),
+        { operation: "repair", date: SERVICE_DATE },
+        now,
+      ),
+    ).toThrow(
+      "Move the component to inventory before recording overhaul or repair.",
+    );
   });
 });
 

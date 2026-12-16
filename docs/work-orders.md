@@ -22,7 +22,7 @@ Add multiple requested-work rows from the order’s item selector or use **Add t
 
 On connected deployments, template copying runs in resumable background batches. The inspection dialog and work-order list show **Preparing job cards: X of Y**. You can close the dialog or disconnect while preparation continues. The order is protected from edits and closeout until preparation finishes. If preparation stops, choose **Resume preparation**; already copied cards remain intact. Template contents and versions are captured when the request is accepted, so later template edits do not change the prepared cards. New copies receive unique `TC-<preparation UUID>-<sequence>` numbers. Demo mode continues to copy synchronously.
 
-A requested-work item with associated job cards can only be marked completed after every card is completed with all required signoffs. Cards on another order cannot satisfy this check.
+A requested-work item with associated job cards can only be marked completed after every card that is not canceled is completed with all required signoffs. A canceled card does not block the item and never counts as a signoff; an item whose cards are all canceled is judged as an item with no card. Cards on another order cannot satisfy this check.
 
 Use **Move up** and **Move down** on requested-work tasks to change their order, then choose **Save work order** (or **Open work order** for a new order). Task details and linked job cards stay with their task. Closed orders cannot be reordered.
 

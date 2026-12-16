@@ -2,10 +2,11 @@
  * Responsibility: The Components screen: tracked components, their service
  *   and requirement forms, inventory, attachments and movements.
  * Layer: UI. Renders and collects input; rules live in src/domain.
- * Dependencies: src/domain (components, dueItems, componentCalendar,
- *   requiredParts, programs, model, ata), src/data (store, errors), ./ui,
- *   ./design, ./statusTone, ./DataTable, ./ManagementShared and the parts,
- *   inventory, manual, job-card and work-order components.
+ * Dependencies: src/domain (components, baselineReview, dueItems,
+ *   componentCalendar, requiredParts, programs, model, ata), src/data (store,
+ *   errors), ./ui, ./design, ./statusTone, ./DataTable, ./ManagementShared,
+ *   ./BaselineReviewNotice and the parts, inventory, manual, job-card and
+ *   work-order components.
  *
  * Record lists keep real <table> markup restyled as CSS-grid cards, so the
  * explicit table, row and cell roles are deliberate (see .oxlintrc.json).
@@ -15,6 +16,12 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ScanButton } from "./InventoryScanner";
 import { DrsComboBox } from "./DrsComboBox";
 import { PlanComponentMovement } from "./PlanComponentMovement";
+import { BaselineReviewNotice } from "./BaselineReviewNotice";
+import {
+  complianceAboveBaseline,
+  reviewBaseline,
+  type ComplianceAboveBaseline,
+} from "../domain/baselineReview";
 import { tagFieldLabels } from "../domain/inventoryPrinting";
 import { InventoryPrintButtons } from "./InventoryPrinting";
 import {
@@ -351,7 +358,8 @@ function recordName(s: Snapshot, uuid: unknown) {
 
 /**
  * Plans a component's installation or removal onto a work order, or records
- * a workshop overhaul or repair of a stored one with today's date.
+ * a workshop overhaul or repair of a stored one on its service date, today
+ * or earlier.
  *
  * @param props.c - The component.
  * @param props.onDone - Called once the plan or service event is saved.
@@ -363,22 +371,55 @@ export function ServiceForm({
   c: Component;
   onDone: () => void;
 }) {
-  const { writable, execute } = useManagement();
   const [operation, setOperation] = useState<ServiceOperation>(
     c.installed ? "remove" : "install",
   );
+  const [serviceDate, setServiceDate] = useState(today());
+  // Going through Install or Remove remounts the date field at today's date;
+  // between Overhaul and Repair it keeps its value, so the date state is reset
+  // only for the first.
+  const choose = (next: ServiceOperation) => {
+    setOperation(next);
+    if (next === "install" || next === "remove") setServiceDate(today());
+  };
   if (operation === "install" || operation === "remove")
     return (
-      <PlannedMovement c={c} operation={operation} onChange={setOperation}>
+      <PlannedMovement c={c} operation={operation} onChange={choose}>
         <PlanComponentMovement c={c} onDone={onDone} />
       </PlannedMovement>
     );
   return (
+    <WorkshopServiceForm
+      c={c}
+      operation={operation}
+      serviceDate={serviceDate}
+      onOperation={choose}
+      onDate={setServiceDate}
+      onDone={onDone}
+    />
+  );
+}
+
+// An overhaul or repair of a stored component, on the date the shop did it.
+function WorkshopServiceForm(props: {
+  c: Component;
+  operation: ServiceOperation;
+  serviceDate: string;
+  onOperation: (operation: ServiceOperation) => void;
+  onDate: (date: string) => void;
+  onDone: () => void;
+}) {
+  const { c, operation, serviceDate, onOperation, onDate, onDone } = props;
+  const { writable, execute } = useManagement();
+  return (
     <AsyncForm
       disabled={!writable}
       submitLabel="Save service event"
+      onChange={(d) => onDate(value(d, "date") || today())}
       onSubmit={async (d) => {
-        await execute(serviceCommand(c, operation, value(d, "reason")));
+        await execute(
+          serviceCommand(c, operation, value(d, "reason"), value(d, "date")),
+        );
         onDone();
       }}
     >
@@ -386,12 +427,32 @@ export function ServiceForm({
         Workshop service for a stored component. Install and remove through a
         work order.
       </p>
-      <ServiceActionField c={c} operation={operation} onChange={setOperation} />
-      <Field label="Movement / service date">
-        <input type="date" value={today()} readOnly />
-      </Field>
+      <ServiceActionField c={c} operation={operation} onChange={onOperation} />
+      <ServiceDateField serviceDate={serviceDate} />
       <Reason />
     </AsyncForm>
+  );
+}
+
+function ServiceDateField({ serviceDate }: { serviceDate: string }) {
+  const earlier = serviceDate < today();
+  return (
+    <Field
+      label="Service date"
+      hint={
+        earlier
+          ? "Requirements with compliance after this date are left as they are."
+          : undefined
+      }
+    >
+      <input
+        type="date"
+        name="date"
+        defaultValue={today()}
+        max={today()}
+        required
+      />
+    </Field>
   );
 }
 
@@ -1381,21 +1442,58 @@ function IncomingTagFields({ record }: { record?: Component }) {
   );
 }
 
-function BaselineForm({ c, onDone }: { c: Component; onDone: () => void }) {
-  const { writable, execute } = useManagement();
+/**
+ * Corrects a component's verified usage and installation readings. As the
+ * readings are typed, and when the form opens, a caution names the
+ * requirements, ADs and inspections whose recorded compliance is above them;
+ * saving is never refused over them and leaves them as recorded.
+ *
+ * @param props.c - The component.
+ * @param props.onDone - Called once the baseline is saved.
+ */
+export function BaselineForm({
+  c,
+  onDone,
+}: {
+  c: Component;
+  onDone: () => void;
+}) {
+  const { s, writable, execute } = useManagement();
   const track = tracking(c);
+  const [above, setAbove] = useState<ComplianceAboveBaseline[]>(() =>
+    complianceAboveBaseline(s, c, Date.now()),
+  );
   return (
     <AsyncForm
       disabled={!writable}
       submitLabel="Save verified baseline"
+      onChange={(d) => setAbove(reviewTypedBaseline(s, c, d, track))}
       onSubmit={async (d) => {
         await execute(baselineCommand(d, c, track));
         onDone();
       }}
     >
       <BaselineFields c={c} {...track} installed={c.installed} />
+      <BaselineReviewNotice above={above} />
     </AsyncForm>
   );
+}
+
+// The review runs on every keystroke. A reading still being typed makes
+// `secs` throw, and nothing is reviewed until the readings parse.
+function reviewTypedBaseline(
+  s: Snapshot,
+  c: Component,
+  d: FormData,
+  track: Tracking,
+) {
+  let command: BaselineCommand;
+  try {
+    command = baselineCommand(d, c, track);
+  } catch {
+    return [];
+  }
+  return reviewBaseline(s, c, command, Date.now());
 }
 
 // Only the dimensions the component tracks (and, in inventory, not the
@@ -1517,6 +1615,7 @@ function serviceCommand(
   c: Component,
   operation: ServiceOperation,
   reason: string,
+  date: string,
 ): ManagementCommand {
   return {
     action: "component.service",
@@ -1525,7 +1624,7 @@ function serviceCommand(
     requestUuid: crypto.randomUUID(),
     reason,
     operation,
-    date: today(),
+    date: date || today(),
   };
 }
 
