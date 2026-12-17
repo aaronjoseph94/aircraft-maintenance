@@ -1,9 +1,8 @@
 /**
- * Responsibility: One aircraft's card on the Aircraft page: identity and
- *   total time, its meter readout, what keeps it from airworthy, and its
- *   actions.
- * Layer: UI. Presentational: no hook and no state; status, setup gaps and
- *   permissions are read from src/domain.
+ * Responsibility: Draws one aircraft of the Aircraft page as a card: who it
+ *   is, its meters, what needs attention, and the buttons that act on it.
+ * Layer: UI. Presentational, with no hook and no state; the rules for status,
+ *   setup gaps and who sees a button are called from src/domain.
  * Dependencies: @tanstack/react-router, @phosphor-icons/react, src/domain
  *   (aircraftStatus, aircraftSetup, aircraftType, fleet, model, programs),
  *   ./AircraftCard, ./AircraftPicture, ./AircraftStatus, ./EngineTrends,
@@ -48,28 +47,28 @@ import "../styles/screens/fleet.css";
 
 const CARD_ART_WIDTH = 128;
 const ICON_PX = 18;
-// A narrow readout wraps after the slash of "Hobbs / tach", never before a
-// lone "h" left on a line of its own.
+// Keeps "h" glued to the tach figure: when the Hobbs / tach value wraps in a
+// narrow readout, it breaks at the slash and never strands the unit.
 const NO_BREAK_SPACE = "\u00a0";
 
-/** What the Aircraft page passes to draw one aircraft's card. */
+/** What a card needs from the page that lists it. */
 export interface FleetCardProps {
   aircraft: Aircraft;
-  /** The user's scoped snapshot: status, setup and permissions read from it. */
+  /** The user's scoped snapshot, which status, setup and access come from. */
   s: Snapshot;
-  /** False offline: Add component and Edit aircraft show but are disabled. */
+  /** False while offline: the two editing buttons stay but cannot be used. */
   writable: boolean;
   onEdit: () => void;
   onAddComponent: () => void;
 }
 
 /**
- * The aircraft's card: picture, registration, status and total time, every
- * meter in one readout, what keeps it from airworthy, and its actions.
+ * One aircraft as a card, from its picture and status down to its buttons.
  *
- * @returns A `li` holding an `article` named by the registration. Add
- *   component and Edit aircraft show only with maintenance on this aircraft
- *   (`can`); setup chips only for a program administrator.
+ * @returns A list item holding an article that the registration heading
+ *   names. The editing buttons appear only for a user with maintenance on
+ *   this aircraft (`can`), and the setup chips only for a program
+ *   administrator.
  */
 export function FleetCard(props: FleetCardProps) {
   const { aircraft: a, s } = props;
@@ -125,10 +124,10 @@ function CardHead({
   );
 }
 
-// A program administrator sees the setup gaps as chips that open the wizard,
-// so the reason list leaves them out rather than naming each gap twice. A
-// grounded aircraft's reasons are all grounding ones, so the level decides
-// the dots' colour.
+// A program administrator gets each setup gap as a chip into the wizard, so
+// the list drops those reasons instead of saying everything twice. Reasons on
+// a grounded aircraft are all grounding reasons, so the level alone picks the
+// colour of the dots.
 function CardNotes({
   s,
   aircraft: a,
@@ -159,7 +158,7 @@ function CardNotes({
   );
 }
 
-// Each gap opens the wizard at the step that fills it.
+// A chip leads straight to the wizard step that supplies the missing data.
 function SetupChips({
   aircraft: a,
   gaps,
@@ -238,23 +237,24 @@ function reasonsTitle(status: ShownAircraftStatus) {
   return status.level === "grounded" ? "Why it is grounded" : "Needs attention";
 }
 
-// Only damaged data has a meter without a reading (the form requires one),
-// and this page is where it is repaired, so the card says so, not the page.
+// The aircraft form requires a reading, so a meter without one means damaged
+// data; the card says "Not recorded" because this page is where it is fixed.
 function AircraftTotal({ a }: { a: Aircraft }) {
   const seconds = recordedTotalSeconds(a);
   if (seconds === undefined) return <>Not recorded</>;
   return <HoursValue seconds={seconds} />;
 }
 
-// A string, not markup, so the card can show it whole as the line's title. No
-// program: the screen shows only the program chosen in the account menu.
+// Plain text so the same string can be the line's title when it is clipped.
+// It omits the Flight Program: the screen lists only the one chosen in the
+// account menu.
 function aircraftSub(a: Aircraft) {
   return [aircraftType(a), a.serial && `Serial ${a.serial}`, aircraftOptions(a)]
     .filter(Boolean)
     .join(" · ");
 }
 
-// A meter or counter is listed only when the aircraft has it.
+// Only meters and counters the aircraft actually has get an entry.
 function aircraftMeters(a: Aircraft) {
   const meters: [string, ReactNode][] = [
     ["Total time source", meterSource(a)],
@@ -272,8 +272,8 @@ function aircraftMeters(a: Aircraft) {
   return meters;
 }
 
-// The adjustment sits on its own line under the meter's name; the hidden
-// comma keeps the two apart when read aloud or matched as text.
+// The adjustment goes on a line of its own below the meter's name; the
+// hidden comma separates the two for screen readers and text matching.
 function meterSource(a: Aircraft) {
   return (
     <>
