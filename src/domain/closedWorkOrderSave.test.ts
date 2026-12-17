@@ -15,6 +15,7 @@ import type { Snapshot } from "./model";
 import {
   newWorkTask,
   saveWorkOrder,
+  auditedOrder,
   workOrderAuditFacts,
   workOrderFieldsSchema,
   workOrderSchema,
@@ -574,6 +575,22 @@ describe("saving an open work order", () => {
     expect(saved.revisedWorkPerformed).toBeUndefined();
     expect(JSON.stringify(saved)).not.toContain('"reason"');
     expect(JSON.stringify(s.workOrders)).not.toContain("Why");
+  });
+});
+
+describe("auditedOrder", () => {
+  it("drops the revisions and nothing else, and keeps a missing order missing", () => {
+    const { s, order } = closedCase();
+    const saved = saveWorkOrder(
+      s,
+      correction(order, { workPerformed: "Corrected" }),
+      NOW + 1000,
+    );
+    expect(saved.revisions).toHaveLength(1);
+    const { revisions: _history, ...rest } = saved;
+    expect(auditedOrder(saved)).toEqual(rest);
+    expect(auditedOrder(saved)).not.toHaveProperty("revisions");
+    expect(auditedOrder(undefined)).toBeUndefined();
   });
 });
 

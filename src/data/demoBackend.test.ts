@@ -2568,6 +2568,9 @@ it("corrects a closed work order through a save and logs it as a revision, as th
     programUuid: "demo-program",
     aircraftUuid: closing.fields.aircraftUuid,
   });
+  // The row holds the order, not its revision history, as the server's does.
+  expect(JSON.parse(s.audit[0].before!)).not.toHaveProperty("revisions");
+  expect(JSON.parse(s.audit[0].after!)).not.toHaveProperty("revisions");
   expect(JSON.parse(s.audit[0].before!)).toMatchObject({ version: 2 });
   expect(JSON.parse(s.audit[0].after!)).toMatchObject({
     version: 3,

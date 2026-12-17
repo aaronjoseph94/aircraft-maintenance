@@ -30,6 +30,7 @@ import { midnightInZone } from "../src/domain/recordsTimeZone";
 import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 import { LATER_WORK_REVIEW } from "../src/domain/workOrderComponentCorrections";
 import { logbookRecordText } from "../src/domain/logbook";
+import { auditActionLabel } from "../src/domain/auditHistory";
 import { mergeKeepMine } from "../src/domain/recordMerge";
 import {
   WORK_ORDER_KEEP_MINE,
@@ -51,6 +52,13 @@ const modules = import.meta.glob([
   "!./**/*.d.ts",
 ]);
 const PROGRAM = "demo-program";
+// Corrections of one small order in the change-log size test.
+const CORRECTIONS = 60;
+// How much longer a later row may be than the first: wording and names.
+const ROW_GROWTH_FACTOR = 1.2;
+// The most the newest 250 rows of those corrections may hold: an eighth of
+// the 16 MiB read limit a snapshot lives under.
+const NEWEST_ROWS_BUDGET_BYTES = 2 * 1024 * 1024;
 const HOUR_SECONDS = 3600;
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -1649,6 +1657,54 @@ describe("saving a closed work order with a reason", () => {
     );
     expect(await tables()).toEqual(before);
     expect((await order()).tasks[0].notes).toBe("Corrected note");
+  });
+
+  // A row that repeated the order's revisions would hold 47 MiB across the
+  // newest 250 rows after 87 corrections of one small order, past the 16 MiB
+  // a snapshot may read.
+  it("logs each correction with the order and not its revision history, so a run of them stays small (P1)", async () => {
+    const { tech, send, correction, order, audit } = await completedOrder();
+    let stored = await order();
+    for (let n = 1; n <= CORRECTIONS; n++) {
+      await send(
+        correction({
+          version: stored.version,
+          fields: { ...stored, supervisor: `Supervisor ${n}` },
+          reason: `Reason ${n}`,
+        }),
+      );
+      stored = await order();
+    }
+    expect(stored.revisions).toHaveLength(CORRECTIONS);
+    const rows = (await audit()).filter((r) => r.action === "workOrder.revise");
+    expect(rows).toHaveLength(CORRECTIONS);
+    const size = (r: (typeof rows)[number]) =>
+      r.before!.length + r.after!.length;
+    const sizes = rows.map(size);
+    // The last row is no larger than the first plus the longer wording it logs.
+    expect(Math.max(...sizes)).toBeLessThan(sizes[0] * ROW_GROWTH_FACTOR);
+    expect(sizes.reduce((sum, n) => sum + n, 0)).toBeLessThan(
+      NEWEST_ROWS_BUDGET_BYTES,
+    );
+    rows.forEach((row, index) => {
+      const [before, after] = [JSON.parse(row.before!), JSON.parse(row.after!)];
+      expect(before.revisions).toBeUndefined();
+      expect(after.revisions).toBeUndefined();
+      expect(after.version).toBe(before.version + 1);
+      expect(row.reason).toBe(`Reason ${index + 1}`);
+      expect(after.supervisor).toBe(`Supervisor ${index + 1}`);
+    });
+    // Every revision is still on the order, with its reason and whole record.
+    expect(stored.revisions!.map((r) => r.reason)).toEqual(
+      rows.map((r) => r.reason),
+    );
+    // History reads the rows, whatever they hold, through the snapshot.
+    const snapshot = await tech.query(api.operations.snapshot, {});
+    const logged = snapshot!.audit.filter(
+      (a) => a.action === "workOrder.revise",
+    );
+    expect(logged.length).toBeGreaterThan(0);
+    expect(auditActionLabel("workOrder.revise")).toBeTruthy();
   });
 
   it("refuses without a reason and writes nothing (W2)", async () => {
