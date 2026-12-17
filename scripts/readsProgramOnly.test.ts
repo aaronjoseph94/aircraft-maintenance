@@ -202,8 +202,10 @@ const FLAG_READERS: readonly FlagReader[] = [
 
 const FLAGS = "programAdmin|owner|board";
 const QUOTED_FLAG = `["'\`](?:${FLAGS})["'\`]`;
-// How a group's flag is read: `g.owner`, `g["owner"]`, a destructuring typed
-// as or taken from a group or the lone parameter of an arrow, `Reflect.get`,
+// How a group's flag is read: `g.owner`, `g["owner"]`, and a destructuring
+// that is typed as a group, assigned from a name ending in group or from a
+// `.group` path, the lone parameter of an arrow, the parameter of a function
+// expression, or the head of a `for ... of`; also `Reflect.get`,
 // `"owner" in g`, `hasOwn`, and a comparison with the flag's name. Other
 // `owner` bindings, such as a file link's, are not a group's flag.
 const FLAG_READ = new RegExp(
@@ -212,6 +214,9 @@ const FLAG_READ = new RegExp(
     `\\[\\s*${QUOTED_FLAG}\\s*\\]`,
     `\\{[^{}]*\\b(?:${FLAGS})\\b[^{}]*\\}\\s*(?::\\s*(?:Pick<|Partial<)?\\w*Group\\b|=\\s*\\w*[gG]roup\\w*\\b|=\\s*g\\b)`,
     `\\(\\s*\\{[^{}]*\\b(?:${FLAGS})\\b[^{}]*\\}\\s*\\)\\s*=>`,
+    `\\{[^{}]*\\b(?:${FLAGS})\\b[^{}]*\\}\\s+of\\b`,
+    `function\\s*\\w*\\s*\\(\\s*\\{[^{}]*\\b(?:${FLAGS})\\b[^{}]*\\}`,
+    `\\{[^{}]*\\b(?:${FLAGS})\\b[^{}]*\\}\\s*=\\s*[\\w.?]*\\.[gG]roup\\b`,
     `Reflect\\.get\\([^)]*${QUOTED_FLAG}`,
     `${QUOTED_FLAG}\\s+in\\b`,
     `hasOwn(?:Property)?\\([^)]*${QUOTED_FLAG}`,
@@ -233,9 +238,22 @@ function readsFlag(text: string): boolean {
   );
 }
 
-// A comment between the pieces of a test must not hide it.
+// A comment between the pieces of a test, or a string built by joining two
+// literals ("re" + "ad"), must not hide it.
 function withoutBlockComments(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
+  return foldLiterals(text).replace(/\/\*[\s\S]*?\*\//g, (m) =>
+    m.replace(/[^\n]/g, " "),
+  );
+}
+
+function foldLiterals(text: string): string {
+  const joined = /(["'`])([^"'`\n]*)\1\s*\+\s*(["'`])([^"'`\n]*)\3/;
+  let folded = text;
+  for (let next = folded.replace(joined, '"$2$4"'); next !== folded;) {
+    folded = next;
+    next = folded.replace(joined, '"$2$4"');
+  }
+  return folded;
 }
 
 function sourceFiles(root: string, dir: string): string[] {
@@ -275,7 +293,10 @@ function permissionPatterns(
     ...keys.map((k) => `\\b\\w+\\.${k}\\b`),
   ].join("|")})${CAST}`;
   return [
-    new RegExp(`\\.${CALLS}\\(\\s*\\(*\\s*${operand}\\s*\\)*\\s*[,)]`, "g"),
+    new RegExp(
+      `\\.${CALLS}\\(\\s*\\(*\\s*${operand}\\s*\\)*${CAST}\\s*[,)]`,
+      "g",
+    ),
     new RegExp(`[!=]==?\\s*${operand}`, "g"),
     new RegExp(`${operand}\\s*[!=]==?`, "g"),
     new RegExp(`\\bcase\\s+${operand}\\s*:`, "g"),
@@ -402,6 +423,7 @@ describe("what the scan counts as a test of the permission", () => {
     ["g.permissions.includes(permissionSchema.options[0])", "schema options"],
     ['g.permissions.includes(("read"))', "extra parentheses"],
     ['g.permissions.includes("read" /* view */)', "comment inside"],
+    ['g.permissions.includes(("re" + "ad") as Permission)', "concatenation"],
     ['g.permissions.some((p) => Object.is(p, "read"))', "Object.is"],
     ['g.permissions.lastIndexOf("read") >= 0', "lastIndexOf"],
   ])("finds %s (%s)", (text) => {
@@ -507,6 +529,15 @@ describe("files that read a group's access flags", () => {
     ["in operator", 'const x = "owner" in g;'],
     ["name compared", 'Object.entries(g).some(([k]) => k === "programAdmin");'],
     ["hasOwn", 'Object.hasOwn(g, "board");'],
+    [
+      "for-of destructuring",
+      "for (const { owner } of groups) if (owner) hit();",
+    ],
+    [
+      "function expression parameter",
+      "groups.some(function ({ programAdmin }) { return programAdmin; });",
+    ],
+    ["destructuring from a .group path", "const { programAdmin } = row.group;"],
   ])("sees a %s", (_name, body) => {
     expect(readsFlag(body)).toBe(true);
   });

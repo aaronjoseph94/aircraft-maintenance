@@ -80,14 +80,18 @@ something useful to a person with no Flight Program as a later item.
   `lastIndexOf`, `Set.has`, `Object.is`, `==` and `===`, a `case`, an `as` or
   `satisfies` after it, extra parentheses, a block comment inside the call, a
   constant or object key bound to `"read"`, `permissionSchema.enum.read`, a
-  template literal, a call over several lines), and when a migration names a
+  template literal, two string literals joined with `+`, a call over
+  several lines), and when a migration names a
   board group. Two input checks are listed, each with its reason: the group
   form's "a group that writes must also read" and the owner group's "no
   permission but read". A grant that never says `read` cannot be seen as one,
   so the test also pins which files read a group's `programAdmin`, `owner` or
-  `board` flag (by property, bracket, destructuring, `Reflect.get`, `in`,
-  `hasOwn` or a comparison with the flag's name): a new reader has to be
-  looked at and listed with its reason. It is a tripwire, not a proof: a
+  `board` flag (by property or bracket; by destructuring typed as a group, taken
+  from a name ending in `group` or from a `.group` path, in the lone
+  parameter of an arrow, in the parameter of a function expression or in the
+  head of a `for ... of`; by `Reflect.get`, `in`, `hasOwn` or a comparison
+  with the flag's name): a new reader has to be looked at and listed with
+  its reason. It is a tripwire, not a proof: a
   spelling nobody has thought of passes it, and the behaviour suites below
   own correctness.
 - **One oracle.** A member whose only group is a retired board group gets
