@@ -68,7 +68,8 @@ export { isPreparingJobCards } from "./workOrderCards";
 
 const TEXT_MAX_LENGTH = 10_000;
 const ID_MAX_LENGTH = 200;
-const WORK_PERFORMED_MAX_LENGTH = 100_000;
+/** The most characters a work performed wording holds. */
+export const WORK_PERFORMED_MAX_LENGTH = 100_000;
 // Bounds each order's component entries, corrections and revisions.
 const ENTRY_LIST_MAX = 100;
 const TASK_LIST_MAX = 500;
@@ -642,8 +643,9 @@ export function componentReading(
  * @returns The saved order, its version advanced.
  * @throws {Rejection} A refused command, such as "This work order is
  *   closed." for adding work to a closed order, or "A reason is required to
- *   change a closed work order." for saving one without; a StaleRecordRejection for a stale order or component version;
- *   and as completeWorkOrder, previewComponentCorrection and componentTotals.
+ *   change a closed work order." for saving one without; a
+ *   StaleRecordRejection for a stale order or component version; and as
+ *   completeWorkOrder, previewComponentCorrection and componentTotals.
  * @throws {z.ZodError} When the command or the saved order does not parse.
  */
 export function saveWorkOrder(
@@ -845,7 +847,10 @@ function correctComponent(
   return next;
 }
 
-// A documentary correction: it never replays close-out tracking updates.
+// A documentary correction: it never replays close-out tracking updates. It
+// takes the same revision and size limits as a correction through the form,
+// so the job card's Revise dialog and devices on an old copy of the app meet
+// a stated refusal, never the database's.
 function reviseOrder(
   s: Snapshot,
   existing: WorkOrder | undefined,
@@ -853,12 +858,14 @@ function reviseOrder(
   now: number,
 ): WorkOrder {
   const order = assertRevisable(s, existing, command);
+  assertRevisionCount(order);
   const { workPerformed, ...fields } = command.fields;
   const next = revisedOrder(
     order,
     { ...fields, revisedWorkPerformed: workPerformed },
     { reason: command.reason, user: s.user, now },
   );
+  assertRoomForRevision(order, next);
   return storeOrder(s, next);
 }
 
@@ -917,17 +924,16 @@ function correctClosedOrder(
   orderNumber([], command, existing, localDate(now));
   const proposed = proposedClosedOrder(existing, command);
   // Readings are taken at close-out only; naming them here is a change.
-  const refusal = command.completionReadings
-    ? CLOSED_CHANGE_REFUSAL
-    : closedOrderChangeRefusal(existing, proposed);
+  const refusal =
+    closedOrderChangeRefusal(existing, proposed) ??
+    (command.completionReadings ? CLOSED_CHANGE_REFUSAL : undefined);
   if (refusal) throw new Rejection(refusal);
   const wording = correctedWording(s, existing, command);
   if (!changesClosedOrder(existing, proposed) && !wording.changed)
     throw new Rejection("Change at least one field before saving a revision.");
   assertDates(command.fields, now);
   assertCorrectedCompletion(proposed, wording);
-  if ((existing.revisions?.length ?? 0) >= ENTRY_LIST_MAX)
-    throw new Rejection(REVISION_LIMIT_REFUSAL);
+  assertRevisionCount(existing);
   const revisedWorkPerformed = wording.changed
     ? wording.next
     : existing.revisedWorkPerformed;
@@ -936,7 +942,7 @@ function correctClosedOrder(
     { ...proposed, revisedWorkPerformed },
     { reason: command.reason, user: s.user, now },
   );
-  assertRoomForCorrection(next);
+  assertRoomForRevision(existing, next);
   return storeOrder(s, next);
 }
 
@@ -969,13 +975,27 @@ function assertCorrectedCompletion(
     );
 }
 
-// Revisions live inside the order document, so a correction that would
-// outgrow it is refused rather than dropping an earlier revision. JSON
-// strings take up to 3 UTF-8 bytes per UTF-16 unit, so bytes are counted.
-function assertRoomForCorrection(next: WorkOrder) {
-  const bytes = new TextEncoder().encode(JSON.stringify(next)).length;
-  if (bytes > WORK_ORDER_PAYLOAD_MAX_BYTES)
+function assertRevisionCount(order: WorkOrder) {
+  if ((order.revisions?.length ?? 0) >= ENTRY_LIST_MAX)
+    throw new Rejection(REVISION_LIMIT_REFUSAL);
+}
+
+function byteSize(order: WorkOrder) {
+  return new TextEncoder().encode(JSON.stringify(order)).length;
+}
+
+// Revisions live inside the order document, so a revision that would outgrow
+// it is refused rather than dropping an earlier one. JSON strings take up to
+// 3 UTF-8 bytes per UTF-16 unit, so bytes are counted. An order with no
+// revision yet is told it is too large itself, with its size: the revision
+// keeps a copy of it, so it needs about twice the room.
+function assertRoomForRevision(before: WorkOrder, next: WorkOrder) {
+  if (byteSize(next) <= WORK_ORDER_PAYLOAD_MAX_BYTES) return;
+  if (before.revisions?.length)
     throw new Rejection(CORRECTION_HISTORY_FULL_REFUSAL);
+  throw new Rejection(
+    `This work order is too large to correct: it takes ${byteSize(before)} bytes, and a correction keeps a copy of the record before it. An order and its history may take at most ${WORK_ORDER_PAYLOAD_MAX_BYTES} bytes. Contact support.`,
+  );
 }
 
 /**
@@ -993,12 +1013,12 @@ export function workOrderAuditFacts(
   before: WorkOrder | undefined,
 ): { action: string; reason: string | undefined } {
   if (command.action === "save" && before && !isOpenWorkOrder(before))
-    return { action: "workOrder.revise", reason: command.reason };
+    return { action: "workOrder.revise", reason: command.reason?.trim() };
   const takesReason =
     command.action === "revise" || command.action === "correctComponent";
   return {
     action: "workOrder." + command.action,
-    reason: takesReason ? command.reason : undefined,
+    reason: takesReason ? command.reason.trim() : undefined,
   };
 }
 

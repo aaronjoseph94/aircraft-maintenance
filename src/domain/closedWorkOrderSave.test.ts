@@ -411,6 +411,156 @@ describe("saving a closed work order", () => {
   });
 });
 
+// An order of many items with long notes, the last one `last` characters
+// long, optionally already holding one small revision.
+function heavyCase(last: number, revised: boolean) {
+  const { s, order } = closedCase();
+  const [task] = order.tasks;
+  const item = (n: number, length: number) => ({
+    ...task,
+    uuid: crypto.randomUUID(),
+    source: { kind: "manual" as const, uuid: `m${n}` },
+    notes: "n".repeat(length),
+  });
+  const tasks = [
+    ...Array.from({ length: 23 }, (_, n) => item(n, 9400)),
+    item(23, last),
+  ];
+  const revisions = revised
+    ? [
+        {
+          number: 1,
+          recordedAt: NOW,
+          authorId: s.user.id,
+          authorName: s.user.name,
+          reason: "Earlier",
+          previousRecord: "{}",
+        },
+      ]
+    : undefined;
+  const heavy = { ...order, tasks, revisions };
+  s.workOrders = [heavy];
+  return { s, heavy };
+}
+
+// The refusal text of a correction of the heavy order, or "" when stored.
+function heavyOutcome(last: number, revised: boolean) {
+  const { s, heavy } = heavyCase(last, revised);
+  try {
+    saveWorkOrder(s, withFields(heavy, { supervisor: "Later" }), NOW + 1000);
+    return "";
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
+// The longest last note that still lets one correction be stored.
+function largestStorable(revised: boolean) {
+  let [ok, bad] = [0, 10_000];
+  while (bad - ok > 1) {
+    const mid = Math.floor((ok + bad) / 2);
+    if (heavyOutcome(mid, revised) === "") ok = mid;
+    else bad = mid;
+  }
+  return ok;
+}
+
+describe("the size bound tells the truth about what is full (W12)", () => {
+  it("accepts a first correction up to the bound and says the order is too large past it, with its size", () => {
+    const edge = largestStorable(false);
+    expect(edge).toBeGreaterThan(0);
+    expect(edge).toBeLessThan(10_000);
+    expect(heavyOutcome(edge, false)).toBe("");
+    const { heavy } = heavyCase(edge + 1, false);
+    const bytes = new TextEncoder().encode(JSON.stringify(heavy)).length;
+    expect(heavyOutcome(edge + 1, false)).toBe(
+      `This work order is too large to correct: it takes ${bytes} bytes, and a correction keeps a copy of the record before it. An order and its history may take at most ${WORK_ORDER_PAYLOAD_MAX_BYTES} bytes. Contact support.`,
+    );
+  });
+
+  it("keeps saying the history is full once the order holds a revision", () => {
+    const edge = largestStorable(true);
+    expect(heavyOutcome(edge, true)).toBe("");
+    expect(heavyOutcome(edge + 1, true)).toBe(
+      "This work order's correction history is full. No further corrections can be saved.",
+    );
+  });
+});
+
+describe("the revise command meets the same limits", () => {
+  function revise(
+    order: WorkOrder,
+  ): Extract<WorkOrderCommand, { action: "revise" }> {
+    return {
+      action: "revise",
+      uuid: order.uuid,
+      version: order.version,
+      reason: "Fix",
+      fields: {
+        supervisor: "Changed",
+        scope: order.scope,
+        releaseOutcome: order.releaseOutcome,
+        workPerformed: order.closeout!.workPerformed,
+      },
+    };
+  }
+
+  it("names the 101st revision, not a parse error", () => {
+    const { s, order } = closedCase();
+    let current = order;
+    for (let n = 1; n <= 100; n++) {
+      const command = revise(current);
+      command.fields.supervisor = `Supervisor ${n}`;
+      current = saveWorkOrder(s, command, NOW + n);
+    }
+    expect(refusal(s, revise(current))).toBe(
+      "This work order has reached 100 revisions. No further corrections can be saved.",
+    );
+  });
+
+  it("refuses a revision that would outgrow the order, with the correction's texts", () => {
+    const { s, order } = closedCase();
+    const full: WorkOrder = {
+      ...order,
+      revisions: [
+        {
+          number: 1,
+          recordedAt: NOW,
+          authorId: s.user.id,
+          authorName: s.user.name,
+          reason: "Earlier",
+          previousRecord: "x".repeat(WORK_ORDER_PAYLOAD_MAX_BYTES - 1000),
+        },
+      ],
+    };
+    s.workOrders = [full];
+    expect(refusal(s, revise(full))).toMatch(/correction history is full/);
+    const heavy = heavyCase(10_000, false);
+    expect(refusal(heavy.s, revise(heavy.heavy))).toMatch(
+      /too large to correct: it takes \d+ bytes/,
+    );
+  });
+});
+
+describe("the order of refusals", () => {
+  it("names a status change before close-out readings sent with it", () => {
+    const { s, order } = closedCase();
+    const reopen = {
+      ...withFields(order, { status: "open" }),
+      completionReadings: {
+        totalSeconds: 1,
+        hobbs: 1,
+        tach: 1,
+        landings: 1,
+        cycles: 1,
+      },
+    };
+    expect(refusal(s, reopen)).toBe(
+      "A closed work order's status cannot change.",
+    );
+  });
+});
+
 describe("saving an open work order", () => {
   it("ignores and does not store a reason or wording (rule: open path unchanged)", () => {
     const s = demoSnapshot();
@@ -451,6 +601,15 @@ describe("workOrderAuditFacts", () => {
     expect(workOrderAuditFacts(looksOpen, undefined).action).toBe(
       "workOrder.save",
     );
+  });
+
+  it("logs the reason trimmed, as the stored revision has it", () => {
+    const { order } = closedCase();
+    const command = {
+      ...withFields(order, { supervisor: "A" }),
+      reason: "  Why  ",
+    };
+    expect(workOrderAuditFacts(command, order).reason).toBe("Why");
   });
 
   it("keeps the other actions' names and reasons", () => {
