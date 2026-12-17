@@ -921,6 +921,112 @@ it("atomically corrects component tracking, retains original movements and audit
   );
 });
 
+// A component correction dates its movements and calendar overhaul date from
+// the order's completion date. After the date was corrected it would write
+// them under the corrected date, before the engine was installed, so it waits
+// until the date is set back; then it works as before.
+it("refuses a component close-out correction while the order's completion date differs from the close-out's, and allows it once set back (N1)", async () => {
+  const { t, tech } = await fixture();
+  const component = { ...workOrderComponent(), programUuid: PROGRAM };
+  await t.run((ctx) =>
+    ctx.db.insert("management", {
+      uuid: component.uuid,
+      programUuid: PROGRAM,
+      aircraftUuid: component.aircraftUuid,
+      kind: "component",
+      payload: JSON.stringify(component),
+    }),
+  );
+  const cmd = workOrderCommand();
+  cmd.componentUuids = [component.uuid];
+  const send = (payload: unknown) =>
+    tech.mutation(api.workOrders.save, {
+      programUuid: PROGRAM,
+      payload: JSON.stringify(payload),
+    });
+  await send(cmd);
+  await send({
+    ...cmd,
+    version: 1,
+    fields: {
+      ...cmd.fields,
+      status: "completed",
+      completionDate: today(),
+      releaseOutcome: "Reviewed",
+    },
+    componentWork: [
+      {
+        componentUuid: component.uuid,
+        version: component.version,
+        action: "overhaul",
+        description: "Bench work",
+        reference: "",
+      },
+    ],
+  });
+  const snapshot = () => tech.query(api.operations.snapshot, {});
+  const closedOn = today();
+  const moveDate = async (completionDate: string, dateOpened: string) => {
+    const order = (await snapshot())!.workOrders![0];
+    await send({
+      action: "save",
+      uuid: order.uuid,
+      version: order.version,
+      fields: {
+        ...workOrderFieldsSchema.parse(order),
+        completionDate,
+        dateOpened,
+      },
+      componentUuids: [component.uuid],
+      tasks: [],
+      reason: "Date correction",
+    });
+  };
+  await moveDate("2025-12-31", "2025-12-01");
+  const corrected = (await snapshot())!;
+  const order = corrected.workOrders![0];
+  const correctComponent = async () => {
+    const live = (await snapshot())!;
+    const current = live.management!.find((r) => r.uuid === component.uuid)!;
+    return send({
+      action: "correctComponent",
+      uuid: order.uuid,
+      version: live.workOrders![0].version,
+      aircraftVersion: live.aircraft.find(
+        (a) => a.uuid === component.aircraftUuid,
+      )!.version,
+      reason: "Repair was performed, not overhaul",
+      choice: {
+        componentUuid: component.uuid,
+        version: current.version,
+        action: "repair",
+        description: "Bench repair",
+        reference: "",
+      },
+    });
+  };
+  expect(await refusal(correctComponent())).toMatchObject({
+    name: "ConvexError",
+    data: `This work order's completion date was corrected after close-out, which dated its records ${closedOn}. Set the completion date back to ${closedOn} with Save correction, correct the component work, then change the date again.`,
+  });
+  const untouched = await snapshot();
+  expect(untouched!.management).toEqual(corrected.management);
+  expect(untouched!.workOrders![0]).toEqual(order);
+  await moveDate(closedOn, "2026-01-01");
+  await correctComponent();
+  const done = (await snapshot())!;
+  expect(done.workOrders![0].componentCorrections).toHaveLength(1);
+  // Dated with the close-out's own date, as without a date correction.
+  const written = done.management!.filter(
+    (r) =>
+      r.kind === "componentMovement" &&
+      (r.action === "REPAIR" || r.action === "CORRECTION"),
+  );
+  expect(written.length).toBeGreaterThan(0);
+  for (const movement of written)
+    expect(movement).toMatchObject({ date: closedOn });
+});
+
 it("archives a signed task copy without signer approval, preserving signatures, evidence, and audit history", async () => {
   vi.useFakeTimers();
   const { t, tech, reader } = await fixture();
