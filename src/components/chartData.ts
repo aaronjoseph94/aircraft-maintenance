@@ -1,7 +1,8 @@
 /**
  * Responsibility: The pure data shaping behind the shared charts: series
  *   colours, the text table that stands in for a chart, shares of a whole,
- *   the rows the plotting library reads, and where a hover card sits.
+ *   the rows the plotting library reads, how wide the value axis must be,
+ *   and where a hover card sits.
  * Layer: UI. Pure functions; no React, no browser, no chart library.
  * Dependencies: none.
  */
@@ -69,6 +70,22 @@ const SHARE_PRECISION = 10;
 // A hover card's distance from what it describes, and from the window's edge.
 const TIP_GAP = 10;
 const TIP_EDGE = 8;
+// The value axis labels are 12px text, about 7.5px a character in the
+// interface font; Recharts cannot measure them, so the axis is sized here.
+const AXIS_CHAR_PX = 7.5;
+// The space between the labels and the plot: the YAxis `tickMargin`.
+const AXIS_LABEL_GAP_PX = 10;
+// A narrow axis would leave the plot touching the card's edge.
+const AXIS_MIN_WIDTH_PX = 40;
+// The chart rounds its top tick up past the data (a peak of 54.4 ends at
+// 100 or more), so the longest label is sized from twice the peak.
+const AXIS_HEADROOM = 2;
+// Below 10 an axis steps in fractions, and a label such as "0.95" can be
+// longer than the top one.
+const AXIS_FRACTION_SAMPLE = 0.95;
+const AXIS_FRACTION_BELOW = 10;
+// Keeps the unit on the number's line: a plain space can break between them.
+const NO_BREAK_SPACE = "\u00a0";
 
 /**
  * The CSS colour of a series or slice.
@@ -123,6 +140,61 @@ export function chartTable(
       ...series.map((s) => format(finite(row.values[s.key]))),
     ]),
   };
+}
+
+/**
+ * Hours as a chart label, such as "60.0 h", with a no-break space so the
+ * unit never wraps below its number.
+ */
+export function formatChartHours(hours: number): string {
+  return `${hours.toFixed(1)}${NO_BREAK_SPACE}h`;
+}
+
+/**
+ * How wide a bar chart's value axis must be to show its longest label on one
+ * line.
+ *
+ * @param rows - The chart's rows.
+ * @param series - The series drawn; a row's other keys are ignored.
+ * @param format - The value formatter the axis uses.
+ * @param options.stacked - Sizes for the sum of a row instead of its largest
+ *   value.
+ * @param options.wholeNumbers - The axis shows counts, so no fractional tick
+ *   is sized.
+ * @returns Whole pixels, at least 40. Negative and non-finite values count
+ *   as 0.
+ */
+export function valueAxisWidth(
+  rows: readonly ChartRow[],
+  series: readonly ChartSeries[],
+  format: ChartFormat,
+  options: { stacked?: boolean; wholeNumbers?: boolean } = {},
+): number {
+  const top = peakValue(rows, series, options.stacked ?? false) * AXIS_HEADROOM;
+  const labels = [format(top)];
+  if (!options.wholeNumbers && top < AXIS_FRACTION_BELOW) {
+    labels.push(format(AXIS_FRACTION_SAMPLE));
+  }
+  const longest = Math.max(...labels.map((label) => label.length));
+  return Math.max(
+    AXIS_MIN_WIDTH_PX,
+    Math.ceil(longest * AXIS_CHAR_PX + AXIS_LABEL_GAP_PX),
+  );
+}
+
+// The tallest bar: one value, or a whole row's sum when stacked.
+function peakValue(
+  rows: readonly ChartRow[],
+  series: readonly ChartSeries[],
+  stacked: boolean,
+): number {
+  const bars = rows.map((row) =>
+    series.map((s) => Math.max(0, finite(row.values[s.key]))),
+  );
+  const heights = stacked
+    ? bars.map((bar) => bar.reduce((sum, v) => sum + v, 0))
+    : bars.flat();
+  return heights.reduce((peak, v) => Math.max(peak, v), 0);
 }
 
 /**
