@@ -2,7 +2,7 @@
 
 The app keeps the maintenance records for an operator's aircraft. Pilots log
 flights and report problems, mechanics do the work and sign it off, and
-administrators keep it all organized. Owners and board members can see
+administrators keep it all organized. Aircraft owners can see their aircraft's
 status without changing anything.
 
 > The signed paper logbook is the maintenance record. The app writes the
@@ -19,13 +19,13 @@ active Flight Program. Your role shows under your name in the account panel
 (your initials at the right of the top bar; on a phone, at the bottom of
 **All sections**).
 
-| If you are a...              | Start with                            |
-| ---------------------------- | ------------------------------------- |
-| Pilot                        | [Pilot](Pilot.md)                     |
-| Mechanic or inspector        | [Mechanic](Mechanic.md)               |
-| Flight Program administrator | [Administrator](Administrator.md)     |
-| System administrator         | [Administrator](Administrator.md)     |
-| Aircraft owner, board member | [Owner and board](Owner-and-Board.md) |
+| If you are a...              | Start with                        |
+| ---------------------------- | --------------------------------- |
+| Pilot                        | [Pilot](Pilot.md)                 |
+| Mechanic or inspector        | [Mechanic](Mechanic.md)           |
+| Flight Program administrator | [Administrator](Administrator.md) |
+| System administrator         | [Administrator](Administrator.md) |
+| Aircraft owner               | [Owner portal](Owner-Portal.md)   |
 
 ## Find a task
 
@@ -53,12 +53,11 @@ flowchart LR
   P["Pilot: logs flights, reports problems"]
   M["Mechanic: inspections, work orders, job cards"]
   A["Administrator: reviews, people, purchasing"]
-  O["Owner, board member: read-only status"]
+  O["Owner: read-only status"]
   P -->|"problem reports"| M
   P -->|"held flights to review"| A
   M -->|"parts requests, certificates to approve"| A
   M -->|"completed work, what is due"| O
-  A -->|"spend against budget (board)"| O
 ```
 
 ## Getting around
@@ -149,7 +148,7 @@ in the top bar to open the flight form.
 
 The app's **Glossary** (under Manage) explains the terms a reader outside
 aviation meets in the app. It lists the Owner and Flight Program administrator
-roles but not Pilot, Board member or System administrator, and an old link to a
+roles but not Pilot or System administrator, and an old link to a
 removed term, such as `#term-pilot`, simply opens the Glossary.
 Dotted-underlined words, such as **Hobbs** or **MEL**, open a short tip when
 tapped.

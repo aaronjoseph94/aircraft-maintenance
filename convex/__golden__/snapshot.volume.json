@@ -1,7 +1,7 @@
 {
  "admin": {
-  "bytes": 5673256,
-  "sha256": "5f03ff51d6477b03320fa3f82f0f53b8217042c207f86150ffd147635c7922ce"
+  "bytes": 5673257,
+  "sha256": "2707c0d1dafecc9a9bafe1e3e7be2cbd738b6840c49bf457503d55b5b7a63e75"
  },
  "pilot": {
   "bytes": 1783706,
@@ -10,9 +10,5 @@
  "owner": {
   "bytes": 102847,
   "sha256": "e4944018b7ffe66d340b35d42aa09be06df1598f13112e5261594209314b94db"
- },
- "board": {
-  "bytes": 598737,
-  "sha256": "9c3f0aa3cec8c9cb1ae1812c24f3dd25c32e7888137ffd27df5aee01ae6f8f70"
  }
 }

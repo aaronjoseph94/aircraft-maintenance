@@ -2,12 +2,17 @@
  * Responsibility: Pins the group deletion review (members, lost access,
  *   fingerprint), its refusals, and the delete applier.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/groupDeletion.ts, ./rejection, src/data/demo.ts.
+ * Dependencies: src/domain/groupDeletion.ts, ./rejection, src/data/demo.ts,
+ *   tests/fixtures/retiredBoardGroups.ts.
  */
 import { expect, it } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import { deletePermissionGroup, groupDeletionPlan } from "./groupDeletion";
 import { Rejection } from "./rejection";
+import {
+  RETIRED_BOARD_KINDS,
+  retiredBoardGroup,
+} from "../../tests/fixtures/retiredBoardGroups";
 
 function withObservers() {
   const s = demoSnapshot();
@@ -36,6 +41,19 @@ it("lists members and who loses all program access", () => {
     losesProgramAccess: true,
   });
 });
+
+it.each(RETIRED_BOARD_KINDS)(
+  "says a member loses program access when the only other group is the retired board group %s",
+  (kind) => {
+    const s = demoSnapshot();
+    s.groups.push(retiredBoardGroup(kind, "demo-program", "demo-206"));
+    s.members[1].groupIds = ["demo-pilots", `retired-${kind}`];
+    const plan = groupDeletionPlan(s, "demo-pilots");
+    expect(plan.users.find((u) => u.id === "demo-pilot")).toMatchObject({
+      losesProgramAccess: true,
+    });
+  },
+);
 
 it("refuses a missing group or a user who does not administer it", () => {
   const s = demoSnapshot();

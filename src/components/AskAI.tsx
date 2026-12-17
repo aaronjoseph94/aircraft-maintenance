@@ -6,9 +6,9 @@
  *   through the workspace backend, only from the Ask AI button.
  * Dependencies: react, react-dom, @tanstack/react-router,
  *   @phosphor-icons/react, src/data/store.ts (useWorkspace), src/domain
- *   (assistantCap, assistantSettings, programs, workspaceSearch),
+ *   (assistantCap, assistantSettings, ownerView, programs, workspaceSearch),
  *   ./askAiFlow, ./askAiModal, ./askAiOffer, ./askAiOpen, ./design,
- *   ./shellData, src/styles/askAi.css.
+ *   src/styles/askAi.css.
  *
  * Search runs on the device over the snapshot the server already scoped, so
  * it works offline and in the demo, and never calls the backend. Typing and
@@ -60,7 +60,7 @@ import {
   type AskOffer,
 } from "./askAiOffer";
 import { NoticeBar, RoundButton, SearchField, useBreakpoint } from "./design";
-import { isReducedView } from "./shellData";
+import { isOwnerView } from "../domain/ownerView";
 import "../styles/askAi.css";
 
 const ICON_SIZE = 22;
@@ -317,7 +317,7 @@ function useAskOffer(): AskOffer {
   );
   const context = {
     live,
-    reducedView: !!snapshot && isReducedView(snapshot),
+    reducedView: !!snapshot && isOwnerView(snapshot),
     mayRead: !!snapshot && programPermission(snapshot, "read"),
   };
   const availability = useAvailability(needsAvailability(context));

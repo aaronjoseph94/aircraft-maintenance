@@ -101,15 +101,16 @@ export interface Admission {
  *   earlier turns trimmed.
  * @throws {Error} The session refusal of currentUser.
  * @throws {ConvexError} In this order: the refusals of checkContext
- *   ("Flight Program permission denied." without read permission; "Aircraft
- *   owner access is read-only."; "Board access is read-only."; "Flight Program
- *   changed. Reopen the form in the correct program."); "Ask a question of up
- *   to 2,000 characters."; "Ask AI takes up to 3 earlier questions and
- *   answers."; ASSISTANT_OFF_MESSAGE (off, or no key saved for the provider
- *   and API root in force); the API-address message for a root that is not a
- *   public https root; "This month's Ask AI budget is used up; it resets on 1
- *   <Month>."; "You've asked Ask AI 20 questions this hour. Try again
- *   later." or "You've asked Ask AI 100 questions today. Try again tomorrow."
+ *   ("Flight Program permission denied." without read permission, which is
+ *   all a retired board group gives; "Aircraft owner access is read-only.";
+ *   "Flight Program changed. Reopen the form in the correct program.");
+ *   "Ask a question of up to 2,000 characters."; "Ask AI takes up to 3
+ *   earlier questions and answers."; ASSISTANT_OFF_MESSAGE (off, or no key
+ *   saved for the provider and API root in force); the API-address message
+ *   for a root that is not a public https root; "This month's Ask AI budget
+ *   is used up; it resets on 1 <Month>."; "You've asked Ask AI 20 questions
+ *   this hour. Try again later." or "You've asked Ask AI 100 questions today.
+ *   Try again tomorrow."
  */
 export const admit = internalMutation({
   args: askArgs,
@@ -199,8 +200,8 @@ export const record = internalMutation({
 });
 
 // Ask AI sends text out of the install, so it takes the gate every
-// program-scoped command takes: read permission, and no owner or board view,
-// which are read-only by design. A system administrator working in the
+// program-scoped command takes: read permission, and no owner view, which is
+// read-only by design. A system administrator working in the
 // unassigned records has no program; their calls are counted under "".
 async function assertProgram(
   ctx: MutationCtx,

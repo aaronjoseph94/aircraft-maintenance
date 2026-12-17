@@ -8,12 +8,12 @@
  * Dependencies: src/data/demoHistory.ts, src/data/demoSettings.ts,
  *   src/data/demoTracking.ts,
  *   src/data/demo.ts (seed), src/domain (retention, historyReads, programs,
- *   flightTypes, installProfile, settingVersions, record schemas).
+ *   flightTypes, installProfile, settingVersions, record schemas),
+ *   tests/fixtures/retiredBoardGroups.ts.
  */
 import { withDemoTracking } from "./demoTracking";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  DEMO_BOARD_ID,
   DEMO_OWNER_ID,
   demoSnapshot,
   withDemoRole,
@@ -41,6 +41,10 @@ import {
 } from "../domain/flightTypes";
 import { installProfileOf } from "../domain/installProfile";
 import { SETTING_KEYS } from "../domain/settingVersions";
+import {
+  RETIRED_BOARD_MEMBER_ID,
+  withRetiredBoardMember,
+} from "../../tests/fixtures/retiredBoardGroups";
 
 const NOW = Date.UTC(2026, 10, 19, 15, 30);
 const DAY = 86_400_000;
@@ -50,7 +54,6 @@ const [N206, N208] = ["demo-206", "demo-208"];
 const DEMO_USERS: Record<DemoRole, string> = {
   admin: "demo-admin",
   owner: DEMO_OWNER_ID,
-  board: DEMO_BOARD_ID,
 };
 const BANNER_TOW_LIST = applyFlightTypeCommand(DEFAULT_FLIGHT_TYPES, {
   action: "add",
@@ -318,7 +321,7 @@ describe("demoWorkspaceView", () => {
 
   // The demo install has no backend to ask for the profile, so every view
   // must carry it; the versions name who saved a setting and why, which
-  // owner and board views must never read.
+  // owner views must never read.
   it("gives every demo role a profile built from the demo's own versions, and no version rows", () => {
     const saved = withSavedFlightTypes(demoSnapshot());
     const signedIn = [
@@ -327,6 +330,7 @@ describe("demoWorkspaceView", () => {
         id,
       })),
       { full: asPilotOf(saved, N206), id: "demo-pilot" },
+      { full: withRetiredBoardMember(saved), id: RETIRED_BOARD_MEMBER_ID },
     ];
     for (const { full, id } of signedIn) {
       const view = demoWorkspaceView(full, NOW);
@@ -347,7 +351,7 @@ describe("demoWorkspaceView", () => {
   });
 
   // The demo has no Worker to serve the logo, so the shell of every role,
-  // owner and board included, reads it from the view.
+  // owner included, reads it from the view.
   it("carries the demo's branding images to every demo role", () => {
     const files = [
       {
@@ -356,11 +360,17 @@ describe("demoWorkspaceView", () => {
         url: "data:image/png;base64,AA==",
       },
     ];
-    for (const role of Object.keys(DEMO_USERS) as DemoRole[]) {
-      const full = {
-        ...withDemoRole(demoSnapshot(), role),
-        brandingFiles: files,
-      };
+    const views: [string, Snapshot][] = [
+      ...(Object.keys(DEMO_USERS) as DemoRole[]).map(
+        (role): [string, Snapshot] => [
+          role,
+          withDemoRole(demoSnapshot(), role),
+        ],
+      ),
+      ["retiredBoard", withRetiredBoardMember(demoSnapshot())],
+    ];
+    for (const [role, view] of views) {
+      const full = { ...view, brandingFiles: files };
       expect(demoWorkspaceView(full, NOW).brandingFiles, role).toEqual(files);
     }
   });

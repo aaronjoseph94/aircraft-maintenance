@@ -22,7 +22,7 @@ import {
   type AssistantAvailability,
 } from "../domain/assistantSettings";
 
-/** Why an owner or board view, or a member without read, may not ask. */
+/** Why an owner view, or a member without read, may not ask. */
 export const ASK_AI_NOT_FOR_VIEW_MESSAGE =
   "Ask AI is not available with your access. Search still works.";
 
@@ -34,7 +34,7 @@ export const UNKNOWN_PROVIDER_PHRASE =
 export interface AskContext {
   /** False in the demo, offline, or while the server is not connected. */
   live: boolean;
-  /** An aircraft-owner or board view: read-only, so the server refuses. */
+  /** An aircraft-owner view: read-only, so the server refuses. */
   reducedView: boolean;
   /** Read permission in the active Flight Program, or a system administrator. */
   mayRead: boolean;
@@ -53,8 +53,8 @@ export type AskOffer =
 
 /**
  * Whether the device should ask the server if Ask AI is on: only where a
- * question could be asked at all, so an offline device, the demo, an owner or
- * board view and a member without read permission ask nothing.
+ * question could be asked at all, so an offline device, the demo, an owner
+ * view and a member without read permission ask nothing.
  *
  * @param context - What the device knows now; its answer is not needed.
  */
@@ -68,9 +68,9 @@ export function needsAvailability(
  * What the sidebar offers for sending a question.
  *
  * @param context - What the device knows now.
- * @returns A message, in the order: offline or demo, owner or board view or
- *   no read permission, and Ask AI off or without a key (the server's
- *   answer). Nothing while that answer is not in. Otherwise the button, with
+ * @returns A message, in the order: offline or demo, owner view or no read
+ *   permission (a retired board group gives none), and Ask AI off or without
+ *   a key (the server's answer). Nothing while that answer is not in. Otherwise the button, with
  *   the provider's label, or {@link UNKNOWN_PROVIDER_PHRASE} for "Other".
  */
 export function askOffer(context: AskContext): AskOffer {

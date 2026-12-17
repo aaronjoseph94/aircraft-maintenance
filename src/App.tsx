@@ -1,14 +1,12 @@
 /**
  * Responsibility: The signed-in app shell (workspace banners, then the owner
- *   portal, the board view or the routed screen) and the route table of every
- *   screen.
+ *   portal or the routed screen) and the route table of every screen.
  * Layer: UI (entry). Composes screens; holds no business rules.
  * Dependencies: @tanstack/react-router, src/components (AppShell, screens),
- *   src/data/store.ts, src/domain (ownerView, boardView, aircraftSetup,
- *   legalTexts, settingsAnchors, fleetTracking).
+ *   src/data/store.ts, src/domain (ownerView, aircraftSetup, legalTexts,
+ *   settingsAnchors, fleetTracking).
  */
 import { isOwnerView } from "./domain/ownerView";
-import { isBoardView } from "./domain/boardView";
 import { ABOUT_PATH } from "./domain/settingsAnchors";
 import { LEGAL_PATHS } from "./domain/legalTexts";
 import { AppShell, MAIN_CONTENT_ID } from "./components/AppShell";
@@ -40,7 +38,6 @@ import { readTrackingSearch } from "./domain/fleetTracking";
 import "./styles/largeText.css";
 import "./styles/phoneTargets.css";
 
-const BOARD_PATH = "/board";
 const GLOSSARY_PATH = "/glossary";
 // The band shows this on one line with an ellipsis; the title holds it all.
 const DEMO_BANNER_TEXT =
@@ -56,9 +53,6 @@ const OPEN_TO_EVERY_VIEW = new Set<string>([
 // Screens load on demand so older phones parse less code at startup.
 const OwnerPortal = lazy(() =>
   import("./components/OwnerPortal").then((m) => ({ default: m.OwnerPortal })),
-);
-const Board = lazy(() =>
-  import("./components/Board").then((m) => ({ default: m.Board })),
 );
 const AlertsPage = lazy(() =>
   import("./components/Alerts").then((m) => ({ default: m.AlertsPage })),
@@ -382,11 +376,6 @@ const routes = [
   }),
   createRoute({
     getParentRoute: () => rootRoute,
-    path: BOARD_PATH,
-    component: Board,
-  }),
-  createRoute({
-    getParentRoute: () => rootRoute,
     path: "/alerts",
     component: AlertsPage,
   }),
@@ -489,19 +478,14 @@ function Shell() {
   );
 }
 
-// Owners and board members get their one view whatever the route, so a
-// bookmarked or typed path cannot open a screen they cannot use. An owner
-// who also sits on the board opens the board view at its own path and the
-// owner portal everywhere else. The Glossary, About these records and the
-// privacy and terms pages hold no program's records, so they open for
+// Owners get their one view whatever the route, so a bookmarked or typed path
+// cannot open a screen they cannot use. The Glossary, About these records and
+// the privacy and terms pages hold no program's records, so they open for
 // everyone.
 function Screen({ s }: { s: Snapshot }) {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
-  const onBoardPath = pathname === BOARD_PATH;
   if (OPEN_TO_EVERY_VIEW.has(pathname)) return <Outlet />;
-  const owner = isOwnerView(s);
-  if (isBoardView(s) && (!owner || onBoardPath)) return <Board />;
-  if (owner) return <OwnerPortal />;
+  if (isOwnerView(s)) return <OwnerPortal />;
   return <Outlet />;
 }
 

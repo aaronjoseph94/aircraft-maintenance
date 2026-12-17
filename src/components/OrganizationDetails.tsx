@@ -78,7 +78,7 @@ export function OrganizationDetails() {
     <Block
       id="organization-details"
       title="Details"
-      description="Who this install serves. Every view, owners and board members included, sees the name, certificate number and postal address on About these records."
+      description="Who this install serves. Every view, the owner portal included, sees the name, certificate number and postal address on About these records."
     >
       <RecordNote record={record} />
       <AsyncForm

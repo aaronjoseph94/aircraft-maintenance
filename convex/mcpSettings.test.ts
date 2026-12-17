@@ -25,7 +25,7 @@ const NOT_ADMINISTRATORS: McpRole[] = [
   "pilot",
   "untracked",
   "owner",
-  "board",
+  "retiredBoard",
   "outsider",
   "managerA",
   "managerB",

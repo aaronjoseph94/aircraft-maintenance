@@ -21,7 +21,6 @@ What the app is, who uses it, how the parts connect, and what it stores. The eng
 | Flight Program administrator | Everything in their program: aircraft, its members and their access, held flights, inventory, purchasing, costs                   |
 | System administrator         | Every program: creates programs, accounts and groups, resets passwords, transfers records, deployment settings                    |
 | Aircraft owner               | A read-only owner portal for the aircraft their group names                                                                       |
-| Board member                 | A read-only board view: fleet status, due items, spend, last backup, a PDF for meetings                                           |
 
 App users cost nothing; only whoever administers Convex needs a Convex seat ([ADR-0007](../../adr/0007-convex-pro-one-project.md)).
 
@@ -81,10 +80,9 @@ Access comes from **permission groups**. A group belongs to one program and cove
 | `maintenance`                       | Edit an aircraft; work on inspections, components, ADs, work orders, job cards; raise parts requests; export the records package                                                                                                                                          |
 | Flight Program administrator        | Manage the whole program: aircraft (only an administrator adds one), components, inventory, purchasing, costs, held flights, saved addresses, its permission groups, and its members (create accounts, add existing users, change or remove their access in this program) |
 | Aircraft owner (flag)               | The owner portal for the named aircraft, nothing else                                                                                                                                                                                                                     |
-| Board member (flag)                 | The board view, nothing else                                                                                                                                                                                                                                              |
 | System administrator (account flag) | Everything, in every program; accounts, groups, transfers, deployment settings                                                                                                                                                                                            |
 
-Every new program starts with six groups ([`src/domain/defaultPermissionGroups.ts`](../../../src/domain/defaultPermissionGroups.ts)); administrators can edit them or add their own:
+Every new program starts with five groups ([`src/domain/defaultPermissionGroups.ts`](../../../src/domain/defaultPermissionGroups.ts)); administrators can edit them or add their own:
 
 | Starter group           | `read` | `flight` | `discrepancy` | `resolve` | `maintenance` | Also                                                      |
 | ----------------------- | ------ | -------- | ------------- | --------- | ------------- | --------------------------------------------------------- |
@@ -93,9 +91,8 @@ Every new program starts with six groups ([`src/domain/defaultPermissionGroups.t
 | Maintenance technicians | Yes    | —        | Yes           | Yes       | Yes           |                                                           |
 | Program managers        | Yes    | Yes      | Yes           | Yes       | Yes           | Flight Program administrator                              |
 | Aircraft owners         | Yes    | —        | —             | —         | —             | Owner flag; covers no aircraft until its aircraft are set |
-| Board (read-only)       | Yes    | —        | —             | —         | —             | Board flag                                                |
 
-- An owner or board group cannot also hold administrator rights or write permissions. A member whose only groups are owner or board groups gets those views in place of the workspace, and the server refuses every change they send ("Aircraft owner access is read-only.", "Board access is read-only.").
+- An owner group cannot also hold administrator rights or write permissions. A member whose only groups are owner groups gets the owner portal in place of the workspace, and the server refuses every change they send ("Aircraft owner access is read-only."). A group stored with the board flag before the board view was retired grants nothing ([ADR-0026](../../adr/0026-retire-board-view-and-board-groups.md)).
 - Accounts are created by administrators only: system administrators, and Flight Program administrators for their own program ([`convex/programUsers.ts`](../../../convex/programUsers.ts)). Only system administrators reset passwords, disable accounts and create programs. There is no public sign-up or self-service reset ([ADR-0002](../../adr/0002-administrator-provisioned-accounts.md)).
 - The last active system administrator cannot be disabled or demoted ("Keep at least one active administrator."). No administrator can remove their own administrator access either: a system administrator cannot disable or demote their own account, and a Flight Program administrator cannot remove their own program administrator access. Another administrator makes that change; for a compromised account, another system administrator disables it.
 - An inspection signoff needs an approved mechanic certificate. Nobody approves their own, administrators included ([user certifications](../../user-certifications.md)).

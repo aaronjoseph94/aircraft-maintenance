@@ -354,7 +354,7 @@ function settingVersion(row: Doc): SettingVersion {
   };
 }
 
-// The copy is shared with board members and inspectors, while only system
+// The copy is shared with inspectors and others, while only system
 // administrators may read the organization's contact person. The app's own
 // change history keeps the full row.
 function withoutOrganizationContact(entry: AuditRow): AuditRow {
@@ -431,6 +431,7 @@ function decodeGroup(g: Doc): Group {
     programUuid: str(g.programUuid),
     programAdmin: g.programAdmin as boolean | undefined,
     owner: g.owner as boolean | undefined,
+    board: g.board as boolean | undefined,
     name: String(g.name ?? ""),
     aircraftIds: (g.aircraftIds as string[] | undefined) ?? [],
     permissions: (g.permissions as Group["permissions"] | undefined) ?? [],

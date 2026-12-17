@@ -6,7 +6,7 @@
  * Layer: Test. Vitest suite (Node); never shipped in the build.
  * Dependencies: scripts/backup/recordsWorkbook.ts, ./exportFixture,
  *   ./exportSnapshot, exceljs, fflate, src/data/demo, src/domain/auditHistory,
- *   src/domain/productIdentity.
+ *   src/domain/productIdentity, tests/fixtures/retiredBoardGroups.
  */
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { demoSnapshot } from "../../src/data/demo";
 import { auditActionLabel } from "../../src/domain/auditHistory";
 import { PRODUCT_NAME } from "../../src/domain/productIdentity";
+import { retiredBoardFields } from "../../tests/fixtures/retiredBoardGroups";
 import { fixtureExport } from "./exportFixture";
 import { readExportRecordsSettings } from "./exportSnapshot";
 import {
@@ -926,6 +927,73 @@ describe("records workbook", () => {
     const listed = summary.sheets.find((x) => x.name === "Due list");
     expect(listed?.rows).toBe(rows("Due list").length - 2);
   });
+
+  // ADR-0026: the copy handed to inspectors is an access report, so a stored
+  // board group must not be listed as granting what it stores.
+  describe.each(["B1", "B2", "B3"] as const)(
+    "a retired board group %s",
+    (kind) => {
+      const RETIRED_ID = "groups:retiredboard";
+      const JORDAN = "jordan@example.test";
+      async function peopleWith(groupIds: string[]) {
+        const files = unzipSync(fixture.zip);
+        const pilots = JSON.parse(
+          strFromU8(files["groups/documents.jsonl"]).split("\n")[1],
+        );
+        const fields = retiredBoardFields(
+          kind,
+          pilots.programUuid,
+          "any-aircraft",
+        );
+        const name = "groups/documents.jsonl";
+        files[name] = strToU8(
+          strFromU8(files[name]) +
+            JSON.stringify({ _id: RETIRED_ID, _creationTime: 1, ...fields }) +
+            "\n",
+        );
+        editFirst(
+          files,
+          "users",
+          (u) => {
+            u.groupIds = groupIds.map((g) => (g === "board" ? RETIRED_ID : g));
+          },
+          (u) => u.email === JORDAN,
+        );
+        const { read } = await buildFrom(
+          files,
+          `board-${kind}-${groupIds.length}`,
+        );
+        return rows("People and access", read).find(
+          (r) => text(r.cells.Email.value) === JORDAN,
+        )!;
+      }
+
+      it("is listed as no access, with no permissions or aircraft, and no program", async () => {
+        const row = await peopleWith(["board"]);
+        expect(text(row.cells["Groups, permissions and aircraft"].value)).toBe(
+          `Demo Flight Operations: ${retiredBoardFields(kind, "p", "a").name} · Retired board group: no access`,
+        );
+        expect(text(row.cells["Flight Programs"].value)).toBe("");
+      });
+
+      it("leaves the program in place when another group reads it", async () => {
+        const files = unzipSync(fixture.zip);
+        const pilotId = String(
+          JSON.parse(strFromU8(files["groups/documents.jsonl"]).split("\n")[1])
+            ._id,
+        );
+        const row = await peopleWith(["board", pilotId]);
+        expect(text(row.cells["Flight Programs"].value)).toBe(
+          "Demo Flight Operations",
+        );
+        expect(
+          text(row.cells["Groups, permissions and aircraft"].value),
+        ).toContain(
+          "Pilots · read, add flights, report discrepancies · all program aircraft",
+        );
+      });
+    },
+  );
 
   describe("the organization's name", () => {
     const CONTACT = [

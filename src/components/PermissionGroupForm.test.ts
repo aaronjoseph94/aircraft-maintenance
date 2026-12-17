@@ -140,6 +140,17 @@ describe("administrator and owner groups", () => {
   });
 });
 
+describe("the retired board role (ADR-0026)", () => {
+  it("is not offered, and a saved group carries no board flag", async () => {
+    const html = render(group());
+    expect(html).toContain("Aircraft owner (read-only owner portal)");
+    expect(html).toContain("Flight Program administrator");
+    expect(html).not.toMatch(/board/i);
+    await submit();
+    expect(saveGroup.mock.calls[0][0]).not.toHaveProperty("board");
+  });
+});
+
 describe("Flight Program", () => {
   it("offers other administrators only the active program", () => {
     const other = { ...s.programs![0], uuid: "other", name: "Other" };
@@ -205,11 +216,9 @@ describe("permissions", () => {
     );
   });
 
-  it("turns every write permission off for owner and board groups", () => {
-    for (const flags of [{ owner: true }, { board: true }]) {
-      const all = boxes(render(group(flags)));
-      expect(all.every((b) => b.includes('disabled=""'))).toBe(true);
-    }
+  it("turns every write permission off for owner groups", () => {
+    const all = boxes(render(group({ owner: true })));
+    expect(all.every((b) => b.includes('disabled=""'))).toBe(true);
     expect(boxes(render(group())).some((b) => b.includes("disabled"))).toBe(
       false,
     );

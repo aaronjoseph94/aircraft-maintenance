@@ -86,12 +86,35 @@ export interface Group {
   programAdmin?: boolean;
   /** Aircraft owner: a read-only portal for the covered aircraft. */
   owner?: boolean;
-  /** Board member: the read-only fleet summary (GLOSSARY "Board view"). */
+  /** A retired board group (ADR-0026): it grants nothing ({@link readsProgram})
+   * and is kept only so administrators can find and delete it. */
   board?: boolean;
   id: string;
   name: string;
   aircraftIds: string[];
   permissions: Permission[];
+}
+
+/**
+ * What every screen and report says of a stored board group, which grants
+ * nothing (ADR-0026), in place of the permissions it still stores.
+ */
+export const RETIRED_BOARD_LABEL = "Retired board group: no access";
+
+/** The line under a retired board group's card in Administration. */
+export const RETIRED_BOARD_MEANS =
+  "Members get nothing from this group. Delete it.";
+
+/**
+ * Whether a group reads its Flight Program: it holds `read`, the condition
+ * every permission it grants starts from. A retired board group never does,
+ * whatever it stores, so it grants no program, aircraft, record or screen
+ * (ADR-0026). Every read-access check goes through this one test.
+ *
+ * @param g - The group.
+ */
+export function readsProgram(g: Pick<Group, "board" | "permissions">) {
+  return !g.board && g.permissions.includes("read");
 }
 
 /** A user as the Flight Program sees them, with their own preferences. */
@@ -401,10 +424,6 @@ export interface Snapshot {
   audit: AuditEntry[];
   management?: import("./management").ManagedRecord[];
   costs?: import("./costs").CostRecord[];
-  /** Board view only: cost totals in place of the cost records. */
-  boardCosts?: import("./boardView").BoardAircraftCosts[];
-  /** When the newest off-site backup finished; set for the board view. */
-  offsiteBackupAt?: number;
   /** The install profile, kept on the device with the snapshot. Optional:
    * the server's snapshot never carries it, and a copy cached by an older
    * release lacks it or some of its fields. Read it through its readers. */
@@ -516,8 +535,8 @@ export function can(
         (g) =>
           snapshot.user.groupIds.includes(g.id) &&
           g.programUuid === activeProgram(snapshot) &&
+          readsProgram(g) &&
           groupCoversAircraft(g, aircraftUuid) &&
-          g.permissions.includes("read") &&
           (g.programAdmin || g.permissions.includes(permission)),
       ))
   );

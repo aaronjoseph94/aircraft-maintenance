@@ -15,6 +15,7 @@ import { currentUser, group } from "./access";
 import { recordCertifications } from "./certifications";
 import { context } from "./programContext";
 import { activeProgram, programPermission } from "../src/domain/programs";
+import { readsProgram } from "../src/domain/model";
 import {
   action,
   mutation,
@@ -71,6 +72,8 @@ const groupArgs = {
   programUuid: v.optional(v.string()),
   programAdmin: v.optional(v.boolean()),
   owner: v.optional(v.boolean()),
+  // Sent only by apps from before board groups were retired (ADR-0026);
+  // normalizeGroup refuses true.
   board: v.optional(v.boolean()),
   name: v.string(),
   aircraftIds: v.array(v.string()),
@@ -367,14 +370,16 @@ export const unauditedAdministrators = internalQuery({
  *   Program."; "Flight Program changed. Reopen the form in the correct
  *   program."; "Group not found."; then `normalizeGroup`'s refusals, among
  *   them "A permission group cannot be moved to another Flight Program.",
- *   "Group name is required.", "Write permissions also require read access."
- *   and "Select a Flight Program for this group." (also for a program that
- *   does not exist); "You cannot remove your own Flight Program
- *   administrator access. Ask another administrator to make this change."
- *   for an edit that would end a Flight Program administrator's own access;
- *   "Group aircraft must belong to its Flight Program."; "Group name already
- *   exists in this Flight Program." for a name the program already uses (any
- *   case).
+ *   "Board groups no longer grant access. Delete this group instead of
+ *   editing it." (any edit of a stored board group), "Board groups are no
+ *   longer available." (a new one), "Group name is required.", "Write
+ *   permissions also require read access." and "Select a Flight Program for
+ *   this group." (also for a program that does not exist); "You cannot
+ *   remove your own Flight Program administrator access. Ask another
+ *   administrator to make this change." for an edit that would end a Flight
+ *   Program administrator's own access; "Group aircraft must belong to its
+ *   Flight Program."; "Group name already exists in this Flight Program."
+ *   for a name the program already uses (any case).
  */
 export const saveGroup = mutation({
   args: groupArgs,
@@ -504,10 +509,7 @@ function grantsRead(
   uuid: string,
 ) {
   return groups.some(
-    (g) =>
-      ids.includes(g._id) &&
-      g.programUuid === uuid &&
-      g.permissions.includes("read"),
+    (g) => ids.includes(g._id) && g.programUuid === uuid && readsProgram(g),
   );
 }
 

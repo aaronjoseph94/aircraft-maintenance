@@ -49,7 +49,7 @@ const NOT_ADMINS = [
   "tech",
   "manager",
   "owner",
-  "board",
+  "retiredBoard",
 ] as const;
 const PROGRAM = demoSnapshot().programs![0];
 
@@ -146,6 +146,28 @@ it("reports each fact as it becomes true", async () => {
     "people",
     "offsiteBackups",
   ]);
+});
+
+// ADR-0026: a retired board group assigns nobody to the program it names.
+it("does not count a person who holds only a retired board group as assigned", async () => {
+  const { t, system, adminId } = await firstAdministratorOnly();
+  await t.run((ctx) => ctx.db.insert("programs", PROGRAM));
+  await t.run(async (ctx) => {
+    const groupId = await ctx.db.insert("groups", {
+      programUuid: PROGRAM.uuid,
+      name: "Board (read-only)",
+      board: true,
+      aircraftIds: [],
+      permissions: ["read"],
+    });
+    await ctx.db.patch(adminId, { groupIds: [groupId] });
+  });
+  await t.mutation(internal.memberships.backfill, {});
+  const facts = await system.query(api.gettingStarted.facts, {});
+  expect(facts.peopleAssigned).toBe(false);
+  await t.run((ctx) => assign(ctx, adminId));
+  const assigned = await system.query(api.gettingStarted.facts, {});
+  expect(assigned.peopleAssigned).toBe(true);
 });
 
 it("does not count email from the deployment's variables, and never returns a key", async () => {
@@ -382,7 +404,7 @@ async function assign(
     programUuid,
     name: "Pilots",
     aircraftIds: [],
-    permissions: [],
+    permissions: ["read"],
   });
   await ctx.db.insert("memberships", { userId, groupId, programUuid });
 }

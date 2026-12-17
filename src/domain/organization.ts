@@ -8,7 +8,7 @@
  *   ./installProfile (type), ./organizationNames, ./settingVersions.
  *
  * The address carries a contact person's name, email and phone. Only system
- * administrators read those; owner and board views read the identity.
+ * administrators read those; the owner portal reads the identity.
  */
 import { z } from "zod";
 import { addressSchema, type Address } from "./addresses";
@@ -110,7 +110,7 @@ export interface OrganizationRecord {
 }
 
 /**
- * The part of the organization every role reads, owner and board views
+ * The part of the organization every role reads, the owner portal
  * included.
  *
  * @param organization - The full organization, or null when never saved.

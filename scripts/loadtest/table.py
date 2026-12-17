@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 STEPS = [1, 2, 3, 5, 8, 10, 15, 20]
-SNAPSHOT_ROLES = ("admin", "pilot", "owner", "board")
+SNAPSHOT_ROLES = ("admin", "pilot", "owner")
 # Estimates carried over from the 2026-11 size test: documents outside the
 # generated files (the seed's program, aircraft, users and groups), lookups
 # that do not grow with history, and one lookup per stock record (300) and
@@ -143,7 +143,7 @@ def operations_row(results, years):
 
 def main(folder):
     results = Results(folder)
-    print("| Years | Flights | Job cards | Work orders | All documents | Snapshot admin / pilot / owner / board | Snapshot docs read | Snapshot MB read (usage) | MB returned (admin) | Lookups (admin, est.) | Snapshot user ms min/med/max |")
+    print("| Years | Flights | Job cards | Work orders | All documents | Snapshot admin / pilot / owner | Snapshot docs read | Snapshot MB read (usage) | MB returned (admin) | Lookups (admin, est.) | Snapshot user ms min/med/max |")
     print("|---|---|---|---|---|---|---|---|---|---|---|")
     for years in STEPS:
         print(snapshot_row(results, years))

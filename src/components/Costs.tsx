@@ -9,7 +9,7 @@
  *   ./DataTable.tsx.
  *
  * Spending comes from the server's cost ledger (history.costReport, S4), so
- * these screens and the board total it alike; budgets come from the
+ * these screens and the server's totals agree; budgets come from the
  * workspace, which keeps them all.
  */
 import { useState, type CSSProperties, type ReactNode } from "react";

@@ -15,7 +15,7 @@ import {
   type MemberStatus,
   type PeopleFilter,
 } from "../domain/adminOverview";
-import type { Group, Member } from "../domain/model";
+import { RETIRED_BOARD_LABEL, type Group, type Member } from "../domain/model";
 import { Pager, SortableTh, useTableView, type TableSorts } from "./DataTable";
 import {
   EmptyState,
@@ -265,18 +265,28 @@ function PersonRow({
 }
 
 // A system administrator's access does not come from groups, so "no group"
-// is a gap only for an ordinary active account.
+// is a gap only for an ordinary active account. A retired board group is
+// listed as what it is, never by its bare name, and does not end the gap
+// (ADR-0026).
 function MemberGroups({ member, groups }: { member: Member; groups: Group[] }) {
   const mine = groups.filter((g) => member.groupIds.includes(g.id));
+  const gap = hasNoGroup(member, groups);
   if (mine.length)
     return (
-      <ul className="adm-chips">
-        {mine.map((g) => (
-          <li key={g.id}>{g.name}</li>
-        ))}
-      </ul>
+      <>
+        <ul className="adm-chips">
+          {mine.map((g) => (
+            <li key={g.id}>
+              {g.board ? `${g.name} (${RETIRED_BOARD_LABEL})` : g.name}
+            </li>
+          ))}
+        </ul>
+        {gap && (
+          <StatusPill tone="warn">No Flight Program groups assigned</StatusPill>
+        )}
+      </>
     );
-  if (hasNoGroup(member, groups))
+  if (gap)
     return (
       <StatusPill tone="warn">No Flight Program groups assigned</StatusPill>
     );

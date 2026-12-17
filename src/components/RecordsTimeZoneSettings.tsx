@@ -47,7 +47,7 @@ import {
 import { AsyncForm, Field, value } from "./ui";
 
 const EFFECTS =
-  'The calendar the server keeps: "overdue" and "grounded" in emails, the year in new work order and job card numbers, the quarters on the board view, the FAA key\'s renewal date, and the date exports count from. Changes apply from now on; nothing recorded is re-dated or renumbered.';
+  'The calendar the server keeps: "overdue" and "grounded" in emails, the year in new work order and job card numbers, the FAA key\'s renewal date, and the date exports count from. Changes apply from now on; nothing recorded is re-dated or renumbered.';
 const RECONNECT = "Reconnect to change.";
 const SAVED = "Records time zone saved.";
 const CHANGE = "Change time zone";

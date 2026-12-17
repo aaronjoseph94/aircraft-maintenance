@@ -1,6 +1,6 @@
 # Records time zone
 
-> **In short:** the server keeps the install's dates (overdue, record numbers' years, board quarters, export dates) on one records time zone, adopted from the deployment (US Eastern, `America/New_York`, by default) until a system administrator saves one. A change needs a reason, is kept in the change log and applies from then on; nothing already recorded is re-dated.
+> **In short:** the server keeps the install's dates (overdue, record numbers' years, export dates) on one records time zone, adopted from the deployment (US Eastern, `America/New_York`, by default) until a system administrator saves one. A change needs a reason, is kept in the change log and applies from then on; nothing already recorded is re-dated.
 
 <img src="images/records-time-zone.png" alt="Settings, Records time zone in the demo: Eastern Time (America/New_York) set by Alex Morgan, a time zone select, a Reason for the change field and a Change time zone button" width="720">
 
@@ -15,13 +15,10 @@ kept.
   the day after its due date, in this zone ([Alerts](alerts.md)).
 - The year in new work order and job card numbers (`WO-2026-0001`,
   `TC-2026-0001`).
-- The quarters on the board view.
 - The date exports count due dates from: the records package, the status
-  sheet, and the board view with its summary PDF. Each names that date and
-  zone ("Statuses as of 2026-12-01, Central Time (America/Chicago)",
-  "Prepared 1 Dec 2026, Central Time (America/Chicago)") and lists the zone's
-  changes: the status sheet the newest 10, the board summary the newest 3 at
-  the foot of every page. The cost report's CSV names the zone and lists
+  sheet. Each names that date and zone ("Statuses as of 2026-12-01, Central
+  Time (America/Chicago)") and lists the zone's changes: the status sheet
+  the newest 10, at the foot of every page. The cost report's CSV names the zone and lists
   every change the device knows in rows after its Total row, so its header
   is unchanged.
 - The FAA key's renewal date: a key cannot be used on that date.
@@ -36,7 +33,7 @@ UTC.
 
 Only system administrators change the zone, in **Settings → Organization →
 Records time zone** (`/settings#records-time-zone`), and each save needs a
-reason. The reason is shown to everyone, owners and board members included,
+reason. The reason is shown to everyone, owners included,
 on About these records and on exports. The picker offers the recommended US
 zones and UTC first, then every other zone, each under its current IANA name
 (`Asia/Kolkata`, not `Asia/Calcutta`). A change asks first, says when the daily
@@ -118,7 +115,7 @@ Save a time zone to repair it."
 
 ## Who sees it
 
-Every signed-in view, owners and board members included, reads the zone, where
+Every signed-in view, owners included, reads the zone, where
 it comes from and its changes on About these records: newest first, each with
 its time in UTC, who saved it and why. A device whose clock is on another
 offset is told, for example "Emails judge dates in Central Time

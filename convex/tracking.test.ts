@@ -87,7 +87,9 @@ describe("locate", () => {
       const fetcher = stubProvider();
       await expect(locate("untracked")).rejects.toThrow(DENIED);
       await expect(locate("owner")).rejects.toThrow(DENIED);
-      await expect(locate("board")).rejects.toThrow(DENIED);
+      // A retired board group gives no program, so its member is refused as
+      // one with no group is: the program the client names is not theirs.
+      await expect(locate("retiredBoard")).rejects.toThrow(STALE_PROGRAM);
       await expect(locate("pilot", OTHER_AIRCRAFT)).rejects.toThrow(DENIED);
       await expect(locate("pilot", "no-such-aircraft")).rejects.toThrow(DENIED);
       await expect(
@@ -263,7 +265,7 @@ describe("All aircraft and Refresh positions", () => {
     ]);
     expect(await positions("untracked")).toEqual([]);
     expect(await positions("owner")).toEqual([]);
-    expect(await positions("board")).toEqual([]);
+    expect(await positions("retiredBoard")).toEqual([]);
     expect(JSON.stringify(admin)).not.toContain(OWNED);
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -281,13 +283,19 @@ describe("All aircraft and Refresh positions", () => {
 
   it("refuses a refresh to who may read but not track", async () => {
     const fetcher = stubProvider();
-    for (const role of ["untracked", "owner", "board"] as const)
+    for (const role of ["untracked", "owner"] as const)
       await expect(
         world.as(role).action(api.trackingFleet.refresh, {
           aircraftUuids: [OWNED],
           programUuid: PROGRAM,
         }),
       ).rejects.toThrow(DENIED);
+    await expect(
+      world.as("retiredBoard").action(api.trackingFleet.refresh, {
+        aircraftUuids: [OWNED],
+        programUuid: PROGRAM,
+      }),
+    ).rejects.toThrow(STALE_PROGRAM);
     expect(fetcher).not.toHaveBeenCalled();
   });
 
@@ -316,8 +324,9 @@ describe("a stored route", () => {
   it("is served free to who may track, and refused to who may not", async () => {
     const fetcher = stubProvider();
     await expect(route("pilot")).resolves.toMatchObject({ found: true });
-    for (const role of ["untracked", "owner", "board"] as const)
+    for (const role of ["untracked", "owner"] as const)
       await expect(route(role)).rejects.toThrow(DENIED);
+    await expect(route("retiredBoard")).rejects.toThrow(STALE_PROGRAM);
     expect(fetcher).not.toHaveBeenCalled();
   });
 });

@@ -74,7 +74,13 @@ const saveCap = (monthlyCapUsd: number) =>
 describe("who may set the cap", () => {
   it("lets only a system administrator, and leaves the cap as it was", async () => {
     await switchOn(world);
-    const roles: Role[] = ["pilot", "untracked", "owner", "board", "outsider"];
+    const roles: Role[] = [
+      "pilot",
+      "untracked",
+      "owner",
+      "retiredBoard",
+      "outsider",
+    ];
     for (const role of roles)
       await expect(
         world.as(role).mutation(api.trackingSettings.saveSettings, {
@@ -346,7 +352,12 @@ describe("who sees the cap", () => {
 
   it("shows it to a system administrator only", async () => {
     expect(await storedCap()).toBe(50);
-    for (const role of ["pilot", "untracked", "owner", "board"] as const) {
+    for (const role of [
+      "pilot",
+      "untracked",
+      "owner",
+      "retiredBoard",
+    ] as const) {
       const snapshot = await world.as(role).query(api.operations.snapshot, {});
       expect(snapshot?.tracking?.status).toBeUndefined();
       expect(JSON.stringify(snapshot)).not.toContain("monthlyCapUsd");

@@ -27,7 +27,12 @@ import {
   type CertificationFile,
   type CertificationKind,
 } from "../domain/certifications";
-import type { Group, Member, Snapshot } from "../domain/model";
+import {
+  RETIRED_BOARD_LABEL,
+  type Group,
+  type Member,
+  type Snapshot,
+} from "../domain/model";
 import type { Program } from "../domain/fleet";
 import { certificationsEffect } from "../domain/taskCards";
 import {
@@ -487,8 +492,7 @@ function ProgramGroups({
               )
             }
           />
-          {g.name} ·{" "}
-          {g.programAdmin ? "Program administrator" : g.permissions.join(", ")}
+          {groupLabel(g)}
         </label>
       ))}
       {!groups.length && (
@@ -499,6 +503,16 @@ function ProgramGroups({
       )}
     </fieldset>
   );
+}
+
+// A retired board group grants nothing whatever it stores (ADR-0026), so the
+// access form never lists the permissions or administrator role it still holds.
+function groupLabel(g: Group): string {
+  if (g.board) return `${g.name} (${RETIRED_BOARD_LABEL})`;
+  const role = g.programAdmin
+    ? "Program administrator"
+    : g.permissions.join(", ");
+  return `${g.name} · ${role}`;
 }
 
 function Certifications({

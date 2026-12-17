@@ -10,7 +10,7 @@
 - [Pilot](Pilot.md)
 - [Mechanic](Mechanic.md)
 - [Administrator](Administrator.md)
-- [Owner and board](Owner-and-Board.md)
+- [Owner portal](Owner-Portal.md)
 
 **Tasks**
 

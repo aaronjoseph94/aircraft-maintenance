@@ -83,7 +83,6 @@ const ROUTES = [
   "/alerts",
   "/admin",
   "/settings",
-  "/board",
   "/glossary",
   "/about",
   "/no-such-page",

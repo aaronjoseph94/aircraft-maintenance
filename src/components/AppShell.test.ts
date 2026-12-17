@@ -109,7 +109,6 @@ vi.mock("../data/store", () => ({
     { getState: () => workspace },
   ),
   previewDemoOwner: async () => {},
-  previewDemoBoard: async () => {},
 }));
 
 const owners = {
@@ -126,18 +125,26 @@ const mechanics = {
   owner: false,
   permissions: ["read", "maintenance"],
 };
-const board = { ...owners, id: "board", owner: false, board: true };
+const retiredBoard = {
+  ...owners,
+  id: "retired-board",
+  owner: false,
+  board: true,
+};
 const asUser = (
-  id: "admin" | "pilot" | "owner" | "mechanic" | "board",
+  id: "admin" | "pilot" | "owner" | "mechanic" | "retiredBoard" | "noGroup",
 ): Snapshot => {
   if (id === "admin") return base;
   const pilot = base.members[1];
   if (id === "pilot") return { ...base, user: { ...pilot } } as Snapshot;
-  const groupId = { owner: "owners", mechanic: "mechanics", board: "board" }[
-    id
-  ];
-  const user = { ...pilot, groupIds: [groupId] };
-  const groups = [...base.groups, owners, mechanics, board];
+  const groupIds = {
+    owner: ["owners"],
+    mechanic: ["mechanics"],
+    retiredBoard: ["retired-board"],
+    noGroup: [],
+  }[id];
+  const user = { ...pilot, groupIds };
+  const groups = [...base.groups, owners, mechanics, retiredBoard];
   return { ...base, groups, user } as Snapshot;
 };
 // The screen is passed as a child; the props type still names it.
@@ -272,7 +279,9 @@ describe("AppShell", () => {
 
   it("leaves out the button of a group with no screen to show", () => {
     expect(tabNames(render(asUser("owner")))).toEqual(["Overview", "Manage"]);
-    expect(tabNames(render(asUser("board")))).toEqual(["Manage"]);
+    expect(tabNames(render(asUser("retiredBoard")))).toEqual(
+      tabNames(render(asUser("noGroup"))),
+    );
     expect(tabNames(render(asUser("pilot")))).toEqual([
       "Overview",
       "Fly",
@@ -385,7 +394,7 @@ describe("AppShell", () => {
   it("titles About these records the same for every view, and links it from the footer", () => {
     view.path = "/about";
     view.routeId = "/about";
-    for (const role of ["admin", "pilot", "owner", "board"] as const) {
+    for (const role of ["admin", "pilot", "owner", "retiredBoard"] as const) {
       expect(title(asUser(role))).toBe("About these records");
       expect(render(asUser(role))).toMatch(
         /<footer class="app-footer">.*<a href="\/about" class="standalone-link">About these records<\/a>/,
@@ -399,7 +408,7 @@ describe("AppShell", () => {
       ["/terms", "Terms of use"],
     ];
     for (const [path, name] of pages)
-      for (const role of ["admin", "pilot", "owner", "board"] as const) {
+      for (const role of ["admin", "pilot", "owner", "retiredBoard"] as const) {
         view.path = path;
         view.routeId = path;
         expect(title(asUser(role))).toBe(name);
