@@ -6,6 +6,7 @@
  */
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { formatDollars } from "./CostCharts";
 import {
   chartColor,
   chartTable,
@@ -215,14 +216,46 @@ describe("valueAxisWidth", () => {
     ).toBe(40);
   });
 
-  it("is 40 with no rows or only zeros", () => {
+  it("is 40 with no rows or only zeros when no fractional label is longer", () => {
     expect(valueAxisWidth([], hoursSeries, oneDecimal)).toBe(40);
     expect(valueAxisWidth([row(0)], hoursSeries, oneDecimal)).toBe(40);
   });
 
-  it("ignores keys that are not series and counts bad values as 0", () => {
+  // The real formatters write "0.9 h" and "$0.95" for the small-axis sample,
+  // five characters, so an empty or all-zero chart is 48, not 40.
+  it("is 48 with no rows or only zeros for the real hours and dollar labels", () => {
+    expect(wide([])).toBe(48);
+    expect(wide([row(0)])).toBe(48);
+    expect(valueAxisWidth([], hoursSeries, formatDollars)).toBe(48);
+  });
+
+  it("sizes a $3.00 peak by its fractional label: $6 is shorter than $0.95", () => {
+    expect(valueAxisWidth([row(3)], hoursSeries, formatDollars)).toBe(48);
+    expect(valueAxisWidth([row(3.8)], hoursSeries, formatDollars)).toBe(48);
+  });
+
+  it("sizes a large dollar peak from its comma-grouped label", () => {
+    expect(valueAxisWidth([row(98885.43)], hoursSeries, formatDollars)).toBe(
+      93,
+    );
+  });
+
+  it("ignores keys that are not series", () => {
     const stray: ChartRow = { label: "x", values: { a: 1, other: 5000 } };
     expect(wide([stray])).toBe(wide([row(1)]));
-    expect(wide([row(-900, Number.NaN)])).toBe(wide([row(0)]));
+  });
+
+  it("counts a negative value as 0, so it cannot lower a stacked sum", () => {
+    expect(wide([row(-900, 50)], { stacked: true })).toBe(
+      wide([row(0, 50)], { stacked: true }),
+    );
+    expect(wide([row(40, -900)], { stacked: true })).toBe(
+      wide([row(40, 0)], { stacked: true }),
+    );
+  });
+
+  it("counts a non-finite value as 0 instead of sizing 'Infinity h'", () => {
+    expect(wide([row(Number.POSITIVE_INFINITY)])).toBe(48);
+    expect(wide([row(Number.NaN, 20)])).toBe(wide([row(0, 20)]));
   });
 });
