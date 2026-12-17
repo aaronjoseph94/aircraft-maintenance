@@ -2,7 +2,7 @@
  * Responsibility: Pins the maintenance calendar on the demo fleet: the month
  *   grid on desktops and the agenda on phones, overdue items on today, month
  *   navigation, the aircraft filter, the undated table's sort cycle (a list
- *   on phones) and item links.
+ *   on phones), item links and a busy day's "more" panel.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -10,7 +10,7 @@
  * today; its two 100-hour inspections have no flights to project from. The
  * spec adds a calendar inspection last done two years ago, so it is overdue.
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { openScreen } from "../fixtures/shell";
 
 const PHONE = { width: 390, height: 844 };
@@ -130,6 +130,181 @@ test("becomes an agenda by day on phones", async ({ page }) => {
   ).toBeVisible();
 });
 
+const BUSY_REFERENCES = ["OLD-A", "OLD-B", "OLD-C", "OLD-D"];
+const MORE_GAP = 4;
+const WIDTHS = [
+  { name: "1280", width: 1280, height: 900 },
+  { name: "768", width: 768, height: 900 },
+];
+
+// Today's cell holds four overdue inspections: one card and "+3 more".
+async function openBusyDay(
+  page: Page,
+  size: { width: number; height: number },
+) {
+  await page.setViewportSize(size);
+  await openDemo(page);
+  for (const reference of BUSY_REFERENCES)
+    await addOverdueAnnual(page, reference);
+  await openScreen(page, "Maintenance calendar");
+  const cell = page.locator('td[aria-current="date"]');
+  const button = cell.getByRole("button", { name: /^Show 3 more on / });
+  const panel = cell.getByRole("group", { name: /^More due on / });
+  await expect(button).toBeVisible();
+  return { cell, button, panel };
+}
+
+for (const size of WIDTHS) {
+  test.describe(`a busy day at ${size.name} px`, () => {
+    test("shows one card and a +3 more button, no sideways scroll", async ({
+      page,
+    }) => {
+      const { cell, button } = await openBusyDay(page, size);
+      await expect(cell.getByRole("link")).toHaveCount(1);
+      await expect(cell.getByRole("link")).toContainText("OLD-A");
+      await expect(button).toHaveText("+3 more");
+      await expect(button).toHaveAttribute("aria-expanded", "false");
+      const box = await button.evaluate(
+        (el) => el.getBoundingClientRect().height,
+      );
+      expect(box).toBeGreaterThanOrEqual(44 - 1);
+      const sideways = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+      );
+      expect(sideways).toBe(false);
+    });
+
+    test("opens the rest over the grid without moving any week", async ({
+      page,
+    }) => {
+      const { button, panel } = await openBusyDay(page, size);
+      const rows = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll(".mcal-grid tbody tr")].map(
+            (tr) => tr.getBoundingClientRect().height,
+          ),
+        );
+      const before = await rows();
+      await button.click();
+      await expect(panel.getByRole("link")).toHaveCount(3);
+      await expect(button).toHaveAttribute("aria-expanded", "true");
+      await expect(panel.getByRole("link").first()).toBeVisible();
+      // Poll until placed: left and width follow the cell, top follows the button.
+      await expect
+        .poll(async () => {
+          const m = await measure(page);
+          return [
+            Math.abs(m.panel.left - m.cell.left) <= 1,
+            Math.abs(m.panel.width - m.cell.width) <= 1,
+            Math.abs(m.panel.top - (m.button.bottom + MORE_GAP)) <= 1,
+          ];
+        })
+        .toEqual([true, true, true]);
+      const after = await rows();
+      expect(after).toHaveLength(before.length);
+      after.forEach((h, i) =>
+        expect(Math.abs(h - before[i])).toBeLessThanOrEqual(1),
+      );
+    });
+
+    test("closes by Escape (focus on the button), a second press and another cell", async ({
+      page,
+    }) => {
+      const { button, panel } = await openBusyDay(page, size);
+      await button.click();
+      await expect(panel).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(panel).toBeHidden();
+      await expect(button).toBeFocused();
+      await button.click();
+      await expect(panel).toBeVisible();
+      await button.click();
+      await expect(panel).toBeHidden();
+      await button.click();
+      await expect(panel).toBeVisible();
+      await page
+        .locator(".mcal-day.outside, .mcal-day:not(.today)")
+        .first()
+        .click();
+      await expect(panel).toBeHidden();
+    });
+
+    test("closes when the page scrolls", async ({ page }) => {
+      const { button, panel } = await openBusyDay(page, size);
+      const scrollable = await page.evaluate(
+        () =>
+          document.documentElement.scrollHeight >
+          document.documentElement.clientHeight,
+      );
+      expect(scrollable).toBe(true);
+      await button.click();
+      await expect(panel).toBeVisible();
+      await page.mouse.move(5, 5);
+      await page.mouse.wheel(0, 300);
+      await expect(panel).toBeHidden();
+    });
+
+    test("opens above the button near the bottom of the screen", async ({
+      page,
+    }) => {
+      const { button, panel } = await openBusyDay(page, size);
+      await button.evaluate((el) => el.scrollIntoView({ block: "end" }));
+      await button.click();
+      await expect(panel).toBeVisible();
+      await expect
+        .poll(async () => {
+          const m = await measure(page);
+          return Math.abs(m.panel.bottom - (m.button.top - MORE_GAP)) <= 1;
+        })
+        .toBe(true);
+    });
+
+    test("reaches the button and each link by keyboard, in order", async ({
+      page,
+    }) => {
+      const { cell, button, panel } = await openBusyDay(page, size);
+      await cell.getByRole("link").focus();
+      await page.keyboard.press("Tab");
+      await expect(button).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(panel).toBeVisible();
+      const links = panel.getByRole("link");
+      for (const reference of ["OLD-B", "OLD-C", "OLD-D"]) {
+        await page.keyboard.press("Tab");
+        await expect(links.filter({ hasText: reference })).toBeFocused();
+      }
+    });
+  });
+}
+
+test("closes the panel when the aircraft filter changes", async ({ page }) => {
+  const { button, panel } = await openBusyDay(page, WIDTHS[0]);
+  await button.click();
+  await expect(panel).toBeVisible();
+  await page.getByLabel("Aircraft", { exact: true }).selectOption({
+    label: "N182DF",
+  });
+  await expect(panel).toHaveCount(0);
+});
+
+// Boxes of today's cell, button and panel read in one evaluate, so they agree.
+function measure(page: Page) {
+  return page.evaluate(() => {
+    const cell = document.querySelector('td[aria-current="date"]')!;
+    const box = (el: Element | null) => {
+      const r = el!.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, bottom: r.bottom };
+    };
+    return {
+      cell: box(cell),
+      button: box(cell.querySelector(".mcal-more")),
+      panel: box(cell.querySelector(".mcal-more-panel")),
+    };
+  });
+}
+
 async function openDemo(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
@@ -138,13 +313,13 @@ async function openDemo(page: Page) {
   ).toBeVisible();
 }
 
-async function addOverdueAnnual(page: Page) {
+async function addOverdueAnnual(page: Page, reference = "OLD-ANNUAL") {
   await page.goto("/inspections");
   await page
     .getByRole("button", { name: "New inspection", exact: true })
     .click();
   const form = page.getByRole("dialog", { name: "New inspection" });
-  await form.getByLabel("Reference", { exact: true }).fill("OLD-ANNUAL");
+  await form.getByLabel("Reference", { exact: true }).fill(reference);
   await form.getByLabel("Description", { exact: true }).fill("Calendar check");
   await form.getByRole("checkbox", { name: "Calendar", exact: true }).check();
   await form.getByLabel("Repeat every (months)", { exact: true }).fill("12");
