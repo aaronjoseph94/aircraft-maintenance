@@ -254,8 +254,8 @@ async function refusalOf(file: File) {
 
 describe("AircraftEngineTrends", () => {
   it("opens the aircraft's trends, or asks to reconnect", async () => {
-    expect(render()).toBe(
-      '<button type="button" class="button">Engine trends</button>',
+    expect(render()).toMatch(
+      /^<button type="button" class="button small"><svg [^>]*aria-hidden="true">.*<\/svg> Engine trends<\/button>$/,
     );
     const html = await open();
     expect(html).toContain("Engine trends · N206DF");

@@ -17,7 +17,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { UploadSimple } from "@phosphor-icons/react";
+import { ChartLine, UploadSimple } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import { can } from "../domain/model";
 import { SECONDS_PER_HOUR } from "../domain/readings";
@@ -128,8 +128,12 @@ export function AircraftEngineTrends({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="button" onClick={() => setOpen(true)}>
-        Engine trends
+      <button
+        type="button"
+        className="button small"
+        onClick={() => setOpen(true)}
+      >
+        <ChartLine size={18} aria-hidden="true" /> Engine trends
       </button>
       {open && (
         <Modal
