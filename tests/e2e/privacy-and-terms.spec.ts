@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins reading the privacy notice and terms of use in the
  *   browser: the demo's drafts under its notice at /privacy and /terms, the
- *   links from About these records and their underline, the owner and
- *   board views reaching them, and the Settings editor in the demo.
+ *   links from About these records and their underline, the owner view and
+ *   a member of a retired board group reaching them, and the Settings editor
+ *   in the demo.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -10,6 +11,7 @@
  * and, against an empty local backend, in first-administrator.spec.ts.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { becomeRetiredBoardMember } from "../fixtures/demoRoles";
 import { openAccount } from "../fixtures/shell";
 
 const DEMO_NOTICE = "Demo: an install's administrator publishes its own.";
@@ -84,17 +86,17 @@ test("the owner view reaches the privacy notice from About these records", async
   await expect(page).toHaveTitle(screenTitle("Privacy notice"));
 });
 
-test("the board view reaches the terms of use from About these records", async ({
+test("a member whose only group is a retired board group reaches the terms of use from About these records", async ({
   page,
 }) => {
   await page.goto("/");
-  await (
-    await openAccount(page)
-  )
-    .getByRole("button", { name: "Preview board view" })
-    .click();
   await expect(
-    page.getByRole("heading", { name: "Fleet summary" }),
+    page.getByRole("heading", { name: "Fleet overview" }),
+  ).toBeVisible();
+  await becomeRetiredBoardMember(page);
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Fleet overview" }),
   ).toBeVisible();
   await page
     .getByRole("contentinfo")

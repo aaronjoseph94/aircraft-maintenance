@@ -16,7 +16,7 @@
  *   ./SettingsBlock, ./useDeploymentFeatures, ./design, ./ui,
  *   src/styles/screens/settings.css.
  *
- * Every signed-in user except the owner and board views reaches this page;
+ * Every signed-in user except the owner view reaches this page;
  * each section repeats the permission check of the screen its panels came
  * from, so moving a panel here never changes who can use it:
  *   My account, Alerts, This device — everyone;
@@ -59,7 +59,7 @@ import {
 } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import { ownEntries } from "../data/pendingEntries";
-import { OFFLINE_WINDOW, type Snapshot } from "../domain/model";
+import { OFFLINE_WINDOW, readsProgram, type Snapshot } from "../domain/model";
 import { activeProgram, programPermission } from "../domain/programs";
 import { memberRoleLabel } from "../domain/memberRole";
 import { jobTimeText } from "../domain/recordsDay";
@@ -364,10 +364,14 @@ function HelpBlock() {
 
 function AccountFacts({ s }: { s: Snapshot }) {
   const program = s.programs?.find((p) => p.uuid === s.activeProgramUuid);
+  // A retired board group gives its member nothing (ADR-0026), so it is not
+  // listed as one of the groups their access comes from.
   const groups = s.groups
     .filter(
       (g) =>
-        s.user.groupIds.includes(g.id) && g.programUuid === s.activeProgramUuid,
+        s.user.groupIds.includes(g.id) &&
+        g.programUuid === s.activeProgramUuid &&
+        readsProgram(g),
     )
     .map((g) => g.name);
   return (

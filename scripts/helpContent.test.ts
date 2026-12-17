@@ -2,7 +2,8 @@
  * Responsibility: Fails when src/domain/helpSections.ts no longer matches the
  *   user wiki, and pins how a wiki page becomes plain-text sections.
  * Layer: Test. Reads docs/wiki and the generated module; never writes.
- * Dependencies: vitest, node:fs, node:path, prettier, scripts/helpContent.ts.
+ * Dependencies: vitest, node:fs, node:path, prettier, scripts/helpContent.ts,
+ *   src/domain (accountRules, model).
  *
  * @vitest-environment node
  */
@@ -10,6 +11,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { format, resolveConfig } from "prettier";
 import { describe, expect, it } from "vitest";
+import {
+  NO_NEW_BOARD_GROUPS,
+  RETIRED_BOARD_GROUP,
+} from "../src/domain/accountRules";
+import { RETIRED_BOARD_LABEL, RETIRED_BOARD_MEANS } from "../src/domain/model";
 import {
   HELP_MODULE,
   helpModuleSource,
@@ -38,6 +44,32 @@ it("holds no diagram source, which reads as noise in a search result", () => {
   const source = helpModuleSource(REPO_ROOT);
   expect(source).not.toContain("mermaid");
   expect(source).not.toContain("flowchart");
+});
+
+// ADR-0026: the shipped guide is safety text about access, so it must not
+// describe the retired board view, and the texts it quotes from the app are
+// the app's own constants, not retyped copies.
+describe("the retired board view in the guide", () => {
+  it("is described by no help section", () => {
+    expect(helpModuleSource(REPO_ROOT)).not.toMatch(/board view/i);
+  });
+
+  it("links no page under its old name", () => {
+    expect(helpModuleSource(REPO_ROOT)).not.toContain("Owner-and-Board");
+  });
+
+  it.each([
+    RETIRED_BOARD_LABEL,
+    RETIRED_BOARD_MEANS,
+    NO_NEW_BOARD_GROUPS,
+    RETIRED_BOARD_GROUP,
+  ])("quotes the app's own text %j in Administration", (text) => {
+    const page = readFileSync(
+      path.join(REPO_ROOT, "docs/wiki/Administration.md"),
+      "utf8",
+    ).replace(/\s+/g, " ");
+    expect(page).toContain(text);
+  });
 });
 
 describe("splitSections", () => {

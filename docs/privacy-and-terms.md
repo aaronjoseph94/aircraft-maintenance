@@ -77,12 +77,12 @@ is listed. In the demo the editor opens on the outline, and publishing is off.
 
 ## Where people read them
 
-| Where                                                | Who                                                     |
-| ---------------------------------------------------- | ------------------------------------------------------- |
-| `/privacy` and `/terms`, before sign-in              | Anyone who can reach the install                        |
-| Links under the sign-in and setup screens            | Anyone, once that text is published                     |
-| `/privacy` and `/terms` inside the app               | Every signed-in view, owners and board members included |
-| **About these records**, under **Privacy and terms** | Every signed-in view: each text's version and date      |
+| Where                                                | Who                                                |
+| ---------------------------------------------------- | -------------------------------------------------- |
+| `/privacy` and `/terms`, before sign-in              | Anyone who can reach the install                   |
+| Links under the sign-in and setup screens            | Anyone, once that text is published                |
+| `/privacy` and `/terms` inside the app               | Every signed-in view, owners included              |
+| **About these records**, under **Privacy and terms** | Every signed-in view: each text's version and date |
 
 Until a text is published, its page says that the organization has not
 published it yet, and sign-in and setup show no link to it. About these records

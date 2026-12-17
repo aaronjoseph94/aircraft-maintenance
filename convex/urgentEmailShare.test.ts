@@ -97,6 +97,22 @@ it("splits the total only between programs with an active member", async () => {
   expect(await check(t)).toMatchObject({ sent: 1, capped: 0 });
 });
 
+// ADR-0026: a retired board group's holders cannot be emailed, so a program
+// whose only members hold one is empty and takes no share.
+it("does not count a program whose only members hold a retired board group", async () => {
+  const { t } = await seedAlertProgram();
+  stubResend();
+  await t.run(async (ctx) => {
+    const groups = await ctx.db
+      .query("groups")
+      .withIndex("program", (q) => q.eq("programUuid", OTHER_PROGRAM))
+      .collect();
+    for (const g of groups) await ctx.db.patch(g._id, { board: true });
+  });
+  await spent(t, immediateShareKey(DEMO_PROGRAM), SHARE);
+  expect(await check(t)).toMatchObject({ sent: 1, capped: 0 });
+});
+
 it("counts an email against its program's share and the total, and gives both back when it is refused", async () => {
   const { t } = await seedAlertProgram();
   stubResend(503);

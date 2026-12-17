@@ -25,12 +25,12 @@ A real install lists eight steps, in this order ([install setup](../install-setu
 
 <img src="../images/records-time-zone.png" alt="Settings, Records time zone: Eastern Time (America/New_York) set by Alex Morgan, a time zone select, a Reason for the change field and a Change time zone button, with Privacy and terms below" width="720">
 
-The server keeps the install's dates on this calendar: what counts as overdue in emails, the year in new work order numbers, the board view's quarters. A change applies from then on and needs a reason; nothing already recorded is re-dated ([records time zone](../records-time-zone.md)).
+The server keeps the install's dates on this calendar: what counts as overdue in emails, the year in new work order numbers. A change applies from then on and needs a reason; nothing already recorded is re-dated ([records time zone](../records-time-zone.md)).
 
 ## People and access
 
 - **Accounts are created by administrators.** There is no public sign-up. Create each person's account under Administration and give them the permission groups they need.
-- **A new Flight Program starts with six groups**: Observers, Pilots, Maintenance technicians, Program managers, Aircraft owners and Board (read-only). An aircraft owners group covers no aircraft until you assign them.
+- **A new Flight Program starts with five groups**: Observers, Pilots, Maintenance technicians, Program managers and Aircraft owners. An aircraft owners group covers no aircraft until you assign them.
 - **Certificates need approval.** A mechanic's certificate allows an inspection signoff only after a Flight Program administrator or system administrator approves it ([user certifications](../user-certifications.md)).
 
 The rules are in [Flight Program access](../flight-program-access.md); how the parts fit is in [architecture](../architecture.md#who-can-see-and-do-what).

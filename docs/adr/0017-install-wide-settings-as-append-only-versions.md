@@ -5,6 +5,8 @@ date: 2026-12-02
 
 # Install-wide settings are append-only versions
 
+> Amended by [ADR-0026](0026-retire-board-view-and-board-groups.md): the board view is retired, so "owner and board views" below means the owner portal alone; a member whose only group is a retired board group reads the install profile as any signed-in person does.
+
 Until now everything an install could set was a deploy value: the install settings ([ADR-0016](0016-one-release-for-every-install-and-a-staging-install.md)) are written into the Worker's variables and overlay files at deploy, and changing one takes a deploy by the vendor. Customers now set their own organization details, branding, flight types, records time zone, privacy notice, terms of use and getting-started list in the app, as system administrators. These are safety-critical records, so every change is audited and none rewrites history ([ADR-0005](0005-audit-log-protection-by-access-and-backups.md)). Pilots log flights offline, so what a flight form needs must be on the device. Owner and board views must read what affects them, such as the organization's name and the records time zone, and the demo must behave the same. The obvious carrier, `operations.snapshot`, is the costliest query: at 20 fleet-years on the load test an administrator's snapshot takes about 12 s on the local backend, and a change to a row it reads re-runs the snapshot of every open session that read it.
 
 ## Decision

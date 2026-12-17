@@ -247,7 +247,6 @@ it("keeps the History list to the newest AUDIT_LIMIT rows, each once", async () 
 const OTHER_PROGRAM = "another-program";
 const NO_READ = "Flight Program permission denied.";
 const OWNER_READ_ONLY = "Aircraft owner access is read-only.";
-const BOARD_READ_ONLY = "Board access is read-only.";
 
 // Two programs. PROGRAM holds five groups (the member holds one), the other
 // one group. Each account's stored program is PROGRAM, except `stale`, whose
@@ -324,7 +323,7 @@ it.each([
   ["a member of the program", "member", null],
   ["a system administrator who holds no read group", "admin", null],
   ["an aircraft owner", "owner", OWNER_READ_ONLY],
-  ["a board member", "board", BOARD_READ_ONLY],
+  ["a member whose only group is a retired board group", "board", NO_READ],
   ["a member whose groups give no read permission", "readless", NO_READ],
   ["an account with no group", "unassigned", NO_READ],
 ] as const)("roleRefusal judges %s", async (_who, who, expected) => {

@@ -55,14 +55,13 @@ const NO_PROGRAM = "Flight Program permission denied.";
 const WRONG_PROGRAM =
   "Flight Program changed. Reopen the form in the correct program.";
 const OWNER_READ_ONLY = "Aircraft owner access is read-only.";
-const BOARD_READ_ONLY = "Board access is read-only.";
-const ROLE_REFUSALS = [NO_PROGRAM, OWNER_READ_ONLY, BOARD_READ_ONLY];
+const ROLE_REFUSALS = [NO_PROGRAM, OWNER_READ_ONLY];
 const ALL_ROLES: Role[] = [
   "admin",
   "pilot",
   "untracked",
   "owner",
-  "board",
+  "retiredBoard",
   "outsider",
 ];
 // The limits written out, so changing one fails a test.
@@ -446,8 +445,9 @@ describe("the order of the admission checks", () => {
         OWNER_READ_ONLY,
       ],
       [
-        () => admit("board", { programUuid: OTHER_PROGRAM, question: " " }),
-        BOARD_READ_ONLY,
+        () =>
+          admit("retiredBoard", { programUuid: OTHER_PROGRAM, question: " " }),
+        NO_PROGRAM,
       ],
       [
         () =>
@@ -493,7 +493,7 @@ describe("the order of the admission checks", () => {
     });
     const attempts: [() => Promise<unknown>, string][] = [
       [() => admit("owner", { history: FOUR_TURNS }), OWNER_READ_ONLY],
-      [() => admit("board", { history: FOUR_TURNS }), BOARD_READ_ONLY],
+      [() => admit("retiredBoard", { history: FOUR_TURNS }), NO_PROGRAM],
       [
         () =>
           withoutRead.mutation(internal.assistantUsage.admit, {
@@ -667,7 +667,7 @@ describe("availability beside admission", () => {
         .filter(([, v]) => v.refused)
         .map(([who]) => who)
         .sort(),
-    ).toEqual(["board", "no group", "owner", "read permission missing"]);
+    ).toEqual(["no group", "owner", "read permission missing", "retiredBoard"]);
   });
 
   // The answer turns on the account's role in the program it works in, not on

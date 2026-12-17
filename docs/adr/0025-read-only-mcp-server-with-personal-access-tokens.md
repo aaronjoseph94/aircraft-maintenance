@@ -5,6 +5,8 @@ date: 2026-12-07
 
 # A read-only MCP server, reached with personal access tokens, off until a system administrator switches it on
 
+> Amended by [ADR-0026](0026-retire-board-view-and-board-groups.md): the board view is retired; a member whose only group is a retired board group reads nothing through a token, as in the app, and only an aircraft owner's portal remains of the restricted roles below.
+
 People want to ask a desktop AI tool about their aircraft without copying records out of the app. The Model Context Protocol (MCP) lets such a tool call a server's tools. Ask AI already has seven read-only tools that answer from the asker's own scoped snapshot ([ADR-0024](0024-ask-ai-sends-questions-to-an-outside-provider.md)), so the question was how to offer those same tools outside the browser without widening who can read what. Records here are safety-critical and each install belongs to one customer ([ADR-0016](0016-one-release-for-every-install-and-a-staging-install.md)), so nothing may leave the install until that customer's system administrator chooses, and a connection must never be able to change a record or reach a Flight Program its owner cannot open.
 
 ## Decision

@@ -108,8 +108,8 @@ export interface VolumeAccounts {
   pilot: string;
   /** Aircraft owner of the first aircraft. */
   owner: string;
-  /** Board member over every aircraft. */
-  board: string;
+  /** Member whose only group is a retired board group (ADR-0026). */
+  retiredBoard: string;
 }
 
 /** What the database holds, for assertions that scale with it. */
@@ -225,7 +225,7 @@ export async function addOlderHistory(
     admin: "admin",
     pilot: "pilot",
     owner: "owner",
-    board: "board",
+    retiredBoard: "retiredBoard",
   };
   const aircraft = demoAircraft(0);
   const blob = await ctx.storage.store(new Blob(["%PDF-1.4 evidence"]));
@@ -292,7 +292,12 @@ async function linkAircraftFlightPlans(ctx: MutationCtx, uuid: string) {
  */
 export async function addCardTemplate(ctx: MutationCtx, at: number) {
   const gen = new Generator(at, "f");
-  gen.users = { admin: "admin", pilot: "pilot", owner: "owner", board: "" };
+  gen.users = {
+    admin: "admin",
+    pilot: "pilot",
+    owner: "owner",
+    retiredBoard: "",
+  };
   const card = gen.taskCard(demoAircraft(0).uuid, "", 0, false);
   await ctx.db.insert("taskCards", encode("taskCards", card));
   return card.uuid;
@@ -408,7 +413,13 @@ async function seedPeople(ctx: MutationCtx, sessionsEnd: number) {
     admin: await account(ctx, "Administrator", true, [], sessionsEnd),
     pilot: await account(ctx, "Pilot", false, [pilots], sessionsEnd),
     owner: await account(ctx, "Owner", false, [owners], sessionsEnd),
-    board: await account(ctx, "Board member", false, [board], sessionsEnd),
+    retiredBoard: await account(
+      ctx,
+      "Board member",
+      false,
+      [board],
+      sessionsEnd,
+    ),
   };
   return {
     users: Object.fromEntries(
@@ -462,7 +473,7 @@ class Generator {
     admin: "",
     pilot: "",
     owner: "",
-    board: "",
+    retiredBoard: "",
   };
   aircraftUuids: string[] = [];
   private next = 0;

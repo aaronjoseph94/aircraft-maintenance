@@ -1,6 +1,6 @@
 /**
  * Responsibility: The permission group form: name, Flight Program, what
- *   members can do (permissions, or an owner, board or administrator role),
+ *   members can do (permissions, or an owner or administrator role),
  *   aircraft access, a summary of the effect before saving, and the warning
  *   against removing your own administrator access.
  * Layer: UI. React components; its checks are a preview, and convex/admin.ts
@@ -63,8 +63,7 @@ type GroupDraft = ReturnType<typeof useGroupDraft>;
 /**
  * The form that creates or edits a permission group. "All aircraft in this
  * program" must be chosen explicitly (#34); owner groups name their aircraft
- * and read only; board groups read only. Saving checks the aircraft choice
- * first, as the server does.
+ * and read only. Saving checks the aircraft choice first, as the server does.
  *
  * @param props.initial - The group to edit; a new group without it.
  * @param props.review - Set when the change log does not show that this
@@ -101,10 +100,7 @@ export function GroupForm({
     >
       <GroupNameField name={initial?.name} />
       <ProgramSelect draft={draft} locked={!!initial?.programUuid} />
-      <PermissionsSection
-        initial={initial}
-        readOnly={draft.owner || draft.board}
-      />
+      <PermissionsSection initial={initial} readOnly={draft.owner} />
       <RoleFlags draft={draft} />
       {initial && endsOwnAccess(draft, initial) && <OwnAdministrationWarning />}
       <AircraftAccess draft={draft} review={review} />
@@ -135,7 +131,6 @@ function useGroupDraft(
     initial?.programUuid ?? s.activeProgramUuid ?? "",
   );
   const [owner, setOwner] = useState(!!initial?.owner);
-  const [board, setBoard] = useState(!!initial?.board);
   const [programAdmin, setProgramAdmin] = useState(!!initial?.programAdmin);
   const [scope, setScope] = useState(initialScope(initial, review));
   const [selected, setSelected] = useState(initial?.aircraftIds ?? []);
@@ -147,11 +142,10 @@ function useGroupDraft(
     // Checking an aircraft is choosing selected aircraft.
     if (on && !owner) setScope("selected");
   };
-  const state = { programUuid, owner, board, programAdmin, scope, selected };
+  const state = { programUuid, owner, programAdmin, scope, selected };
   const setters = {
     setProgramUuid,
     setOwner,
-    setBoard,
     setProgramAdmin,
     setScope,
   };
@@ -195,13 +189,13 @@ function aircraftAccess(
   return { listed, fleetShown, checked, departed, aircraftIds };
 }
 
-// Whether the group's administrator, owner and board choices would end the
+// Whether the group's administrator and owner choices would end the
 // signed-in user's own administrator access to its program. Every saved group
 // keeps read access, so only these flags can.
 function endsOwnAccess(draft: GroupDraft, initial: Group) {
-  const { s, owner, board } = draft;
-  const programAdmin = !owner && !board && draft.programAdmin;
-  const edited = { ...initial, programAdmin, owner, board };
+  const { s, owner } = draft;
+  const programAdmin = !owner && draft.programAdmin;
+  const edited = { ...initial, programAdmin, owner };
   const groups = s.groups.map((g) => (g.id === initial.id ? edited : g));
   return endsOwnAdministration(initial.programUuid ?? "", s, { ...s, groups });
 }
@@ -211,17 +205,15 @@ function groupToSave(
   initial: Group | undefined,
   draft: GroupDraft,
 ) {
-  const { owner, board, scope, all } = draft;
+  const { owner, scope, all } = draft;
   const permissions = data.getAll("permissions").map(String) as Permission[];
-  const readOnly = owner || board;
   const group = {
     id: initial?.id,
     programUuid: draft.programUuid,
-    programAdmin: !readOnly && draft.programAdmin,
+    programAdmin: !owner && draft.programAdmin,
     owner,
-    board,
     name: value(data, "name"),
-    permissions: readOnly
+    permissions: owner
       ? ["read" as const]
       : [...new Set<Permission>(["read", ...permissions])],
     aircraftIds: all ? [] : draft.aircraftIds,
@@ -278,38 +270,24 @@ function ProgramSelect({
   );
 }
 
-// A group is one reduced view at most: choosing owner or board clears the
-// other, and either one rules out administrator rights.
+// An owner group rules out administrator rights.
 function RoleFlags({ draft }: { draft: GroupDraft }) {
-  const { owner, board, programAdmin } = draft;
-  const readOnly = owner || board;
+  const { owner, programAdmin } = draft;
   return (
     <fieldset className="adm-checks">
       <legend>Special roles</legend>
       <p className="muted">
-        Off for ordinary groups. Owner and board: read-only. Administrator:
-        whole program.
+        Off for ordinary groups. Owner: read-only. Administrator: whole program.
       </p>
       <RoleCheck
         label="Aircraft owner (read-only owner portal)"
         checked={owner}
-        onChange={(on) => {
-          draft.setOwner(on);
-          if (on) draft.setBoard(false);
-        }}
-      />
-      <RoleCheck
-        label="Board member (read-only board view)"
-        checked={board}
-        onChange={(on) => {
-          draft.setBoard(on);
-          if (on) draft.setOwner(false);
-        }}
+        onChange={draft.setOwner}
       />
       <RoleCheck
         label="Flight Program administrator"
-        disabled={readOnly}
-        checked={!readOnly && programAdmin}
+        disabled={owner}
+        checked={!owner && programAdmin}
         onChange={draft.setProgramAdmin}
       />
     </fieldset>
@@ -446,8 +424,8 @@ function AircraftChecklist({ draft }: { draft: GroupDraft }) {
   );
 }
 
-// Owner and board groups read only, so every write permission is off for
-// them; the server refuses one on save (ownerView, boardView).
+// Owner groups read only, so every write permission is off for them; the
+// server refuses one on save (ownerView).
 function PermissionsSection({
   initial,
   readOnly,
@@ -510,7 +488,7 @@ function BeforeSaving({
 }
 
 function reachSummary(draft: GroupDraft): string {
-  if (!draft.owner && !draft.board && draft.programAdmin)
+  if (!draft.owner && draft.programAdmin)
     return "Members manage the whole program.";
   if (draft.all)
     return "These permissions apply to all aircraft, new ones too.";

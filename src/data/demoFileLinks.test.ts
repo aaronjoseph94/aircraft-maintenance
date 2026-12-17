@@ -1,16 +1,18 @@
 /**
  * Responsibility: Pins the demo's file links: the copy it keeps for each file
- *   the demo user's own view lists, none for others, and the board refusal.
+ *   the demo user's own view lists, and none for others, a member whose only
+ *   group is a retired board group (ADR-0026) included.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/demoFileLinks.ts, src/data/demo.ts,
- *   src/domain (programs, fileLinks, rejection).
+ *   src/domain (programs, fileLinks),
+ *   tests/fixtures/retiredBoardGroups.ts.
  */
 import { expect, it } from "vitest";
 import { demoFileLinks } from "./demoFileLinks";
 import { demoSnapshot, withDemoRole } from "./demo";
 import { scopedSnapshot } from "../domain/programs";
 import { FILE_LINK_TTL_MS } from "../domain/fileLinks";
-import { Rejection } from "../domain/rejection";
+import { retiredBoardGroup } from "../../tests/fixtures/retiredBoardGroups";
 import type { Snapshot } from "../domain/model";
 
 const NOW = 1_000_000;
@@ -72,7 +74,7 @@ it("hands the demo user the stored copy of each file their view lists", () => {
   ]);
 });
 
-it("keeps the owner preview to its portal's files and refuses the board preview", () => {
+it("keeps the owner preview to its portal's files", () => {
   const owner = scopedSnapshot(withDemoRole(withFiles(), "owner"));
   const opened = demoFileLinks(
     owner,
@@ -85,10 +87,23 @@ it("keeps the owner preview to its portal's files and refuses the board preview"
   // The demo owner owns demo-206: its current Form 337 copy only.
   expect(owner.aircraft.map((a) => a.uuid)).toEqual(["demo-206"]);
   expect(opened).toEqual([true, false]);
-  const board = scopedSnapshot(withDemoRole(withFiles(), "board"));
-  expect(() =>
-    demoFileLinks(board, [{ kind: "aircraftFile", id: "copy" }], NOW),
-  ).toThrow(new Rejection("Files are not available in the board view."));
+});
+
+it("lists no file for a member whose only group is a retired board group", () => {
+  const s = withFiles();
+  const retired = retiredBoardGroup(
+    "B1",
+    s.activeProgramUuid!,
+    s.aircraft[0].uuid,
+  );
+  const view = scopedSnapshot({
+    ...s,
+    groups: [...s.groups, retired],
+    user: { ...s.user, isAdmin: false, groupIds: [retired.id] },
+  });
+  expect(
+    demoFileLinks(view, [{ kind: "aircraftFile", id: "copy" }], NOW),
+  ).toEqual([null]);
 });
 
 it("hands over the demo's purchase-order files and license copies, but not manuals", () => {

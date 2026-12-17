@@ -22,7 +22,7 @@ The aircraft is found by its **registration** (N-number), not a call sign.
 
 ## Who may do what
 
-- **See tracking:** a system administrator, or a member whose group in the active Flight Program covers the aircraft with `read` and **See flight tracking**, or is a Flight Program administrator group. Of the default groups only Program managers see it; an administrator ticks the permission on any other group. Owner and board groups cannot hold it, and the owner portal and board view show no tracking.
+- **See tracking:** a system administrator, or a member whose group in the active Flight Program covers the aircraft with `read` and **See flight tracking**, or is a Flight Program administrator group. Of the default groups only Program managers see it; an administrator ticks the permission on any other group. Owner groups cannot hold it, a retired board group grants nothing, and the owner portal shows no tracking.
 - **Refresh positions:** asks only about aircraft the person may track in the active Flight Program (any of them for a system administrator), at most 10 at a time, the never-seen and longest-unseen first. The server refuses the whole request, before spending, if any aircraft is not the person's to track.
 - **All aircraft:** lists stored positions only and never calls a provider, so it costs nothing. A member sees the aircraft their own groups may read with **See flight tracking** (a Flight Program administrator group counts), in every Flight Program they belong to; a system administrator sees every aircraft in a Flight Program. Each row carries the registration, model, Flight Program and last position, without ids.
 - **Settings and keys:** system administrators only.

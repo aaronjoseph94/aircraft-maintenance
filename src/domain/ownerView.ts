@@ -151,9 +151,9 @@ export function validateOwnerGroup(
 
 /**
  * Tells whether the user gets the owner portal: they hold an owner group
- * with read access in the active program, and every other such group is an
- * owner or board group. A user who also holds a board group gets the board
- * view beside it; one ordinary group gives the workspace instead.
+ * with read access in the active program, and every other group that reads
+ * is an owner group too. One ordinary group gives the workspace instead; a
+ * retired board group never reads, so it changes nothing.
  *
  * @param s - The user, the groups and the programs.
  * @returns False for an inactive user or a system administrator.
@@ -164,7 +164,7 @@ export function isOwnerView(s: Pick<Snapshot, "user" | "groups" | "programs">) {
 
 /**
  * The aircraft the owner portal covers: those the user's owner groups name.
- * A board group they also hold adds none.
+ * A retired board group they also hold adds none.
  *
  * @param s - A snapshot scoped to the program, for a user in an owner view.
  * @returns Those aircraft, in snapshot order.

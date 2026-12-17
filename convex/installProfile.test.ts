@@ -1,6 +1,6 @@
 /**
  * Responsibility: Pins what installProfile.get serves: the same profile to
- *   every role, owner and board views and an account in no group included,
+ *   every role, the owner portal and an account in no group included,
  *   with exactly the listed fields and nothing of who saved a setting or
  *   why outside the records time zone's change list, nor of the
  *   organization's contact person or a legal text's text;
@@ -71,7 +71,7 @@ const ROLES = [
   "tech",
   "manager",
   "owner",
-  "board",
+  "retiredBoard",
 ] as const;
 
 // Expect the default zone, whatever the shell exports.
@@ -135,14 +135,15 @@ it("gives every role the same profile with exactly these fields", async () => {
   const published = await roles.t.query(api.legalTexts.published, {
     kind: "privacyNotice",
   });
-  // The fixture's owner and board are real reduced views: a program query
-  // still refuses them.
+  // The fixture's owner is a real reduced view, and its retired board member holds a
+  // retired board group, which gives no program: a program query refuses
+  // each.
   await expect(
     roles.owner.query(api.alerts.readKeys, { programUuid: PROGRAM }),
   ).rejects.toThrow("Aircraft owner access is read-only.");
   await expect(
-    roles.board.query(api.alerts.readKeys, { programUuid: PROGRAM }),
-  ).rejects.toThrow("Board access is read-only.");
+    roles.retiredBoard.query(api.alerts.readKeys, { programUuid: PROGRAM }),
+  ).rejects.toThrow("Flight Program permission denied.");
   const inNoGroup = await roles.t.run((ctx) => addMember(ctx, "none", []));
   const callers = [
     ...ROLES.map((name) => roles[name]),

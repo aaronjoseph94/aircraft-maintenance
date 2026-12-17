@@ -4,8 +4,9 @@
  *   corrected, and shown to program administrators only.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain (costs, costs/costReport, costs/workOrderCosts,
- *   partsRequests, management, workOrders, taskCards, boardView, programs,
- *   model), src/data/demo.ts, tests/fixtures/workOrders.ts.
+ *   partsRequests, management, workOrders, taskCards, programs, model),
+ *   src/data/demo.ts, tests/fixtures/workOrders.ts,
+ *   tests/fixtures/retiredBoardGroups.ts.
  */
 import { describe, expect, it } from "vitest";
 import { demoSnapshot, withDemoRole } from "../data/demo";
@@ -18,7 +19,6 @@ import {
 } from "./costs";
 import { snapshotCostReport } from "./costs/costReport";
 import { aircraftSpendCents } from "./costs/workOrderCosts";
-import { boardCostTotals } from "./boardView";
 import { applyManagement, type Stock } from "./management";
 import {
   applyRequestCommand,
@@ -29,6 +29,7 @@ import { taskCardDefaults } from "./taskCards";
 import { newWorkTask, saveWorkOrder, type WorkOrder } from "./workOrders";
 import { scopedSnapshot } from "./programs";
 import type { Group, Snapshot } from "./model";
+import { retiredBoardGroup } from "../../tests/fixtures/retiredBoardGroups";
 
 const NOW = Date.parse("2026-06-15T12:00:00");
 const MINUTE_MS = 60_000;
@@ -51,7 +52,6 @@ describe("issued part prices", () => {
       order: 2 * ISSUED_CENTS,
       year: 2 * ISSUED_CENTS,
       report: 2 * ISSUED_CENTS,
-      board: 2 * ISSUED_CENTS,
     });
     f.correctCost(CORRECTED_DOLLARS);
     expect(totals(f)).toEqual(before);
@@ -223,19 +223,26 @@ describe("who sees issue prices", () => {
     }
   });
 
-  it("gives owners nothing and board members totals at the issue price only", () => {
+  it("gives owners, and a member whose only group is a retired board group, no price", () => {
     const f = fixture();
     f.issue(2);
     f.correctCost(CORRECTED_DOLLARS);
     const owner = scopedSnapshot(withDemoRole(f.s, "owner"));
     expect(owner.costs).toBeUndefined();
     expect(JSON.stringify(owner)).not.toMatch(LEAKED_PRICE);
-    const board = scopedSnapshot(withDemoRole(f.s, "board"), TODAY);
-    expect(board.costs).toBeUndefined();
-    expect(
-      board.boardCosts?.find((c) => c.aircraftUuid === f.order.aircraftUuid),
-    ).toMatchObject({ yearCents: 2 * ISSUED_CENTS });
-    expect(JSON.stringify(board)).not.toMatch(LEAKED_PRICE);
+    const retired = retiredBoardGroup(
+      "B1",
+      f.s.activeProgramUuid!,
+      f.order.aircraftUuid,
+    );
+    const view = scopedSnapshot({
+      ...f.s,
+      groups: [retired],
+      user: { ...f.s.user, isAdmin: false, groupIds: [retired.id] },
+    });
+    expect(view.costs ?? []).toEqual([]);
+    expect(view.partsRequests ?? []).toEqual([]);
+    expect(JSON.stringify(view)).not.toMatch(LEAKED_PRICE);
   });
 });
 
@@ -353,8 +360,6 @@ function totals({ s, order }: Fixture) {
     year: aircraftSpendCents(s, aircraft, WHOLE_YEAR),
     report: snapshotCostReport(s, { aircraftUuid: aircraft, ...WHOLE_YEAR })
       .partsCents,
-    board: boardCostTotals(s, TODAY).find((c) => c.aircraftUuid === aircraft)
-      ?.yearCents,
   };
 }
 

@@ -31,7 +31,7 @@ install's app name in the same way.
 **Who may edit.** Only system administrators. The server refuses everyone
 else, and the form loads the full record from an administrators-only read.
 
-**Who sees what.** Every view, owners and board members included, reads the
+**Who sees what.** Every view, owners included, reads the
 name, short name, website, certificate number and the address's postal lines.
 The contact name, email and phone are seen only by system administrators.
 
@@ -41,8 +41,7 @@ number SKY123"), then the postal address. The section appears once the
 organization is saved. Records packages name it too: the README opens with
 the name and an "Organization:" line with the certificate number, and the band
 at the top of each page of `records.pdf` repeats that line, as does the band
-of the status sheet. The board summary PDF opens with the name alone, without
-the certificate number, and a component's removal tag fills its company with
+of the status sheet. A component's removal tag fills its company with
 the name. Until an organization is saved, the exports name the install and
 the removal tag names the active Flight Program.
 

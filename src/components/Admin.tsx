@@ -17,7 +17,7 @@
  */
 import { AdminOverview } from "./AdminOverview";
 import { AircraftAccessTable } from "./AdminAircraftAccess";
-import { GroupCards } from "./AdminGroupCards";
+import { DeletionAnnouncer, GroupCards } from "./AdminGroupCards";
 import { PeopleTable, PeopleToolbar, usePeopleView } from "./AdminPeople";
 import { CertificateApprovals } from "./CertificateApprovals";
 import { GroupForm } from "./PermissionGroupForm";
@@ -114,6 +114,7 @@ function SystemAdministration({ s }: { s: Snapshot }) {
   const { tab, enabled, dialogs, access } = screen;
   return (
     <div className="adm-page">
+      <DeletionAnnouncer />
       <AdminHeader
         tab={tab}
         enabled={enabled}

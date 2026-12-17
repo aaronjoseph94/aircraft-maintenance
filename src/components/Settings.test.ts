@@ -950,6 +950,21 @@ describe("settings", () => {
     });
   });
 
+  it("lists no retired board group among the groups a member's access comes from", () => {
+    asMember({ groupIds: ["retired-board", "demo-pilots"] });
+    s.groups.push({
+      id: "retired-board",
+      name: "Board (read-only)",
+      programUuid: s.activeProgramUuid,
+      aircraftIds: [],
+      permissions: ["read"],
+      board: true,
+    });
+    const html = render(h(Settings));
+    expect(html).toContain("<dd>Pilot<small>Pilots");
+    expect(html).not.toContain("Board (read-only)");
+  });
+
   it("describes the user's role, groups and certifications", () => {
     asMember({
       groupIds: ["demo-pilots"],
@@ -1407,6 +1422,31 @@ describe("settings", () => {
     const csv = await blobs.get("blob:1")!.text();
     expect(csv).toContain('"2026-11-04T08:20:35.174Z"');
     expect(csv).not.toContain(String(at));
+  });
+
+  // ADR-0026: the extract is a file people filter, so a retired board group
+  // must not turn up as an administrator or with the permissions it stores.
+  it("writes a retired board group in the permission-groups extract as granting nothing", async () => {
+    s.groups = [
+      {
+        id: "rb2",
+        name: "Board administrators",
+        programUuid: "demo-program",
+        aircraftIds: [],
+        permissions: ["read", "flight", "resolve"],
+        board: true,
+        programAdmin: true,
+      },
+    ];
+    render(h(Settings));
+    const cards = ui.stubList.filter((x) => x.name === "CsvExportCard");
+    const system = cards[cards.length - 1];
+    (system.props.onDownload as (table: string) => void)("groups");
+    const csv = await blobs.get("blob:1")!.text();
+    expect(csv).toContain("Retired board group: no access");
+    expect(csv).toContain('"[]"');
+    expect(csv).not.toContain("resolve");
+    expect(csv).not.toContain("programAdmin");
   });
 
   describe("the default labor rate", () => {

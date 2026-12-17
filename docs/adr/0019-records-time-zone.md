@@ -5,6 +5,8 @@ date: 2026-12-03
 
 # The records time zone is an audited setting, adopted from the deployment
 
+> Amended by [ADR-0026](0026-retire-board-view-and-board-groups.md): the board view is retired, so its quarters and board summary named below no longer exist; the zone's other uses stand.
+
 The server judges "today" in a records time zone: when an alert says
 "overdue" or "is grounded", the year in new work order and job card numbers,
 the board view's quarters and the FAA key's renewal date. Until now that zone

@@ -22,13 +22,7 @@
    "bytes": 1071307,
    "documents": 1736,
    "gets": 3,
-   "indexRanges": 67
-  },
-  "board": {
-   "bytes": 1092816,
-   "documents": 1815,
-   "gets": 3,
-   "indexRanges": 75
+   "indexRanges": 66
   }
  },
  "3": {
@@ -54,13 +48,7 @@
    "bytes": 1071307,
    "documents": 1736,
    "gets": 3,
-   "indexRanges": 67
-  },
-  "board": {
-   "bytes": 1092816,
-   "documents": 1815,
-   "gets": 3,
-   "indexRanges": 75
+   "indexRanges": 66
   }
  }
 }

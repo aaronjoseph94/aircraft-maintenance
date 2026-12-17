@@ -3,12 +3,13 @@
  *   digest: who is emailed what, no resends, failures, the off-site backup
  *   warning that only system administrators get, which delivery rows are
  *   forgotten once their alerts clear, one program's damaged record not
- *   stopping the others' digests, and the organization's name heading each
- *   email.
+ *   stopping the others' digests, the organization's name heading each
+ *   email, and no email or push for a member whose only group is a retired
+ *   board group (ADR-0026).
  * Layer: Test. convex-test suite with a stubbed Resend; never shipped.
  * Dependencies: convex/alerts.ts, convex/backups.ts, convex/memberships.ts,
  *   convex/schema.ts, src/domain/recordsTimeZone.ts, src/data/demo.ts
- *   (fixture).
+ *   (fixture), tests/fixtures (alertProgram, retiredBoardGroups).
  */
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -22,6 +23,10 @@ import {
   dateInZone,
 } from "../src/domain/recordsTimeZone";
 import { saveEmailSettings } from "../tests/fixtures/alertProgram";
+import {
+  RETIRED_BOARD_KINDS,
+  retiredBoardFields,
+} from "../tests/fixtures/retiredBoardGroups";
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 // Built at run time so no literal looks like a credential to a secret
@@ -111,6 +116,53 @@ async function setup() {
   };
 }
 const demo = { programUuid: "demo-program" };
+
+const ALERTS_DAY = { ...demo, today: "2026-12-10" };
+
+// Everyone the digest and the urgent check would email, by address.
+async function emailedTo(t: Awaited<ReturnType<typeof setup>>["t"]) {
+  const digest = await t.query(internal.alerts.digestRecipients, ALERTS_DAY);
+  const urgent = await t.query(
+    internal.urgentAlerts.urgentRecipients,
+    ALERTS_DAY,
+  );
+  return {
+    digest: digest.map((r) => r.email).sort(),
+    urgent: urgent.recipients.map((r) => r.email).sort(),
+  };
+}
+
+it.each(RETIRED_BOARD_KINDS)(
+  "emails nothing to a member whose only group is the retired board group %s, opted in or not",
+  async (kind) => {
+    const { t } = await setup();
+    const control = await emailedTo(t);
+    expect(control.digest).toContain("admin@example.test");
+    const id = await t.run(async (ctx) => {
+      const aircraft = (await ctx.db.query("aircraft").first())!.uuid;
+      const group = await ctx.db.insert(
+        "groups",
+        retiredBoardFields(kind, "demo-program", aircraft),
+      );
+      return ctx.db.insert("users", {
+        active: true,
+        isAdmin: false,
+        name: "retired",
+        email: "retired@example.test",
+        groupIds: [group],
+        activeProgramUuid: "demo-program",
+      });
+    });
+    await t.mutation(internal.memberships.backfill, {});
+    expect(await emailedTo(t)).toEqual(control);
+    // An explicit choice is the member's own, so it must not be enough: what
+    // an email shows is what the member may read, and that is nothing.
+    await t.run((ctx) =>
+      ctx.db.patch(id, { emailAlerts: true, urgentAlertEmails: true }),
+    );
+    expect(await emailedTo(t)).toEqual(control);
+  },
+);
 
 it("keeps alert read state per user and per program", async () => {
   const { t, a, reader, b } = await setup();
