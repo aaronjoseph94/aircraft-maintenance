@@ -18,7 +18,8 @@ const MIN_TARGET = 43.5;
 const COMPACT_MAX = 44;
 const TOLERANCE = 1;
 const LONG_WORD = "W".repeat(60);
-const LONG_REGISTRATION = `N206DF${"W".repeat(40)}`;
+// FLEET_NAME_MAX_LENGTH is 150; 120 characters need wrapping at 820px too.
+const LONG_REGISTRATION = `N${"W".repeat(119)}`;
 const DEMO_REGISTRATIONS = ["N206DF", "N208DF", "N182DF"];
 const FOOTER_BUTTONS =
   ".fleet-card-foot > .button, .fleet-card-tools > .button";
@@ -60,6 +61,7 @@ test.describe("the card's layout", () => {
         .poll(() => longWordFit(page, width === PHONE.width))
         .toEqual({
           fitsPage: true,
+          cardFits: true,
           titleFits: true,
           reasonsFit: true,
           subFits: true,
@@ -211,12 +213,16 @@ function longWordFit(page: Page, phone: boolean) {
         ...article.querySelectorAll<HTMLElement>(".dash-status-reasons li"),
       ];
       const root = document.documentElement;
+      // An element that cannot wrap grows to fit its own text, so each is
+      // measured against the card; .main-area clips what runs past the page.
+      const cardRight = article.getBoundingClientRect().right + tolerance;
       return {
         fitsPage: root.scrollWidth <= root.clientWidth,
-        titleFits: heading.scrollWidth <= heading.clientWidth + tolerance,
+        cardFits: article.scrollWidth <= article.clientWidth + tolerance,
+        titleFits: heading.getBoundingClientRect().right <= cardRight,
         reasonsFit:
           reasons.length > 0 &&
-          reasons.every((li) => li.scrollWidth <= li.clientWidth + tolerance),
+          reasons.every((li) => li.getBoundingClientRect().right <= cardRight),
         subFits: !phone || sub.scrollWidth <= sub.clientWidth + tolerance,
         subTitleKeepsWord: phone || sub.title.includes(word),
       };
