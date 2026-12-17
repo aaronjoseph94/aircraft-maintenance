@@ -6,14 +6,17 @@
  */
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { formatDollars } from "./CostCharts";
 import {
   chartColor,
   chartTable,
   drawnSlices,
+  formatChartHours,
   meterPercent,
   plotRows,
   shares,
   tipPosition,
+  valueAxisWidth,
   type ChartRow,
   type ChartSeries,
 } from "./chartData";
@@ -166,5 +169,93 @@ describe("tipPosition", () => {
     expect(tipPosition({ clear: column, beside: 795, card, viewport })).toEqual(
       { left: 530, top: 752 },
     );
+  });
+});
+
+describe("formatChartHours", () => {
+  it("joins the unit with a no-break space so a label never wraps", () => {
+    expect(formatChartHours(60)).toBe("60.0\u00a0h");
+    expect(formatChartHours(60)).not.toContain(" ");
+  });
+});
+
+describe("valueAxisWidth", () => {
+  const hoursSeries: ChartSeries[] = [
+    { key: "a", label: "A" },
+    { key: "b", label: "B" },
+  ];
+  const row = (a: number, b = 0): ChartRow => ({
+    label: "x",
+    values: { a, b },
+  });
+  const wide = (rows: ChartRow[], opts = {}) =>
+    valueAxisWidth(rows, hoursSeries, formatChartHours, opts);
+  const dollars = (n: number) => `$${n.toFixed(2)}`;
+
+  it("sizes twice the peak: a 54.4 h peak shows 108.8 h, 63px", () => {
+    expect(wide([row(54.4), row(10)])).toBe(63);
+  });
+
+  it("sizes a stacked chart from the largest row sum, so it is wider", () => {
+    const rows = [row(40, 40)];
+    expect(wide(rows)).toBe(55);
+    expect(wide(rows, { stacked: true })).toBe(63);
+  });
+
+  it("also sizes the fractional tick of a small axis, longest wins", () => {
+    expect(valueAxisWidth([row(3.8)], hoursSeries, dollars)).toBe(48);
+  });
+
+  it("skips the fractional tick for whole numbers", () => {
+    // Only a fractional tick gets the long suffix.
+    const count = (n: number) => (Number.isInteger(n) ? `${n}` : `${n} items`);
+    const rows = [row(3)];
+    expect(valueAxisWidth(rows, hoursSeries, count)).toBe(85);
+    expect(
+      valueAxisWidth(rows, hoursSeries, count, { wholeNumbers: true }),
+    ).toBe(40);
+  });
+
+  it("is 40 with no rows or only zeros when no fractional label is longer", () => {
+    expect(valueAxisWidth([], hoursSeries, oneDecimal)).toBe(40);
+    expect(valueAxisWidth([row(0)], hoursSeries, oneDecimal)).toBe(40);
+  });
+
+  // The real formatters write "0.9 h" and "$0.95" for the small-axis sample,
+  // five characters, so an empty or all-zero chart is 48, not 40.
+  it("is 48 with no rows or only zeros for the real hours and dollar labels", () => {
+    expect(wide([])).toBe(48);
+    expect(wide([row(0)])).toBe(48);
+    expect(valueAxisWidth([], hoursSeries, formatDollars)).toBe(48);
+  });
+
+  it("sizes a $3.00 peak by its fractional label: $6 is shorter than $0.95", () => {
+    expect(valueAxisWidth([row(3)], hoursSeries, formatDollars)).toBe(48);
+    expect(valueAxisWidth([row(3.8)], hoursSeries, formatDollars)).toBe(48);
+  });
+
+  it("sizes a large dollar peak from its comma-grouped label", () => {
+    expect(valueAxisWidth([row(98885.43)], hoursSeries, formatDollars)).toBe(
+      93,
+    );
+  });
+
+  it("ignores keys that are not series", () => {
+    const stray: ChartRow = { label: "x", values: { a: 1, other: 5000 } };
+    expect(wide([stray])).toBe(wide([row(1)]));
+  });
+
+  it("counts a negative value as 0, so it cannot lower a stacked sum", () => {
+    expect(wide([row(-900, 50)], { stacked: true })).toBe(
+      wide([row(0, 50)], { stacked: true }),
+    );
+    expect(wide([row(40, -900)], { stacked: true })).toBe(
+      wide([row(40, 0)], { stacked: true }),
+    );
+  });
+
+  it("counts a non-finite value as 0 instead of sizing 'Infinity h'", () => {
+    expect(wide([row(Number.POSITIVE_INFINITY)])).toBe(48);
+    expect(wide([row(Number.NaN, 20)])).toBe(wide([row(0, 20)]));
   });
 });

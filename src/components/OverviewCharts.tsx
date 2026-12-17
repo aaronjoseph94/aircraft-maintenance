@@ -10,7 +10,12 @@ import { useMemo } from "react";
 import { flownByMonth, flownByWeek, flownSeconds } from "../domain/flightHours";
 import type { Aircraft, Snapshot } from "../domain/model";
 import { SECONDS_PER_HOUR } from "../domain/readings";
-import { BarChart, type ChartRow, type ChartSeries } from "./charts";
+import {
+  BarChart,
+  formatChartHours,
+  type ChartRow,
+  type ChartSeries,
+} from "./charts";
 import { SectionHeading } from "./design";
 
 const WEEKS_SHOWN = 8;
@@ -24,7 +29,6 @@ const TREND_SERIES: ChartSeries[] = [{ key: "hours", label: "Hours flown" }];
 
 const toHours = (seconds: number) =>
   Math.round((seconds / SECONDS_PER_HOUR) * 10) / 10;
-const formatHours = (hours: number) => `${hours.toFixed(1)} h`;
 
 /**
  * Hours flown per week over the last eight weeks, stacked by aircraft for a
@@ -43,7 +47,9 @@ export function HoursFlownChart({ s, today }: { s: Snapshot; today: string }) {
       <SectionHeading
         title="Hours flown"
         note={`Accepted flights, last ${WEEKS_SHOWN} weeks`}
-        end={<b className="dash-chart-total">{formatHours(chart.total)}</b>}
+        end={
+          <b className="dash-chart-total">{formatChartHours(chart.total)}</b>
+        }
       />
       {chart.total > 0 ? (
         <BarChart
@@ -52,7 +58,7 @@ export function HoursFlownChart({ s, today }: { s: Snapshot; today: string }) {
           rows={chart.rows}
           series={chart.series}
           stacked
-          format={formatHours}
+          format={formatChartHours}
         />
       ) : (
         <p className="dash-chart-empty">
@@ -99,7 +105,7 @@ export function AircraftHoursTrend({
       categoryLabel="Month"
       rows={rows}
       series={TREND_SERIES}
-      format={formatHours}
+      format={formatChartHours}
       height={TREND_HEIGHT}
     />
   );

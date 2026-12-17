@@ -50,7 +50,7 @@ positions.
 
 ## Track flight
 
-**Track flight** on an aircraft's row of the Aircraft screen or on Flight plans
+**Track flight** on an aircraft's card on the Aircraft page or on Flight plans
 opens Flight tracking with that aircraft chosen.
 
 ## Show route
