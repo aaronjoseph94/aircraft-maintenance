@@ -43,7 +43,7 @@ The few rules that matter most, by who you are. Each links to the page with the 
 - **Technician signoff first.** Where a card requires an inspection signoff, a different person gives it, and needs an approved mechanic certificate.
 - **Nobody approves their own certificate,** administrators included. A new or changed certificate waits for another administrator ([user certifications](../../user-certifications.md)).
 - **Editing a signed card's content or adding evidence clears its signoffs.** So does setting it back to Draft. The cleared signoffs stay in the change log.
-- **Close-out confirms the readings** and records inspection compliance in one step. A closed work order is read-only; fix it with a correction ([work orders](../../work-orders.md)).
+- **Close-out confirms the readings** and records inspection compliance in one step. A closed work order keeps its close-out; fix a mistake with **Save correction** and a reason ([work orders](../../work-orders.md#correcting-a-closed-order)).
 - **An overdue item grounds the aircraft.** A usage limit at 0 remaining is overdue; a calendar limit is overdue the day after its due date ([due soon and overdue](../../maintenance-workflows.md#due-soon-and-overdue)).
 - **Older records** (more than 3 months closed) are behind **Load older** and need a connection ([history paging](../2-how-it-works/how-it-works.md#history-paging-and-the-3-month-window)).
 

@@ -50,23 +50,26 @@ A completed or cancelled order is corrected through its own form, never reopened
 
 A correction is documentary. It changes no inspection, AD, requirement, component, stock lot, parts request, flight or cost record, and it creates no job card or parts request. The server decides that an order is closed from the stored order, never from the request. Who may save is who may save the order when open: maintenance on the aircraft, in the order's Flight Program, with a connection. Files on a closed order stay locked.
 
-Each stored correction appends one revision (number, time, author, reason, and the whole previous record without its own revisions) and one Change history entry `workOrder.revise` with the reason and the order before and after. The old **Revise work order** command still works for one release and writes the same row; the form no longer offers it, and a job card's **Revise** dialog still opens it.
+Each stored correction appends one revision (number, time, author, reason, and the whole previous record without its own revisions) and one Change history entry `workOrder.revise` with the reason and the order before and after. The old **Revise work order** command still works for one release and writes the same row, with the same revision and size limits and texts; the form no longer offers it, and a job card's **Revise** dialog still opens it.
+
+A corrected completion date does not move recorded compliance. Inspection compliance and component work written at close-out keep the date the order closed under; before saving, the form says "Compliance and component records from this close-out stay dated <date>. Correct them under Inspections and Components.", and the order shows the line afterwards while the dates differ.
 
 If a job card was set back after the order closed, the order names it: "Job card TC-… was set back to Ready after this work order was closed." The close-out and logbook entry do not change.
 
-| Refusal                                       | Text                                                                                                                       |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| No reason (missing, empty or spaces)          | A reason is required to change a closed work order.                                                                        |
-| Status differs                                | A closed work order's status cannot change.                                                                                |
-| Anything else outside the list above          | Only the header, item notes, parts delay, manual reference and work performed wording can change on a closed work order.   |
-| Nothing changed                               | Change at least one field before saving a revision.                                                                        |
-| Completed, no release statement               | A completed work order requires a release statement.                                                                       |
-| Completed, no completion date                 | Complete or cancel every task and enter a completion date and release outcome before closing.                              |
-| Completed, recorded wording cleared           | A completed work order requires a description of the work performed. (Wording stored blank before closing may stay blank.) |
-| 100 revisions stored                          | This work order has reached 100 revisions. No further corrections can be saved.                                            |
-| The order document would exceed 450,000 bytes | This work order's correction history is full. No further corrections can be saved.                                         |
+| Refusal                                                                | Text                                                                                                                                                                                         |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No reason (missing, empty or spaces)                                   | A reason is required to change a closed work order.                                                                                                                                          |
+| Status differs                                                         | A closed work order's status cannot change.                                                                                                                                                  |
+| Anything else outside the list above                                   | Only the header, item notes, parts delay, manual reference and work performed wording can change on a closed work order.                                                                     |
+| Nothing changed                                                        | Change at least one field before saving a revision.                                                                                                                                          |
+| Completed, no release statement                                        | A completed work order requires a release statement.                                                                                                                                         |
+| Completed, no completion date                                          | Complete or cancel every task and enter a completion date and release outcome before closing.                                                                                                |
+| Completed, recorded wording cleared                                    | A completed work order requires a description of the work performed. (Wording stored blank before closing may stay blank.)                                                                   |
+| 100 revisions stored                                                   | This work order has reached 100 revisions. No further corrections can be saved.                                                                                                              |
+| The order document would exceed 450,000 bytes, and it holds a revision | This work order's correction history is full. No further corrections can be saved.                                                                                                           |
+| The same, and it holds no revision yet                                 | This work order is too large to correct: it takes <n> bytes, and a correction keeps a copy of the record before it. An order and its history may take at most 450000 bytes. Contact support. |
 
-Nothing is dropped or rotated at either limit. The size bound is half of Convex's 1 MiB document limit because the Change history row holds the order twice, before and after. The date checks are the open form's: "Date opened cannot be in the future." and "Completion date must be between opening and today."
+Nothing is dropped or rotated at either limit. Each revision keeps the whole record before it, so a first correction needs about twice the order's size. The size bound is half of Convex's 1 MiB document limit because the Change history row holds the order twice, before and after. The date checks are the open form's: "Date opened cannot be in the future." and "Completion date must be between opening and today."
 
 ## Component repair and overhaul at closeout
 
