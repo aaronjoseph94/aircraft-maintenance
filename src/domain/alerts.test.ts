@@ -505,12 +505,14 @@ describe("low-stock alerts", () => {
     expect(stockAlerts(withLots(lot(3)))).toEqual([]);
     expect(stockAlerts(withLots())).toEqual([]);
   });
-  it("is only for members who can open the inventory screen", () => {
+  it("is for administrators only, though a mechanic can open the inventory screen", () => {
     const s = withLots(lot(1));
     const pilot = asMember(s, ["flight"]);
     expect(stockAlerts(pilot)).toEqual([]);
+    // ADR-0029: maintenance permission opens the inventory, not the
+    // restocking decision the alert asks for.
     const mechanic = asMember(s, ["maintenance"]);
-    expect(menuPaths(mechanic)).not.toContain("/inventory");
+    expect(menuPaths(mechanic)).toContain("/inventory");
     expect(stockAlerts(mechanic)).toEqual([]);
     const admin = asMember(s, [], true);
     expect(menuPaths(admin)).toContain("/inventory");

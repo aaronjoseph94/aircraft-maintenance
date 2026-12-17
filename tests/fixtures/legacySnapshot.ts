@@ -10,6 +10,8 @@
  * The oracle for the windowed snapshot (ADR-0013, stage S7): the server's
  * result must equal this load narrowed by the window. Kept as it was, so a
  * change to the server's loaders cannot change what it is compared with.
+ * Only a change of who may read a record moves it, as ADR-0029 did for the
+ * files kept with stock and components.
  */
 import type { QueryCtx } from "../../convex/_generated/server";
 import type { Doc } from "../../convex/_generated/dataModel";
@@ -41,7 +43,7 @@ import { aircraftFileList } from "../../convex/aircraftFiles";
 import { faaCredentialStatus } from "../../convex/faaCredentials";
 import { programUsers } from "../../convex/memberships";
 import { trackingSnapshot } from "../../convex/trackingSnapshot";
-import { activeProgram, programPermission } from "../../src/domain/programs";
+import { activeProgram, managesInventoryItem } from "../../src/domain/programs";
 import {
   isOwnerView,
   ownerPortalAircraft,
@@ -264,8 +266,8 @@ async function withPhotoFlags(ctx: QueryCtx, aircraft: Aircraft[]) {
 async function inventoryAttachments(ctx: QueryCtx, snapshot: Snapshot) {
   const records = (snapshot.management ?? []).filter(
     (r) =>
-      programPermission(snapshot, "admin") &&
-      (r.kind === "stock" || r.kind === "component"),
+      (r.kind === "stock" || r.kind === "component") &&
+      managesInventoryItem(snapshot, r),
   );
   const lists = await Promise.all(
     records.map(async (stock) => {

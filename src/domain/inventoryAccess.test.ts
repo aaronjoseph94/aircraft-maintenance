@@ -389,3 +389,42 @@ describe.each([
     });
   }
 });
+
+describe("the change-log row of an inventory write", () => {
+  // The same request, saved by an administrator and by a mechanic, leaves
+  // the same row: action, record, program, before, after and reason. Only
+  // the actor differs, and it is the mechanic.
+  const REQUEST = "11111111-1111-4111-8111-111111111111";
+  const commands: [string, () => ManagementCommand][] = [
+    ["create a lot", () => save(newLot())],
+    ["edit a lot", () => save(editedLot())],
+    ["create a location", () => save({ ...store(), uuid: "n", version: 0 })],
+    [
+      "create a vendor",
+      () => save({ ...vendor(), uuid: "v", name: "Other", version: 0 }),
+    ],
+    ["receive stock", () => move("receive")],
+    ["issue stock", () => move("issue")],
+    ["adjust stock", () => move("adjust")],
+  ];
+  const rowOf = (column: Column, id: string, command: ManagementCommand) => {
+    const s = asColumn(homeFixture(), column);
+    s.user = { ...s.user, id };
+    s.audit = [];
+    applyManagement(s, { ...command, requestUuid: REQUEST }, NOW);
+    return s.audit[0];
+  };
+  it.each(commands)("%s", (_name, command) => {
+    const admin = rowOf("program administrator", "admin-id", command());
+    for (const column of [
+      "maintenance, every aircraft",
+      "maintenance, one aircraft",
+    ] as const) {
+      const mine = rowOf(column, "mechanic-id", command());
+      expect(mine.actorId).toBe("mechanic-id");
+      expect(admin.actorId).toBe("admin-id");
+      expect({ ...mine, actorId: "" }).toEqual({ ...admin, actorId: "" });
+      expect(mine.programUuid).toBe(HOME);
+    }
+  });
+});
