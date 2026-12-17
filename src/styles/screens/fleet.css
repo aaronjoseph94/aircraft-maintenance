@@ -4,7 +4,7 @@
  *   note, caution and option checkboxes in the aircraft form; the setup
  *   chips; and the Flight Programs page's meters and folded record transfer.
  * Layer: UI. Screen styles; every selector is scoped by a `fleet-`,
- *   `program-meters`, `setup-chip` or `ops-transfer` class.
+ *   `program-meter`, `setup-chip` or `ops-transfer` class.
  * Dependencies: src/styles/tokens.css, src/styles/design.css;
  *   src/styles/screens/operations.css (`.ops-meters`) and dashboard.css
  *   (`.dash-status-reasons`), which a card restyles with one more class.
@@ -88,9 +88,10 @@
 
 /* ---------- Aircraft cards: one per aircraft ---------- */
 /* One column that may shrink: the implicit auto column would grow to a long
- * unwrapped sub-line and push the page sideways. A long registration, model
- * or reason (up to 150 characters) wraps by the page's break-anywhere rule
- * (`body` in styles.css), so the card sets none of its own. */
+ * unwrapped sub-line and push the page sideways. Long text in a card (a
+ * registration or model of up to 150 characters, a reason quoting an
+ * inspection) wraps by the page's break-anywhere rule (`body` in styles.css),
+ * so the card sets no wrapping of its own. */
 .fleet-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
