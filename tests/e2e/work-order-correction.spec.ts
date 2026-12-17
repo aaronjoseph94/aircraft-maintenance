@@ -64,6 +64,15 @@ test("corrects a closed work order through its form, with a reason", async ({
   await expect(
     dialog.getByRole("button", { name: /Revise work order/ }),
   ).toHaveCount(0);
+  // The form says what a correction does, and lists the items once.
+  await expect(dialog.getByText("Saving updates compliance")).toHaveCount(0);
+  await expect(dialog.getByText("available to view only")).toHaveCount(0);
+  await expect(
+    dialog.getByText(
+      "A correction is saved as a revision with your reason. It does not change compliance, component records, job cards or parts.",
+    ),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Task 1 work notes")).toHaveCount(1);
   await expect(dialog.getByLabel("Work order status")).toBeDisabled();
   await expect(dialog.getByLabel("Task 1 status")).toBeDisabled();
   await expect(dialog.getByLabel("Work order number")).toHaveAttribute(
