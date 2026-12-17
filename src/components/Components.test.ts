@@ -80,10 +80,12 @@ vi.mock("./DrsComboBox", () => ({ DrsComboBox: () => null }));
 vi.mock("./PlanComponentMovement", () => ({
   PlanComponentMovement: () => createElement("i", null, "Movement plan"),
 }));
-vi.mock("./InventoryPrinting", () => ({ InventoryPrintButtons: () => null }));
+vi.mock("./InventoryPrinting", () => ({
+  InventoryPrintButtons: () => "[InventoryPrintButtons]",
+}));
 vi.mock("./InventoryAttachments", () => ({
-  InventoryAttachments: () => null,
-  InventoryFilePicker: () => null,
+  InventoryAttachments: () => "[InventoryAttachments]",
+  InventoryFilePicker: () => "[InventoryFilePicker]",
 }));
 vi.mock("./TaskCards", () => ({ LinkedTaskCards: () => null }));
 vi.mock("./WorkOrders", () => ({ AddToWorkOrder: () => "[AddToWorkOrder]" }));
@@ -644,5 +646,62 @@ describe("requirement and movement sorts", () => {
     expect(
       sortRows(moves, MOVEMENT_SORTS.date, "desc").map((m) => m.at),
     ).toEqual([3, 2, 1]);
+  });
+});
+
+// The demo user as a non-administrator in one group of the program.
+function asMember(permissions: string[], aircraftIds: string[] = []) {
+  workspace.snapshot = {
+    ...base,
+    groups: [
+      {
+        id: "g",
+        name: "Group",
+        programUuid: "demo-program",
+        aircraftIds,
+        permissions,
+      } as Snapshot["groups"][number],
+    ],
+    management: [ENGINE, PUMP, SPARE],
+    user: { ...base.user, isAdmin: false, groupIds: ["g"] },
+  };
+}
+
+describe("a component's files and labels follow who manages it (ADR-0029)", () => {
+  // The page with the named component selected, on its details.
+  const details = (uuid: string) => {
+    const selected = workspace.snapshot.management!.find(
+      (r) => r.uuid === uuid,
+    );
+    hooks.seeds = [selected, "details", undefined, "", "all"];
+    return renderToStaticMarkup(createElement(Components));
+  };
+  it("shows a mechanic of its aircraft the file section and the print buttons", () => {
+    asMember(["read", "maintenance"], ["demo-206"]);
+    const html = details("engine");
+    expect(html).toContain("[InventoryAttachments]");
+    expect(html).toContain("[InventoryPrintButtons]");
+  });
+  it("shows neither to a read-only member, nor for a component on an aircraft the mechanic does not maintain", () => {
+    asMember(["read"], ["demo-206"]);
+    expect(details("engine")).not.toContain("[InventoryAttachments]");
+    asMember(["read", "maintenance"], ["demo-206"]);
+    expect(details("pump")).not.toContain("[InventoryAttachments]");
+  });
+  it("offers a component held in stock to any member who manages the inventory", () => {
+    asMember(["read", "maintenance"], ["demo-206"]);
+    expect(details("spare")).toContain("[InventoryAttachments]");
+  });
+  it("offers file picking on a new component to a mechanic, not to a read-only member", () => {
+    asMember(["read", "maintenance"], ["demo-206"]);
+    hooks.seeds = [[], undefined, ""];
+    expect(
+      renderToStaticMarkup(createElement(ComponentForm, { onDone })),
+    ).toContain("[InventoryFilePicker]");
+    asMember(["read"], ["demo-206"]);
+    hooks.seeds = [[], undefined, ""];
+    expect(
+      renderToStaticMarkup(createElement(ComponentForm, { onDone })),
+    ).not.toContain("[InventoryFilePicker]");
   });
 });

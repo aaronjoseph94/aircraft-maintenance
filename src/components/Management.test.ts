@@ -27,7 +27,8 @@ import { withoutMeterReading } from "../../tests/fixtures/dueFleet";
 import { demoSnapshot } from "../data/demo";
 import type { Inspection, Permission, Snapshot } from "../domain/model";
 import type { Location, Stock } from "../domain/management";
-import { Inspections, Inventory } from "./Management";
+import { Inspections, Inventory, linkedItemToOpen } from "./Management";
+import { StockCostFields } from "./StockCostFields";
 
 type Props = Record<string, unknown>;
 type Handler = (event?: unknown) => unknown;
@@ -736,5 +737,54 @@ describe("inventory", () => {
       search: { item: undefined, program: undefined },
       replace: true,
     });
+  });
+});
+
+describe("a scanned ?item= link on the Inventory screen", () => {
+  const lot = { uuid: "lot-1" };
+  const memberWith = (permissions: Permission[]) => {
+    const member = demoSnapshot();
+    member.groups = [
+      {
+        id: "g",
+        name: "Group",
+        programUuid: "demo-program",
+        aircraftIds: [],
+        permissions,
+      },
+    ];
+    member.user = { ...member.user, isAdmin: false, groupIds: ["g"] };
+    return member;
+  };
+  it("opens once for a member with maintenance permission", () => {
+    const mechanic = memberWith(["read", "maintenance"]);
+    expect(linkedItemToOpen(mechanic, lot, "")).toBe(lot);
+    expect(linkedItemToOpen(mechanic, lot, "lot-1")).toBeUndefined();
+    expect(linkedItemToOpen(mechanic, undefined, "")).toBeUndefined();
+  });
+  it("does not open for a member who cannot manage the inventory", () => {
+    expect(linkedItemToOpen(memberWith(["read"]), lot, "")).toBeUndefined();
+    expect(
+      linkedItemToOpen(memberWith(["read", "flight"]), lot, ""),
+    ).toBeUndefined();
+  });
+});
+
+describe("a saved lot's unit cost field", () => {
+  const html = (locked: boolean) =>
+    renderToStaticMarkup(
+      h(StockCostFields, {
+        item: { cost: 12.5 } as Stock,
+        locked,
+      }),
+    );
+  it("is read-only, with the reason, for a member who may not change it", () => {
+    expect(html(true)).toMatch(/<input[^>]*readOnly=""[^>]*name="cost"/);
+    expect(html(true)).toContain(
+      "A Flight Program administrator changes a lot&#x27;s unit cost.",
+    );
+  });
+  it("is editable for an administrator", () => {
+    expect(html(false)).not.toContain('readOnly=""');
   });
 });

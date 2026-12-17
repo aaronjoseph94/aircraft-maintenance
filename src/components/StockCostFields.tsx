@@ -45,8 +45,16 @@ type EditField = (field: UnitCostField, input: HTMLInputElement) => void;
  *
  * @param props.item - The saved item being edited; its unit cost is shown,
  *   and the invoice total starts empty. Undefined for a new item.
+ * @param props.locked - Shows both fields read-only: the member may not change
+ *   a saved lot's unit cost (the domain refuses it as well).
  */
-export function StockCostFields({ item }: { item: Stock | undefined }) {
+export function StockCostFields({
+  item,
+  locked = false,
+}: {
+  item: Stock | undefined;
+  locked?: boolean;
+}) {
   const [entry, dispatch] = useReducer(
     editUnitCost,
     item?.cost,
@@ -66,11 +74,13 @@ export function StockCostFields({ item }: { item: Stock | undefined }) {
           inputRef={costInput}
           lineId={lineId}
           onEdit={edit}
+          locked={locked}
         />
         <InvoiceTotalInput
           value={entry.total}
           inputRef={totalInput}
           onEdit={edit}
+          locked={locked}
         />
       </div>
       <p id={lineId} className="muted form-hint" aria-live="polite">
@@ -86,10 +96,12 @@ function InvoiceTotalInput({
   value,
   inputRef,
   onEdit,
+  locked,
 }: {
   value: string;
   inputRef: RefObject<HTMLInputElement | null>;
   onEdit: EditField;
+  locked: boolean;
 }) {
   return (
     <Field
@@ -102,6 +114,7 @@ function InvoiceTotalInput({
         min="0"
         step="any"
         value={value}
+        readOnly={locked}
         onChange={(e) => onEdit("total", e.target)}
       />
     </Field>
@@ -115,11 +128,13 @@ function UnitCostInput({
   inputRef,
   lineId,
   onEdit,
+  locked,
 }: {
   value: string;
   inputRef: RefObject<HTMLInputElement | null>;
   lineId: string;
   onEdit: EditField;
+  locked: boolean;
 }) {
   const id = useId();
   const hintId = `${id}-hint`;
@@ -134,10 +149,15 @@ function UnitCostInput({
         min="0"
         step="0.01"
         value={value}
+        readOnly={locked}
         aria-describedby={`${hintId} ${lineId}`}
         onChange={(e) => onEdit("cost", e.target)}
       />
-      <small id={hintId}>Cost of one unit, not the invoice total.</small>
+      <small id={hintId}>
+        {locked
+          ? "A Flight Program administrator changes a lot's unit cost."
+          : "Cost of one unit, not the invoice total."}
+      </small>
     </div>
   );
 }

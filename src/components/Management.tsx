@@ -58,7 +58,7 @@ import {
   inspectionSource,
   type InspectionLook,
 } from "./InspectionRowCells";
-import { managesInventory } from "../domain/programs";
+import { managesInventory, programPermission } from "../domain/programs";
 import { ataChapterSchema } from "../domain/ata";
 import { AtaChapterField } from "./AtaChapterField";
 import {
@@ -268,7 +268,8 @@ export function Inventory() {
     return (
       <EmptyState title="Maintenance access required">
         Members with maintenance permission manage the inventory of the active
-        Flight Program.
+        Flight Program. Ask a Flight Program administrator for a group that
+        grants it.
       </EmptyState>
     );
   const stock = inventoryStock(s);
@@ -1623,8 +1624,28 @@ function useInventoryView() {
   };
 }
 
+/**
+ * Decides whether a scanned or shared link opens its item now: once, for
+ * someone who manages the inventory.
+ *
+ * @param s - The snapshot, for the user's permissions.
+ * @param record - The linked stock item or component, when it is in the
+ *   snapshot.
+ * @param opened - The uuid the screen already opened for this link.
+ * @returns The record to open, or undefined.
+ */
+export function linkedItemToOpen<T extends { uuid: string }>(
+  s: Snapshot,
+  record: T | undefined,
+  opened: string,
+): T | undefined {
+  if (!record || opened === record.uuid || !managesInventory(s))
+    return undefined;
+  return record;
+}
+
 // A scanned or shared link (?item=) opens that stock item or component once,
-// for an administrator of its program.
+// for those who manage the inventory.
 function useLinkedItem(s: Snapshot, view: View, files: Files) {
   const { setSelected, setMove } = view;
   const { setPendingFiles, setUploadIssue } = files;
@@ -1640,14 +1661,10 @@ function useLinkedItem(s: Snapshot, view: View, files: Files) {
       openedLink.current = "";
       return;
     }
-    if (
-      !linkedRecord ||
-      openedLink.current === linked.item ||
-      !managesInventory(s)
-    )
-      return;
+    const open = linkedItemToOpen(s, linkedRecord, openedLink.current);
+    if (!open) return;
     openedLink.current = linked.item;
-    setSelected(linkedRecord);
+    setSelected(open);
     setMove(false);
     setPendingFiles([]);
     setUploadIssue("");
@@ -2734,6 +2751,9 @@ const PURCHASE_FIELDS = [
 ] as const;
 
 function PurchaseFields({ item }: { item: Stock | undefined }) {
+  const s = useWorkspace((state) => state.snapshot);
+  // A saved lot's cost prices work orders: administrators change it (ADR-0029).
+  const locked = !!item && !!s && !programPermission(s, "admin");
   return (
     <>
       <div className="form-grid">
@@ -2747,7 +2767,7 @@ function PurchaseFields({ item }: { item: Stock | undefined }) {
           </Field>
         ))}
       </div>
-      <StockCostFields item={item} />
+      <StockCostFields item={item} locked={locked} />
     </>
   );
 }

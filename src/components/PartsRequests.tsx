@@ -1437,7 +1437,7 @@ function EditorFooter({ editor }: { editor: Editor }) {
       </Field>
       {!editor.inventory.locations.length && (
         <p className="notice">
-          An inventory administrator must add a delivery location first.
+          Add a delivery location under Maintain → Inventory first.
         </p>
       )}
     </>

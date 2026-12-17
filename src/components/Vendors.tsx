@@ -135,7 +135,8 @@ export function Vendors() {
       <>
         {vendorsHeader()}
         <EmptyState title="Maintenance access required">
-          Members with maintenance permission manage vendors.
+          Members with maintenance permission manage vendors. Ask a Flight
+          Program administrator for a group that grants it.
         </EmptyState>
       </>
     );
@@ -295,19 +296,21 @@ function VendorDirectory(
       {vendors.length ? (
         <VendorTable {...props} vendors={vendors} />
       ) : (
-        <NoVendors any={all.length > 0} />
+        <NoVendors any={all.length > 0} buying={buying} />
       )}
       {buying && <SpruceSettingsNotice />}
     </>
   );
 }
 
-function NoVendors({ any }: { any: boolean }) {
+function NoVendors({ any, buying }: { any: boolean; buying: boolean }) {
   return (
     <EmptyState title="No vendors">
       {any
         ? "No vendors match the search."
-        : "Add a vendor here or quick add one from a purchase order."}
+        : buying
+          ? "Add a vendor here or quick add one from a purchase order."
+          : "Add a vendor here."}
     </EmptyState>
   );
 }

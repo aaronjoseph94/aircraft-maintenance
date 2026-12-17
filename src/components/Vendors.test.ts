@@ -83,6 +83,19 @@ describe("Vendors", () => {
     expect(render()).toContain("Maintenance access required");
   });
 
+  it("tells a refused member what to do next, and a mechanic with no vendors where to add one", () => {
+    workspace.snapshot = memberWith(["read"]);
+    expect(render()).toContain("Ask a Flight Program administrator");
+    workspace.snapshot = {
+      ...memberWith(["read", "maintenance"]),
+      management: [],
+    };
+    expect(render()).toContain("Add a vendor here.");
+    expect(render()).not.toContain("purchase order");
+    workspace.snapshot = { ...memberWith(["read"], true), management: [] };
+    expect(render()).toContain("quick add one from a purchase order");
+  });
+
   it("shows a member with maintenance permission the vendors, without purchasing", () => {
     workspace.snapshot = memberWith(["read", "maintenance"]);
     const html = render();
