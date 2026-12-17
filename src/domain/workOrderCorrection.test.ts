@@ -14,6 +14,7 @@ import {
 } from "../../tests/fixtures/workOrders";
 import {
   changesClosedOrder,
+  closeoutDatesApart,
   closedOrderChangeRefusal,
   CLOSED_CHANGE_REFUSAL,
   CLOSED_STATUS_REFUSAL,
@@ -239,5 +240,64 @@ describe("proposedClosedOrder", () => {
           proposedClosedOrder(stored, edit as typeof command),
         ),
       ).toBe(CLOSED_CHANGE_REFUSAL);
+  });
+});
+
+describe("closeoutDatesApart", () => {
+  const withRecords = (order: WorkOrder): WorkOrder => ({
+    ...order,
+    closeout: {
+      ...order.closeout!,
+      compliance: [
+        { uuid: "i", kind: "inspection", description: "A", date: "2026-10-02" },
+        { uuid: "j", kind: "inspection", description: "B", date: "2026-10-02" },
+      ],
+      componentWork: [],
+    },
+  });
+
+  it("lists the recorded dates a different completion date leaves behind, once each", () => {
+    const order = withRecords(closedOrder());
+    expect(closeoutDatesApart(order, "2026-09-30")).toEqual(["2026-10-02"]);
+    expect(closeoutDatesApart(order, "")).toEqual(["2026-10-02"]);
+  });
+
+  it("is empty when the date matches, or nothing was recorded", () => {
+    const order = withRecords(closedOrder());
+    expect(closeoutDatesApart(order, "2026-10-02")).toEqual([]);
+    const none = { ...order, closeout: { ...order.closeout!, compliance: [] } };
+    expect(closeoutDatesApart(none, "2026-09-30")).toEqual([]);
+    expect(closeoutDatesApart({ ...order, closeout: undefined }, "x")).toEqual(
+      [],
+    );
+  });
+
+  it("counts component work dates too", () => {
+    const order = withRecords(closedOrder());
+    const work = {
+      componentUuid: "engine",
+      version: 0,
+      action: "repair" as const,
+      description: "",
+      reference: "",
+      date: "2026-10-01",
+    };
+    const withWork = {
+      ...order,
+      closeout: {
+        ...order.closeout!,
+        componentWork: [
+          {
+            ...work,
+            before: order.closeout!.components as never,
+            after: {} as never,
+          },
+        ],
+      },
+    } as unknown as WorkOrder;
+    expect(closeoutDatesApart(withWork, "2026-09-30")).toEqual([
+      "2026-10-01",
+      "2026-10-02",
+    ]);
   });
 });

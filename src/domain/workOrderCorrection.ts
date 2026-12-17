@@ -123,6 +123,30 @@ export function changesClosedOrder(
   return wholePart(stored) !== wholePart(proposed);
 }
 
+/**
+ * The dates the close-out's own records carry when they differ from a
+ * completion date: compliance recorded for inspections and requirements, and
+ * component work, are dated when the order closed and a correction does not
+ * re-date them.
+ *
+ * @param order - The closed order.
+ * @param completionDate - The completion date the order holds or is being
+ *   given, as YYYY-MM-DD; blank while it is being typed.
+ * @returns Each recorded date that is not `completionDate`, ascending and
+ *   unique; empty when the order recorded neither compliance nor component
+ *   work, or when every record already carries that date.
+ */
+export function closeoutDatesApart(
+  order: WorkOrder,
+  completionDate: string,
+): string[] {
+  const dates = [
+    ...(order.closeout?.compliance ?? []).map((c) => c.date),
+    ...(order.closeout?.componentWork ?? []).map((w) => w.date),
+  ];
+  return [...new Set(dates)].filter((d) => d !== completionDate).sort();
+}
+
 // A reading the order never recorded: it equals no stored reading, so naming
 // a component the order did not read is refused as a change.
 function unrecordedReading(componentUuid: string): Reading {
