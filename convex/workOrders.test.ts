@@ -1945,9 +1945,33 @@ describe("saving a closed work order with a reason", () => {
     const error = await refusal(send(revise));
     expect(error).toMatchObject({ name: "ConvexError" });
     expect((error as { data: string }).data).toMatch(
-      /^This work order is too large to correct: it takes \d+ bytes/,
+      /^This work order is too large to correct: it takes [\d,]+ bytes/,
     );
     expect(await order()).toEqual(heavyOrder);
+  });
+
+  it("asks a revise command with a blank reason for one in words, not a parse error (N7)", async () => {
+    const { send, order, audit } = await completedOrder();
+    const stored = await order();
+    const rows = await audit();
+    const revise = {
+      action: "revise",
+      uuid: stored.uuid,
+      version: stored.version,
+      reason: "   ",
+      fields: {
+        supervisor: "Changed",
+        scope: stored.scope,
+        releaseOutcome: stored.releaseOutcome,
+        workPerformed: stored.closeout!.workPerformed,
+      },
+    };
+    expect(await refusal(send(revise))).toMatchObject({
+      name: "ConvexError",
+      data: "A reason is required to change a closed work order.",
+    });
+    expect(await order()).toEqual(stored);
+    expect(await audit()).toEqual(rows);
   });
 
   it("refuses the 101st revision with its message and keeps all 100 (W11)", async () => {

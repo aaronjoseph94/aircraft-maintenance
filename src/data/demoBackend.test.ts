@@ -2579,6 +2579,34 @@ it("corrects a closed work order through a save and logs it as a revision, as th
   expect(before.supervisor).not.toBe("Corrected supervisor");
 });
 
+it("trims the revise command's reason in the revision and the change-log row, and asks for one in words", async () => {
+  const { backend, stored, closing } = await closedDemoOrder();
+  const revise = (reason: string) => ({
+    action: "revise" as const,
+    uuid: closing.uuid,
+    version: closing.version,
+    reason,
+    fields: {
+      supervisor: "Revised supervisor",
+      scope: closing.fields.scope,
+      releaseOutcome: closing.fields.releaseOutcome,
+      workPerformed: "Revised wording",
+    },
+  });
+  const error = await backend.workOrder(revise("   ")).catch((e) => e);
+  expect(error).toBeInstanceOf(Rejection);
+  expect(error).toMatchObject({
+    message: "A reason is required to change a closed work order.",
+  });
+  await backend.workOrder(revise("  Padded  "));
+  const s = await stored();
+  expect(s.workOrders![0].revisions![0].reason).toBe("Padded");
+  expect(s.audit[0]).toMatchObject({
+    action: "workOrder.revise",
+    reason: "Padded",
+  });
+});
+
 it("refuses a closed work order save that changes a locked field or says the order is open, and keeps the record", async () => {
   const { backend, stored, closing } = await closedDemoOrder();
   const kept = await stored();
