@@ -86,7 +86,13 @@ test("opens an order, adds an inspection, tracks tasks, attaches a record and cl
   await expect(row.locator(".wo-status")).toHaveText("Completed");
   await expect(row).toContainText("2 of 2 tasks");
   await row.getByRole("button", { name: "Details", exact: true }).click();
-  await expect(saveOrderButton(dialog)).toBeDisabled();
+  // A closed order is corrected in its own form: no Save work order, a locked
+  // status and a Save correction button (work-order-correction.spec.ts saves).
+  await expect(saveOrderButton(dialog)).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Save correction", exact: true }),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Work order status")).toBeDisabled();
   await expect(
     dialog.getByRole("link", { name: "icao-flight-plan.pdf" }),
   ).toBeVisible();
