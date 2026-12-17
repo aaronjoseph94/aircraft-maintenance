@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins required parts across features: an inspection's and an
  *   AD's recurring parts lists, their work-order occurrences, and the parts
- *   shortage on the maintenance outlook.
+ *   shortage on the maintenance outlook, and the colours of the parts panel
+ *   in a hovered inspection row.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures (requiredParts, workOrders),
  *   src/domain (workOrders, airworthiness, model types).
