@@ -21,7 +21,6 @@ import {
   ADD_EXISTING_RESULT,
   EMAIL_UNAVAILABLE,
 } from "../src/domain/accountRules";
-import { MAX_FAILED_SIGN_INS_PER_HOUR } from "./auth";
 import {
   PASSWORD_COMMON_MESSAGE,
   PASSWORD_LENGTH_MESSAGE,
@@ -449,10 +448,27 @@ it("refuses sign-in for an inactive user without creating a session", async () =
   ).toHaveLength(0);
 });
 
+// The limit the runbooks and handbook state; a literal, so changing the
+// constant in auth.ts fails here instead of moving the test with it.
+const DOCUMENTED_SIGN_IN_LIMIT = 10;
+
+it("allows one fewer failed sign-ins than the limit, then the right password signs in", async () => {
+  const f = await fixture();
+  await provision(f, "pilot@example.test");
+  for (let i = 0; i < DOCUMENTED_SIGN_IN_LIMIT - 1; i++)
+    await expect(
+      signIn(f, "pilot@example.test", "wrong-password-xxxx"),
+    ).rejects.toThrow();
+  const ok = (await signIn(f, "pilot@example.test", PASSWORD)) as {
+    tokens: unknown;
+  };
+  expect(ok.tokens).toBeTruthy();
+});
+
 it("locks an account after the configured failed sign-ins, and a password reset unlocks it", async () => {
   const f = await fixture();
   const target = await provision(f, "pilot@example.test");
-  for (let i = 0; i < MAX_FAILED_SIGN_INS_PER_HOUR; i++)
+  for (let i = 0; i < DOCUMENTED_SIGN_IN_LIMIT; i++)
     await expect(
       signIn(f, "pilot@example.test", "wrong-password-xxxx"),
     ).rejects.toThrow();

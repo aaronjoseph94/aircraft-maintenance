@@ -197,7 +197,7 @@ const SECRET_NOT_TEXT = "A password must be text.";
 
 // The request types of the library's own store validator, which running its
 // handler directly skips (runLibraryStore). Copied from `storeArgs` in
-// @convex-dev/auth 0.0.98 (implementation/mutations/index.js): recheck it on
+// @convex-dev/auth 0.0.100 (implementation/mutations/index.js): recheck it on
 // every upgrade, since a new type is refused until it is added here.
 const STORE_REQUEST_TYPES: ReadonlySet<unknown> = new Set([
   "signIn",

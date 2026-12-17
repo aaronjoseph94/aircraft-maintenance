@@ -148,16 +148,22 @@ export function assertCreatedHere(
   if (user._creationTime < checkedAt) throw new ConvexError(EMAIL_UNAVAILABLE);
 }
 
+// The messages @convex-dev/auth 0.0.100 throws for an existing account: a
+// wrong password, and a password refused because the account's failed-attempt
+// limit is spent (the second names the email).
+const EXISTING_ACCOUNT_ERROR = /already exists|Sign-up refused for existing/;
+
 /**
- * Replaces createAccount()'s "already exists" error with the uniform refusal,
- * so the answer never tells whether the account exists.
+ * Replaces createAccount()'s refusal for an existing email with the uniform
+ * one, so the answer never tells whether the account exists or is locked.
  *
  * @param error - What createAccount() threw.
- * @returns A ConvexError with {@link EMAIL_UNAVAILABLE} for an Error whose
- *   message contains "already exists"; anything else unchanged.
+ * @returns A ConvexError with {@link EMAIL_UNAVAILABLE} for an Error that
+ *   says the account already exists or its sign-up was refused for too many
+ *   failed attempts; anything else unchanged.
  */
 export function uniformCreateError(error: unknown): unknown {
-  return error instanceof Error && /already exists/.test(error.message)
+  return error instanceof Error && EXISTING_ACCOUNT_ERROR.test(error.message)
     ? new ConvexError(EMAIL_UNAVAILABLE)
     : error;
 }

@@ -179,6 +179,12 @@ it("answers an existing account with the one uniform refusal", () => {
     new ConvexError(EMAIL_UNAVAILABLE),
   );
   expect(uniformCreateError(exists)).toBeInstanceOf(ConvexError);
+  const locked = new Error(
+    "Sign-up refused for existing account pilot@example.test: too many failed attempts",
+  );
+  expect(uniformCreateError(locked)).toEqual(
+    new ConvexError(EMAIL_UNAVAILABLE),
+  );
   const other = new Error("Network down");
   expect(uniformCreateError(other)).toBe(other);
   expect(() => assertCreatedHere({ _creationTime: 99 }, 100)).toThrow(
