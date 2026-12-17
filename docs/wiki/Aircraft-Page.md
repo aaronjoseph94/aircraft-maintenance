@@ -21,10 +21,11 @@ and tach of N208DF, then edits its photo.
    lists each meter the aircraft has: the total time source with its
    adjustment, Hobbs / tach, the flight time log, the collective hourmeter,
    landings (with cycles or engine starts) and the profile status.
-3. Choose **Edit aircraft** at the bottom right of the card to change
+3. Choose **Edit aircraft**, the last button on the card (bottom right on a
+   wide screen, on its own line at the bottom left on a phone), to change
    identity, options, readings or the time source.
 
-![The Aircraft page: a card for each aircraft with its meters, what needs attention and its buttons](images/aircraft-page.png)
+![The Aircraft page: the status strip and N206DF's card with its meters, what needs attention and its buttons](images/aircraft-page.png)
 
 | Button                 | Does                                                                                   | Who                   |
 | ---------------------- | -------------------------------------------------------------------------------------- | --------------------- |
