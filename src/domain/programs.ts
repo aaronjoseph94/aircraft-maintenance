@@ -257,6 +257,12 @@ export function managesInventory(
   return programPermission(s, "maintenance");
 }
 
+/** A stock lot or a component: the records that carry files. */
+export type InventoryItem = Extract<
+  ManagedRecord,
+  { kind: "stock" | "component" }
+>;
+
 /**
  * Tells whether the user may file, read and remove files on a stock lot or a
  * component. A lot, or a component held in stock, follows
@@ -268,10 +274,7 @@ export function managesInventory(
  * @param item - The stock lot or component.
  * @returns True when the user may manage the item's files.
  */
-export function managesInventoryItem(
-  s: Snapshot,
-  item: Extract<ManagedRecord, { kind: "stock" | "component" }>,
-) {
+export function managesInventoryItem(s: Snapshot, item: InventoryItem) {
   if (item.kind === "component" && item.installed)
     return can(s, item.aircraftUuid, "maintenance");
   return managesInventory(s);

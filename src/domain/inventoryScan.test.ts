@@ -11,6 +11,7 @@ import { demoSnapshot } from "../data/demo";
 import { componentSchema, type Stock } from "./management";
 import { inventoryItemUrl } from "./inventoryPrinting";
 import { parseInventoryCode, resolveInventoryCode } from "./inventoryScan";
+import type { Permission } from "./model";
 import { Rejection } from "./rejection";
 
 // A stored ALT-100 alternator in the demo program.
@@ -119,11 +120,67 @@ it("explains unknown, foreign and malformed codes", () => {
     label: true,
   });
 });
-it("only resolves stock for inventory administrators", () => {
+// The fixture's user as a non-administrator in one group of the program.
+function asMember(
+  s: ReturnType<typeof fixture>["s"],
+  permissions: Permission[],
+) {
+  s.user = { ...s.user, isAdmin: false, groupIds: ["g"] };
+  s.groups = [
+    {
+      id: "g",
+      name: "Group",
+      programUuid: "demo-program",
+      aircraftIds: [],
+      permissions,
+    },
+  ];
+}
+it("resolves stock for those who manage the inventory: administrators and members with maintenance permission", () => {
   const { s } = fixture();
-  s.user.isAdmin = false;
+  expect(resolveInventoryCode(s, "stock-1").uuid).toBe("stock-1");
+  asMember(s, ["read", "maintenance"]);
+  expect(resolveInventoryCode(s, "stock-1").uuid).toBe("stock-1");
+  const label =
+    "https://ops.example.test/inventory?item=stock-1&program=demo-program";
+  expect(resolveInventoryCode(s, label).uuid).toBe("stock-1");
+});
+it("leaves stock out for a member without maintenance permission (characterizes current behaviour for read-only groups)", () => {
+  const { s } = fixture();
+  asMember(s, ["read", "flight"]);
   expect(() => resolveInventoryCode(s, "stock-1")).toThrow("No inventory item");
+  expect(() =>
+    resolveInventoryCode(
+      s,
+      "https://ops.example.test/inventory?item=stock-1&program=demo-program",
+    ),
+  ).toThrow(
+    Error(
+      "This label’s item is not available to you in the active Flight Program.",
+    ),
+  );
   expect(resolveInventoryCode(s, "SN-1").uuid).toBe("comp-1");
+});
+it("names another program only to a mechanic who belongs to it", () => {
+  const { s } = fixture();
+  s.programs = [
+    ...s.programs!,
+    { ...s.programs![0], uuid: "p2", name: "Ferry ops" },
+  ];
+  asMember(s, ["read", "maintenance"]);
+  const label = "https://ops.example.test/inventory?item=x&program=p2";
+  // The programs list is the one the server scoped to the person.
+  expect(() => resolveInventoryCode(s, label)).toThrow(
+    Error(
+      "This label belongs to Ferry ops. Switch to that Flight Program, then scan again.",
+    ),
+  );
+  s.programs = s.programs.filter((p) => p.uuid !== "p2");
+  expect(() => resolveInventoryCode(s, label)).toThrow(
+    Error(
+      "This label’s item is not available to you in the active Flight Program.",
+    ),
+  );
 });
 
 const NOT_A_LABEL = "This QR code is not an inventory label from the app.";

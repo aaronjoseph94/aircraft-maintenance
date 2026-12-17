@@ -138,8 +138,8 @@ const MANUAL_MAINTENANCE = "Maintenance access is required.";
 const WORK_ORDER_DENIED = "Work order maintenance access denied.";
 const CHECKLIST_DENIED = "Checklist editing permission denied.";
 const PERMISSION_DENIED = "Permission denied.";
-const INVENTORY_ADMIN =
-  "Inventory administrator access to this item is required.";
+const INVENTORY_ACCESS =
+  "Maintenance access to this Flight Program's inventory is required.";
 const LICENSE_OWNER =
   "Only the account owner or an administrator may access license records.";
 const APPROVER_ONLY =
@@ -462,7 +462,7 @@ const CASES: Case[] = [
   ).refuses(ATTACHMENT_NOT_FOUND),
   callAction(api.inventoryFiles.upload, "a file on A's stock", (a) =>
     stampB({ stockUuid: a.row.inventoryFiles.stockUuid, ...PDF_FILE }),
-  ).refuses(INVENTORY_ADMIN),
+  ).refuses(INVENTORY_ACCESS),
   callMutation(api.purchaseOrders.execute, "A's purchase order", (a) =>
     sendInB(buildCancel(a.row.purchaseOrders)),
   ).refuses("Purchase order not found."),

@@ -9,7 +9,7 @@
  * <app>/inventory?item=<uuid>&program=<uuid>, on any host.
  */
 import type { Snapshot } from "./model";
-import { programPermission } from "./programs";
+import { managesInventory } from "./programs";
 import { Rejection } from "./rejection";
 
 const LABEL_PATH = "/inventory";
@@ -49,7 +49,7 @@ export function parseInventoryCode(raw: string) {
 /**
  * Resolves a scanned label or typed code (item id, serial number or part
  * number, ignoring case) to an item in the user's visible snapshot; stock is
- * visible to program administrators only.
+ * visible to those who manage the inventory (`managesInventory`).
  *
  * @param s - The user's snapshot.
  * @param raw - The scanned or typed text.
@@ -93,9 +93,9 @@ function parseUrl(code: string) {
 }
 
 function findMatches(s: Snapshot, code: string, label: boolean) {
-  const admin = programPermission(s, "admin");
+  const stocked = managesInventory(s);
   const items = (s.management ?? []).flatMap((r) =>
-    r.kind === "component" || (r.kind === "stock" && admin) ? [r] : [],
+    r.kind === "component" || (r.kind === "stock" && stocked) ? [r] : [],
   );
   const byUuid = items.find((r) => r.uuid === code);
   if (byUuid) return [byUuid];

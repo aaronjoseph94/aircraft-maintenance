@@ -17,7 +17,14 @@ import { computeAlerts } from "./alerts";
 import { applyCostCommand } from "./costs/commands";
 import { assertCostReportReader } from "./costs/costReport";
 import { applyExpiringCommand } from "./expiringItems";
-import { componentSchema, type ManagedRecord } from "./management";
+import { inventoryAttachmentAccess } from "./inventoryAttachments";
+import { resolveInventoryCode } from "./inventoryScan";
+import {
+  applyManagement,
+  componentSchema,
+  type ManagedRecord,
+  type ManagementCommand,
+} from "./management";
 import type { AuditEntry, Group, Snapshot } from "./model";
 import {
   applyRequestCommand,
@@ -396,6 +403,35 @@ export const KEPT_ROWS: Record<string, Row> = {
   ),
 };
 
+const save = (record: object): ManagementCommand =>
+  ({
+    action: "record.save",
+    requestUuid: crypto.randomUUID(),
+    reason: "Inventory change",
+    record,
+  }) as ManagementCommand;
+
+const move = (
+  operation: "receive" | "issue" | "adjust",
+): ManagementCommand => ({
+  action: "stock.move",
+  requestUuid: crypto.randomUUID(),
+  reason: "Inventory change",
+  uuid: "lot",
+  version: 1,
+  operation,
+  quantity: 1,
+});
+
+/** Runs a management command on a copy and says whether it was allowed. */
+const manage =
+  (command: ManagementCommand): Probe =>
+  (s) =>
+    attempt(() => applyManagement(structuredClone(s), command, NOW));
+
+const newLot = () => ({ ...lot(), uuid: "new-lot", version: 0 });
+const editedLot = () => ({ ...lot(), description: "Tire, new" });
+
 /** Rows the rule opens to everyone with maintenance permission in the program. */
 export const WIDENED_ROWS: Record<string, Row> = {
   "see stock": widened((s) => sees(s, "lot")),
@@ -413,6 +449,47 @@ export const WIDENED_ROWS: Record<string, Row> = {
   "see the files on a component installed on their aircraft": widened((s) =>
     seesFile(s, "on-206"),
   ),
+  "create a stock lot": widened(manage(save(newLot()))),
+  "edit a stock lot": widened(manage(save(editedLot()))),
+  "create a location": widened(
+    manage(save({ ...store(), uuid: "new-store", version: 0 })),
+  ),
+  "create a vendor": widened(
+    manage(
+      save({
+        ...vendor(),
+        uuid: "new-vendor",
+        name: "Fuel Supply",
+        version: 0,
+      }),
+    ),
+  ),
+  "receive stock": widened(manage(move("receive"))),
+  "issue stock": widened(manage(move("issue"))),
+  "adjust stock": widened(manage(move("adjust"))),
+  "resolve a stock label": widened((s) =>
+    attempt(() =>
+      resolveInventoryCode(
+        scopedSnapshot(s),
+        `https://ops.example.test/inventory?item=lot&program=${HOME}`,
+      ),
+    ),
+  ),
+  "file on a stock lot": widened((s) =>
+    attempt(() => inventoryAttachmentAccess(s, "lot")),
+  ),
+  "file on a component held in stock": widened((s) =>
+    attempt(() => inventoryAttachmentAccess(s, "shelf")),
+  ),
+  "file on a component installed on their aircraft": widened((s) =>
+    attempt(() => inventoryAttachmentAccess(s, "on-206")),
+  ),
+  // A mechanic limited to one aircraft may not touch another aircraft's
+  // component, though the program is the same.
+  "file on a component installed on another aircraft": {
+    probe: (s) => attempt(() => inventoryAttachmentAccess(s, "on-208")),
+    allowed: [...ADMINS, "maintenance, every aircraft"],
+  },
 };
 
 describe("who manages inventory", () => {

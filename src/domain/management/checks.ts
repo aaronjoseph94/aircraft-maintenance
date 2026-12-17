@@ -12,6 +12,7 @@ import {
   ownsActive,
   recordProgram,
   programPermission,
+  managesInventory,
 } from "../programs";
 import { validateManualReference } from "../manuals";
 import { Rejection, StaleRecordRejection } from "../rejection";
@@ -169,7 +170,8 @@ function commandScope(c: ManagementCommand, existing: Existing) {
 }
 
 // Writes on an aircraft's records need maintenance permission there; others
-// need it in the program, or administration for the inventory itself.
+// need it in the program. Stock, locations and vendors belong to no aircraft:
+// whoever manages the inventory writes them.
 function authorize(s: Snapshot, c: ManagementCommand, existing: Existing) {
   const scope = commandScope(c, existing);
   if (!s.user.active || !mayWrite(s, c, scope))
@@ -181,7 +183,7 @@ function mayWrite(s: Snapshot, c: ManagementCommand, scope?: string) {
   const inventory =
     c.action === "stock.move" ||
     (c.action === "record.save" && INVENTORY_KINDS.includes(c.record.kind));
-  if (inventory && !scope) return programPermission(s, "admin");
+  if (inventory && !scope) return managesInventory(s);
   return mayMaintain(s, scope);
 }
 

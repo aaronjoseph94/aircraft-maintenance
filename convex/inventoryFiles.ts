@@ -2,7 +2,7 @@
  * Responsibility: Files attached to a stock item or component: uploading and
  *   removing them, with their stored blobs.
  * Layer: Server. A public action and mutation over internal steps; the
- *   program's inventory administrators only, and every change is audited.
+ *   program's inventory managers, and every change is audited.
  * Dependencies: convex/programContext, convex/attachments, convex/fileColumns,
  *   convex/access, convex/userErrors, convex/runCommand (types), src/domain
  *   (management, inventoryAttachments, programs, rejection).
@@ -40,19 +40,22 @@ import type { ProgramContext } from "./runCommand";
 const scope = { stockUuid: v.string(), programUuid: v.optional(v.string()) };
 
 /**
- * Refuses an upload before its file is stored, unless the caller administers
- * the item's Flight Program.
+ * Refuses an upload before its file is stored, unless the caller manages the
+ * inventory of the item's Flight Program, or maintains the aircraft an
+ * installed component is on.
  *
  * @param stockUuid - The stock item or component.
  * @param programUuid - The caller's active Flight Program.
- * @throws {ConvexError} "Inventory administrator access to this item is
- *   required.", also for a missing item.
+ * @throws {ConvexError} "Maintenance access to this Flight Program's
+ *   inventory is required." for a lot or a stored component, also for a
+ *   missing item; "Maintenance access to this component's aircraft is
+ *   required." for an installed component.
  * @throws As `checkContext`, first.
  */
 export const checkUpload = internalQuery({
   args: scope,
   handler: async (ctx, args) => {
-    await authorizeItemAdmin(ctx, args);
+    await authorizeItem(ctx, args);
   },
 });
 
@@ -74,7 +77,7 @@ export const finishUpload = internalMutation({
     size: v.number(),
   },
   handler: async (ctx, args) => {
-    const owner = await authorizeItemAdmin(ctx, args);
+    const owner = await authorizeItem(ctx, args);
     exposeRejections(() =>
       validateInventoryFile(args.name, args.type, args.size),
     );
@@ -138,14 +141,14 @@ export const upload = action({
  * @param programUuid - The caller's active Flight Program.
  * @throws As `checkContext`, first.
  * @throws {ConvexError} "Attachment not found.", also for a file on an item
- *   the caller does not administer or of another program.
+ *   the caller may not manage or of another program.
  */
 export const remove = mutation({
   args: { id: v.id("inventoryFiles"), programUuid: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const state = await checkContext(ctx, args.programUuid);
     const file = await ctx.db.get(args.id);
-    const owner = file && (await findItemAdmin(ctx, state, file.stockUuid));
+    const owner = file && (await findItemManager(ctx, state, file.stockUuid));
     // One refusal for a file that is gone or out of the caller's sight, so an
     // id never tells that another program's item exists.
     if (!file || !owner) throw new ConvexError("Attachment not found.");
@@ -165,7 +168,7 @@ export const remove = mutation({
   },
 });
 
-async function authorizeItemAdmin(
+async function authorizeItem(
   ctx: QueryCtx | MutationCtx,
   args: { stockUuid: string; programUuid?: string },
 ) {
@@ -177,9 +180,9 @@ async function authorizeItemAdmin(
   return { user: state.user, programUuid: recordProgram(snapshot, stock) };
 }
 
-// The caller and the item's program when they administer the item; null for
+// The caller and the item's program when they may manage the item; null for
 // any item they may not manage, missing or another program's.
-async function findItemAdmin(
+async function findItemManager(
   ctx: QueryCtx | MutationCtx,
   state: ProgramContext,
   stockUuid: string,

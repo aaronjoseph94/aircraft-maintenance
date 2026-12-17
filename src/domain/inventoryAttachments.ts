@@ -10,8 +10,20 @@
 import type { Snapshot } from "./model";
 import type { AuditChange } from "./changeLog";
 import type { PurchaseOrder } from "./purchaseOrders";
-import { ownsActive, programPermission, recordProgram } from "./programs";
+import {
+  managesInventoryItem,
+  ownsActive,
+  recordProgram,
+  type InventoryItem,
+} from "./programs";
 import { Rejection } from "./rejection";
+
+/** The refusal for a lot, or a stored component, the user may not manage. */
+export const INVENTORY_ACCESS_REQUIRED =
+  "Maintenance access to this Flight Program's inventory is required.";
+/** The refusal for the files of a component installed on an aircraft. */
+export const COMPONENT_AIRCRAFT_ACCESS_REQUIRED =
+  "Maintenance access to this component's aircraft is required.";
 
 // A Map, not an object literal: the type is user input, and "constructor"
 // would find an inherited property instead of no entry.
@@ -203,25 +215,29 @@ function startsAt(head: Uint8Array, signature: Signature, at: number) {
  *
  * @param s - The snapshot.
  * @param stockUuid - The item.
- * @returns The item, when it is in the active program and the user
- *   administers that program.
- * @throws {Rejection} "Inventory administrator access to this item is
- *   required." otherwise, including for a missing item.
+ * @returns The item, when it is in the active program and
+ *   {@link managesInventoryItem} holds for it: whoever manages the inventory
+ *   for a lot or a component held in stock, maintenance on the aircraft for
+ *   an installed component.
+ * @throws {Rejection} {@link INVENTORY_ACCESS_REQUIRED} for a lot or a stored
+ *   component the user may not manage, and for a missing item or another
+ *   program's, so the refusal tells nothing about records elsewhere;
+ *   {@link COMPONENT_AIRCRAFT_ACCESS_REQUIRED} for an installed component the
+ *   user may not maintain.
  */
 export function inventoryAttachmentAccess(s: Snapshot, stockUuid: string) {
   const stock = s.management?.find(
-    (r) =>
+    (r): r is InventoryItem =>
       (r.kind === "stock" || r.kind === "component") && r.uuid === stockUuid,
   );
-  if (
-    !stock ||
-    !ownsActive(s, recordProgram(s, stock)) ||
-    !programPermission(s, "admin")
-  )
-    throw new Rejection(
-      "Inventory administrator access to this item is required.",
-    );
-  return stock;
+  if (!stock || !ownsActive(s, recordProgram(s, stock)))
+    throw new Rejection(INVENTORY_ACCESS_REQUIRED);
+  if (managesInventoryItem(s, stock)) return stock;
+  throw new Rejection(
+    stock.kind === "component" && stock.installed
+      ? COMPONENT_AIRCRAFT_ACCESS_REQUIRED
+      : INVENTORY_ACCESS_REQUIRED,
+  );
 }
 
 type Receipt = PurchaseOrder["receipts"][number];

@@ -239,7 +239,7 @@ it("shows refusals from functions outside runCommand to the client", async () =>
         }),
     ],
     [
-      "Inventory administrator access to this item is required.",
+      "Maintenance access to this Flight Program's inventory is required.",
       () =>
         manager.action(api.inventoryFiles.upload, {
           ...pdf,

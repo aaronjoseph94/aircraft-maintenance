@@ -52,6 +52,22 @@ async function fixture() {
       isAdmin: false,
       groupIds: [group],
     });
+    const readers = await ctx.db.insert("groups", {
+      programUuid: "demo-program",
+      name: "Readers",
+      aircraftIds: [],
+      permissions: ["read"],
+    });
+    const reader = await ctx.db.insert("users", {
+      name: "Reader",
+      active: true,
+      isAdmin: false,
+      groupIds: [readers],
+    });
+    const readerSession = await ctx.db.insert("authSessions", {
+      userId: reader,
+      expirationTime: Date.now() + 86400000,
+    });
     const session = await ctx.db.insert("authSessions", {
       userId: admin,
       expirationTime: Date.now() + 86400000,
@@ -60,13 +76,14 @@ async function fixture() {
       userId: tech,
       expirationTime: Date.now() + 86400000,
     });
-    return { admin, tech, session, techSession, a };
+    return { admin, tech, reader, session, techSession, readerSession, a };
   });
   return {
     t,
     ids,
     admin: t.withIdentity({ subject: ids.admin + "|" + ids.session }),
     tech: t.withIdentity({ subject: ids.tech + "|" + ids.techSession }),
+    reader: t.withIdentity({ subject: ids.reader + "|" + ids.readerSession }),
   };
 }
 const common = () => ({
@@ -74,7 +91,7 @@ const common = () => ({
   reason: "Verified in workshop",
 });
 it("applies stock receipt exactly once and shows the stock to a member with maintenance permission", async () => {
-  const { t, admin, tech } = await fixture();
+  const { t, admin, tech, reader } = await fixture();
   await admin.mutation(api.management.execute, {
     programUuid: "demo-program",
     payload: JSON.stringify({
@@ -138,19 +155,30 @@ it("applies stock receipt exactly once and shows the stock to a member with main
   expect(
     (await tech.query(api.operations.snapshot))?.management?.map((r) => r.uuid),
   ).toEqual(["L", "S"]);
+  const issue = (version: number) =>
+    JSON.stringify({
+      ...common(),
+      action: "stock.move",
+      uuid: "S",
+      version,
+      operation: "issue",
+      quantity: 1,
+    });
   await expect(
-    tech.mutation(api.management.execute, {
+    reader.mutation(api.management.execute, {
       programUuid: "demo-program",
-      payload: JSON.stringify({
-        ...common(),
-        action: "stock.move",
-        uuid: "S",
-        version: 2,
-        operation: "issue",
-        quantity: 1,
-      }),
+      payload: issue(2),
     }),
-  ).rejects.toThrow("Permission");
+  ).rejects.toThrow("Permission denied.");
+  await tech.mutation(api.management.execute, {
+    programUuid: "demo-program",
+    payload: issue(2),
+  });
+  expect(
+    (await admin.query(api.operations.snapshot))?.management?.find(
+      (r) => r.kind === "stock",
+    ),
+  ).toMatchObject({ quantity: 3, version: 3 });
   await expect(
     t.mutation(api.management.execute, {
       programUuid: "demo-program",

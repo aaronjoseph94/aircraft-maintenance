@@ -11,7 +11,13 @@ import { expect, it } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { partsFixture } from "../tests/fixtures/requiredParts";
-import { validateInventoryFile } from "../src/domain/inventoryAttachments";
+import { workOrderComponent } from "../tests/fixtures/workOrders";
+import {
+  COMPONENT_AIRCRAFT_ACCESS_REQUIRED,
+  INVENTORY_ACCESS_REQUIRED,
+  validateInventoryFile,
+} from "../src/domain/inventoryAttachments";
+import type { Permission } from "../src/domain/model";
 const modules = import.meta.glob([
   "./**/*.ts",
   "./_generated/*.js",
@@ -22,11 +28,14 @@ const PROGRAM = "demo-program";
 const STOCK = "parts-stock";
 const PDF = new TextEncoder().encode("%PDF-1.4").buffer;
 
-// An inventory administrator and a reader of the parts fixture's program.
+// An inventory administrator, a reader, and mechanics of the parts fixture's
+// program. The engine is installed on the first aircraft; `mechanicElsewhere`
+// maintains the second only.
 async function fixture() {
   const t = convexTest(schema, modules);
   const subjects = await t.run(async (ctx) => {
     const s = partsFixture();
+    s.management!.push({ ...workOrderComponent(), programUuid: PROGRAM });
     for (const p of s.programs!) await ctx.db.insert("programs", p);
     for (const a of s.aircraft) await ctx.db.insert("aircraft", a);
     for (const r of s.management!)
@@ -36,13 +45,17 @@ async function fixture() {
         programUuid: r.programUuid,
         payload: JSON.stringify(r),
       });
-    const account = async (programAdmin: boolean) => {
+    const account = async (
+      programAdmin: boolean,
+      permissions: Permission[] = ["read"],
+      aircraftIds: string[] = [],
+    ) => {
       const group = await ctx.db.insert("groups", {
         name: "Inventory group",
         programUuid: PROGRAM,
         programAdmin,
-        permissions: ["read"],
-        aircraftIds: [],
+        permissions,
+        aircraftIds,
       });
       const user = await ctx.db.insert("users", {
         name: "Test user",
@@ -56,15 +69,29 @@ async function fixture() {
       });
       return { subject: `${user}|${session}` };
     };
-    return { admin: await account(true), reader: await account(false) };
+    const maintenance: Permission[] = ["read", "maintenance"];
+    return {
+      admin: await account(true),
+      reader: await account(false),
+      mechanic: await account(false, maintenance),
+      mechanicOnEngine: await account(false, maintenance, [s.aircraft[0].uuid]),
+      mechanicElsewhere: await account(false, maintenance, [
+        s.aircraft[1].uuid,
+      ]),
+    };
   });
+  const idOf = (account: { subject: string }) => account.subject.split("|")[0];
   return {
     t,
+    ids: { admin: idOf(subjects.admin), mechanic: idOf(subjects.mechanic) },
     admin: t.withIdentity(subjects.admin),
     reader: t.withIdentity(subjects.reader),
+    mechanic: t.withIdentity(subjects.mechanic),
+    mechanicOnEngine: t.withIdentity(subjects.mechanicOnEngine),
+    mechanicElsewhere: t.withIdentity(subjects.mechanicElsewhere),
   };
 }
-it("stores inventory attachments, lists them only to inventory admins, and rejects wrong scopes", async () => {
+it("stores inventory attachments, lists them only to those who manage the inventory, and rejects wrong scopes", async () => {
   const { t, admin, reader } = await fixture();
   const args = {
     stockUuid: "parts-stock",
@@ -74,7 +101,7 @@ it("stores inventory attachments, lists them only to inventory admins, and rejec
     bytes: new TextEncoder().encode("%PDF-1.4\n%%EOF").buffer,
   };
   await expect(reader.action(api.inventoryFiles.upload, args)).rejects.toThrow(
-    "administrator",
+    INVENTORY_ACCESS_REQUIRED,
   );
   await expect(
     admin.action(api.inventoryFiles.upload, { ...args, stockUuid: "missing" }),
@@ -125,7 +152,7 @@ it("stores inventory attachments, lists them only to inventory admins, and rejec
       stockUuid: "parts-stock",
       programUuid: "demo-program",
     }),
-  ).rejects.toThrow("administrator");
+  ).rejects.toThrow(INVENTORY_ACCESS_REQUIRED);
   expect(
     (await admin.query(api.operations.snapshot, {}))!.inventoryAttachments,
   ).toEqual([]);
@@ -211,7 +238,7 @@ it("checks the file before access, and deletes the stored file when filing is re
   ).rejects.toThrow("This file's contents do not match its type.");
   await expect(
     admin.action(api.inventoryFiles.upload, { ...upload, stockUuid: "gone" }),
-  ).rejects.toThrow("Inventory administrator access to this item is required.");
+  ).rejects.toThrow(INVENTORY_ACCESS_REQUIRED);
   const blobs = () => t.run((ctx) => ctx.db.system.query("_storage").collect());
   await t.run(async (ctx) => {
     const storageId = await ctx.storage.store(new Blob(["kept"]));
@@ -288,4 +315,83 @@ it("keeps a file a PO receipt still uses, and audits each change with the file's
       after: JSON.stringify({ name: "invoice.pdf", size: PDF.byteLength }),
     },
   ]);
+});
+
+it("lets a member with maintenance permission file, list and remove a stock file, and audits the mechanic", async () => {
+  const { ids, mechanic, admin } = await fixture();
+  const args = {
+    stockUuid: STOCK,
+    programUuid: PROGRAM,
+    name: "invoice.pdf",
+    type: "application/pdf",
+    bytes: new TextEncoder().encode("%PDF-1.4\n%%EOF").buffer,
+  };
+  await mechanic.action(api.inventoryFiles.upload, args);
+  const row = (await mechanic.query(api.operations.snapshot, {}))!.audit.find(
+    (a) => a.action === "inventory.attachment",
+  );
+  expect(row).toMatchObject({
+    entityUuid: STOCK,
+    programUuid: PROGRAM,
+    actorId: ids.mechanic,
+  });
+  // The administrator's own upload writes the same row shape.
+  await admin.action(api.inventoryFiles.upload, { ...args, name: "b.pdf" });
+  const rows = (await admin.query(api.operations.snapshot, {}))!.audit.filter(
+    (a) => a.action === "inventory.attachment",
+  );
+  expect(rows).toHaveLength(2);
+  expect(Object.keys(rows[0]).sort()).toEqual(Object.keys(rows[1]).sort());
+  expect(rows.map((r) => r.actorId).sort()).toEqual(
+    [ids.admin, ids.mechanic].sort(),
+  );
+  const [file] = (await admin.query(api.operations.snapshot, {}))!
+    .inventoryAttachments!;
+  await mechanic.mutation(api.inventoryFiles.remove, {
+    id: file.uuid as never,
+    programUuid: PROGRAM,
+  });
+  expect(
+    (await admin.query(api.operations.snapshot, {}))!.inventoryAttachments,
+  ).toHaveLength(1);
+});
+it("refuses a read-only member the removal of a stock file", async () => {
+  const { admin, reader } = await fixture();
+  await admin.action(api.inventoryFiles.upload, {
+    stockUuid: STOCK,
+    programUuid: PROGRAM,
+    name: "invoice.pdf",
+    type: "application/pdf",
+    bytes: PDF,
+  });
+  const [file] = (await admin.query(api.operations.snapshot, {}))!
+    .inventoryAttachments!;
+  await expect(
+    reader.mutation(api.inventoryFiles.remove, {
+      id: file.uuid as never,
+      programUuid: PROGRAM,
+    }),
+  ).rejects.toThrow("Attachment not found.");
+});
+it("files on an installed component only for those who maintain its aircraft", async () => {
+  const { mechanicOnEngine, mechanicElsewhere, mechanic, reader } =
+    await fixture();
+  const upload = {
+    stockUuid: "engine",
+    programUuid: PROGRAM,
+    name: "log.pdf",
+    type: "application/pdf",
+    bytes: PDF,
+  };
+  await expect(
+    mechanicElsewhere.action(api.inventoryFiles.upload, upload),
+  ).rejects.toThrow(COMPONENT_AIRCRAFT_ACCESS_REQUIRED);
+  await expect(
+    reader.action(api.inventoryFiles.upload, upload),
+  ).rejects.toThrow(COMPONENT_AIRCRAFT_ACCESS_REQUIRED);
+  await mechanicOnEngine.action(api.inventoryFiles.upload, upload);
+  await mechanic.action(api.inventoryFiles.upload, {
+    ...upload,
+    name: "b.pdf",
+  });
 });

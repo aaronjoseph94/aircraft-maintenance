@@ -9,7 +9,9 @@
 import { describe, expect, it } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import {
+  COMPONENT_AIRCRAFT_ACCESS_REQUIRED,
   FILE_SIGNATURE_LENGTH,
+  INVENTORY_ACCESS_REQUIRED,
   MAX_ACTION_FILE_BYTES,
   assertFileContents,
   inventoryAttachmentAccess,
@@ -19,7 +21,8 @@ import {
   receiptItemUuids,
 } from "./inventoryAttachments";
 import { Rejection } from "./rejection";
-import type { Stock } from "./management";
+import { componentSchema, type Stock } from "./management";
+import type { Group, Snapshot } from "./model";
 
 describe("attachment contents", () => {
   const bytes = (...values: (number | string)[]) =>
@@ -195,39 +198,118 @@ describe("attachment access", () => {
     quantity: 4,
     minimum: 1,
   });
+  // An alternator, installed on `aircraftUuid` or held in stock when "".
+  const alternator = (aircraftUuid: string) =>
+    componentSchema.parse({
+      uuid: "alt",
+      version: 1,
+      programUuid: "demo-program",
+      kind: "component",
+      aircraftUuid,
+      componentType: "Appliance",
+      partNumber: "ALT-100",
+      serial: "SN-1",
+      manufacturer: "Acme",
+      notes: "",
+      trackTime: true,
+      trackCycles: false,
+      trackCalendar: false,
+      installed: !!aircraftUuid,
+      installedSeconds: 0,
+      installedCycles: 0,
+      timeSinceNew: 0,
+      timeSinceOverhaul: null,
+      timeSinceRepair: null,
+      cyclesSinceNew: 0,
+      serviceDaysBase: 0,
+    });
   function workspace() {
     const s = demoSnapshot();
     s.management = [oil("demo-program")];
     return s;
   }
-  const denied = Error(
-    "Inventory administrator access to this item is required.",
-  );
-  it("returns an item in the active program to its administrator", () => {
-    const s = workspace();
-    expect(inventoryAttachmentAccess(s, "oil").uuid).toBe("oil");
-    s.user = { ...s.user, isAdmin: false, groupIds: ["admins"] };
+  // The demo user as a non-administrator in one group of the home program.
+  function memberOf(s: Snapshot, patch: Partial<Group>) {
+    s.user = { ...s.user, isAdmin: false, groupIds: ["g"] };
     s.groups = [
       {
-        id: "admins",
-        name: "Administrators",
+        id: "g",
+        name: "Group",
         programUuid: "demo-program",
         aircraftIds: [],
         permissions: ["read"],
-        programAdmin: true,
+        ...patch,
       },
     ];
+    return s;
+  }
+  const inventoryDenied = Error(INVENTORY_ACCESS_REQUIRED);
+  const aircraftDenied = Error(COMPONENT_AIRCRAFT_ACCESS_REQUIRED);
+  const [first, second] = demoSnapshot().aircraft.map((a) => a.uuid);
+
+  it("returns an item in the active program to an administrator", () => {
+    const s = workspace();
+    expect(inventoryAttachmentAccess(s, "oil").uuid).toBe("oil");
+    memberOf(s, { programAdmin: true });
     expect(inventoryAttachmentAccess(s, "oil").uuid).toBe("oil");
   });
-  it("refuses a missing item, another program's item, and a non-administrator", () => {
+  it("returns a lot to a member with maintenance permission, on any aircraft list", () => {
+    for (const aircraftIds of [[], [first]]) {
+      const s = memberOf(workspace(), {
+        permissions: ["read", "maintenance"],
+        aircraftIds,
+      });
+      expect(inventoryAttachmentAccess(s, "oil").uuid).toBe("oil");
+    }
+  });
+  it("refuses a missing item, another program's item, and a member without maintenance permission, with one message", () => {
     const s = workspace();
     expect(() => inventoryAttachmentAccess(s, "missing")).toThrow(Rejection);
-    expect(() => inventoryAttachmentAccess(s, "missing")).toThrow(denied);
+    expect(() => inventoryAttachmentAccess(s, "missing")).toThrow(
+      inventoryDenied,
+    );
     s.management = [oil("other")];
-    expect(() => inventoryAttachmentAccess(s, "oil")).toThrow(denied);
-    const member = workspace();
-    member.user = member.members[1];
-    expect(() => inventoryAttachmentAccess(member, "oil")).toThrow(denied);
+    expect(() => inventoryAttachmentAccess(s, "oil")).toThrow(inventoryDenied);
+    const pilot = workspace();
+    pilot.user = pilot.members[1];
+    expect(() => inventoryAttachmentAccess(pilot, "oil")).toThrow(
+      inventoryDenied,
+    );
+    const reader = memberOf(workspace(), { permissions: ["read"] });
+    expect(() => inventoryAttachmentAccess(reader, "oil")).toThrow(
+      inventoryDenied,
+    );
+    // The maintenance permission is in another program: nothing here.
+    const elsewhere = memberOf(workspace(), {
+      permissions: ["read", "maintenance"],
+      programUuid: "other",
+    });
+    expect(() => inventoryAttachmentAccess(elsewhere, "oil")).toThrow(
+      inventoryDenied,
+    );
+  });
+  it("lets a mechanic manage the files of a component installed on their aircraft only", () => {
+    const mine = memberOf(workspace(), {
+      permissions: ["read", "maintenance"],
+      aircraftIds: [first],
+    });
+    mine.management = [alternator(first)];
+    expect(inventoryAttachmentAccess(mine, "alt").uuid).toBe("alt");
+    mine.management = [alternator(second)];
+    expect(() => inventoryAttachmentAccess(mine, "alt")).toThrow(Rejection);
+    expect(() => inventoryAttachmentAccess(mine, "alt")).toThrow(
+      aircraftDenied,
+    );
+  });
+  it("treats a component held in stock as inventory, not as an aircraft's record", () => {
+    const s = memberOf(workspace(), {
+      permissions: ["read", "maintenance"],
+      aircraftIds: [first],
+    });
+    s.management = [alternator("")];
+    expect(inventoryAttachmentAccess(s, "alt").uuid).toBe("alt");
+    s.groups[0].permissions = ["read"];
+    expect(() => inventoryAttachmentAccess(s, "alt")).toThrow(inventoryDenied);
   });
 });
 
