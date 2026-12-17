@@ -101,11 +101,22 @@ const maintenanceOn208: Group = {
   permissions: ["read", "maintenance"],
 };
 
+// Maintenance on every aircraft, but no program administration: the setup
+// wizard refuses this member, so the card must offer no chips.
+const mechanic: Group = {
+  id: "mechanic",
+  name: "Mechanics",
+  programUuid: PROGRAM,
+  aircraftIds: [],
+  permissions: ["read", "maintenance"],
+};
+
 /** Each actor of the rules: a view of one snapshot. */
 const actors = {
   system: (s: Snapshot) => s,
   programAdmin: (s: Snapshot) => asMember(s, programAdminGroup),
   maintenanceOn208: (s: Snapshot) => asMember(s, maintenanceOn208),
+  mechanic: (s: Snapshot) => asMember(s, mechanic),
   pilot: (s: Snapshot) => ({
     ...s,
     user: s.members.find((m) => m.id === "demo-pilot")!,
@@ -332,14 +343,16 @@ describe("FleetCard notes", () => {
   });
 
   it("lists the setup reasons for anyone else, with no chips", () => {
-    const html = card(actors.pilot(demo()), "demo-182");
-    expect(html).toContain(
-      '<p class="fleet-card-notes-title">Needs attention</p>',
-    );
-    expect(html).toContain("<li>Components missing</li>");
-    expect(html).toContain("<li>ADs not reviewed</li>");
-    expect(html).not.toContain("setup-chip");
-    expect(html).not.toContain("Finish setup");
+    for (const actor of [actors.pilot, actors.mechanic]) {
+      const html = card(actor(demo()), "demo-182");
+      expect(html).toContain(
+        '<p class="fleet-card-notes-title">Needs attention</p>',
+      );
+      expect(html).toContain("<li>Components missing</li>");
+      expect(html).toContain("<li>ADs not reviewed</li>");
+      expect(html).not.toContain("setup-chip");
+      expect(html).not.toContain("Finish setup");
+    }
   });
 
   it("shows no notes when nothing needs attention", () => {
