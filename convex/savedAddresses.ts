@@ -43,7 +43,8 @@ export const list = query({
       .take(MAX_SAVED_ADDRESSES);
     const records = await managementDocs(ctx, programUuid);
     // Parts requesters pick ship-to entries; inventory location contacts stay
-    // with program administrators, matching snapshot visibility of locations.
+    // with program administrators here, though members who manage the
+    // inventory now read each location's contact in their snapshot (ADR-0029).
     const admin = programPermission(s, "admin");
     return {
       entries: entries

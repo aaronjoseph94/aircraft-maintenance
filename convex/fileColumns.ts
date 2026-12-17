@@ -13,7 +13,7 @@
  * listing is never short before the backfill, only larger.
  */
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { decode } from "./collections";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -100,6 +100,23 @@ export async function inventoryFilesByItem(
     files(undefined),
   ]);
   return byRecord([...stored, ...unfilled], items, (f) => f.stockUuid);
+}
+
+/**
+ * Tells whether a stored file is also a purchase order's: the copy of a
+ * receipt's document that `poFiles.finish` files on each lot it brought in
+ * shares the order file's blob. Those copies are the order's files, which only
+ * administrators read (`managesReceiptCopies`).
+ *
+ * @param storageId - The inventory file's blob.
+ * @returns True when a purchase-order file holds the same blob.
+ */
+export async function isReceiptCopy(ctx: Ctx, storageId: Id<"_storage">) {
+  const order = await ctx.db
+    .query("poFiles")
+    .withIndex("storage", (q) => q.eq("storageId", storageId))
+    .first();
+  return order !== null;
 }
 
 /**

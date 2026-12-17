@@ -253,6 +253,29 @@ describe("pages equal historyPage on the caller's scoped snapshot", () => {
       );
   });
 
+  // ADR-0029: a member with maintenance permission works the inventory but
+  // does not read restock requests, which are purchasing. The request for
+  // stock is made old and cancelled so that the page, not the workspace, holds
+  // it.
+  it("pages the requests for stock to administrators only", async () => {
+    const stockUuid = await t.run(async (ctx) => {
+      for (const doc of await ctx.db.query("partsRequests").collect()) {
+        const r = JSON.parse(doc.payload);
+        if (r.aircraftUuid) continue;
+        const old = { ...r, cancelled: true, createdAt: OLD - 20 * DAY };
+        await ctx.db.replace(doc._id, encode("partsRequests", old));
+        return r.uuid as string;
+      }
+      throw new Error("The world has no request for stock.");
+    });
+    const stockRequests = async (role: Role) =>
+      (
+        await page(as(role), "partsRequests", { numItems: 100 })
+      ).records.partsRequests.filter((r) => r.uuid === stockUuid);
+    expect((await stockRequests("admin")).length).toBe(1);
+    expect(await stockRequests("mechanic")).toEqual([]);
+  });
+
   it("brings each older request's purchases and each older plan's flights", async () => {
     const requests = await page(as("mechanic"), "partsRequests", {
       numItems: 100,

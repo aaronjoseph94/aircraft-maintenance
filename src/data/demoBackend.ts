@@ -173,6 +173,7 @@ import { transferProgram } from "../domain/programTransfers";
 import {
   activeProgram,
   auditVisible,
+  managesReceiptCopies,
   programPermission,
   readsAccountWideAudit,
 } from "../domain/programs";
@@ -518,6 +519,9 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
         const file = s.inventoryAttachments?.find((f) => f.uuid === id);
         if (!file) throw new Error("Attachment not found.");
         inventoryAttachmentAccess(s, file.stockUuid);
+        // A receipt's document copied onto a lot is the order's file.
+        if (file.receiptCopy && !managesReceiptCopies(s))
+          throw new Error("Attachment not found.");
         s.inventoryAttachments = s.inventoryAttachments!.filter(
           (f) => f.uuid !== id,
         );
@@ -855,7 +859,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
         for (const stockUuid of receiptItemUuids(receipt))
           s.inventoryAttachments = [
             ...(s.inventoryAttachments ?? []),
-            { ...f, uuid: crypto.randomUUID(), stockUuid },
+            { ...f, uuid: crypto.randomUUID(), stockUuid, receiptCopy: true },
           ];
         for (const change of poAttachmentChanges(po, receipt, file))
           s.audit.unshift(auditEntry(s, change));

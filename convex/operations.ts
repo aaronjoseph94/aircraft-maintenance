@@ -50,7 +50,11 @@ import {
 } from "./windowedPurchasing";
 import { authorized, aircraftByUuid, member, activeIdentity } from "./access";
 import { aircraftFileList } from "./aircraftFiles";
-import { evidenceByCard, inventoryFilesByItem } from "./fileColumns";
+import {
+  evidenceByCard,
+  inventoryFilesByItem,
+  isReceiptCopy,
+} from "./fileColumns";
 import { faaCredentialStatus } from "./faaCredentials";
 import { scheduleUrgentAlerts } from "./urgentAlerts";
 import { latestVersion } from "./settingVersions";
@@ -73,7 +77,11 @@ import {
   saveDiscrepancyParts as applyDiscrepancyParts,
   requiredPartsSchema,
 } from "../src/domain/requiredParts";
-import { activeProgram, managesInventoryItem } from "../src/domain/programs";
+import {
+  activeProgram,
+  managesInventoryItem,
+  managesReceiptCopies,
+} from "../src/domain/programs";
 import { workspaceWindow } from "../src/domain/retention";
 import {
   isOwnerView,
@@ -613,16 +621,28 @@ async function inventoryAttachments(
       managesInventoryItem(snapshot, r),
   );
   const files = await inventoryFilesByItem(ctx, program, records);
-  return records.flatMap((stock) =>
-    (files.get(stock.uuid) ?? []).map((f) => ({
+  const kept = await Promise.all(
+    records.flatMap((stock) => files.get(stock.uuid) ?? []).map(keepFile),
+  );
+  return kept.flatMap((f) => (f ? [f] : []));
+
+  // A receipt's document copied onto a lot is the order's file: only those
+  // who manage receipt copies list it.
+  async function keepFile(f: Doc<"inventoryFiles">) {
+    if (
+      !managesReceiptCopies(snapshot) &&
+      (await isReceiptCopy(ctx, f.storageId))
+    )
+      return null;
+    return {
       uuid: f._id,
       stockUuid: f.stockUuid,
       name: f.name,
       type: f.type,
       size: f.size,
       uploadedAt: f.uploadedAt,
-    })),
-  );
+    };
+  }
 }
 
 // Each kept order's files, by order: the workspace holds only the window's

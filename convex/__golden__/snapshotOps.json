@@ -10,7 +10,7 @@
    "bytes": 4175788,
    "documents": 3267,
    "gets": 4,
-   "indexRanges": 264
+   "indexRanges": 274
   },
   "pilot": {
    "bytes": 4178363,
@@ -36,7 +36,7 @@
    "bytes": 4177537,
    "documents": 3267,
    "gets": 4,
-   "indexRanges": 264
+   "indexRanges": 274
   },
   "pilot": {
    "bytes": 4180112,

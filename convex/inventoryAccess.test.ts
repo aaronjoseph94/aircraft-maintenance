@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import { demoSnapshot } from "../src/data/demo";
 import { openFile } from "../tests/fixtures/fileLinks";
 import {
@@ -47,71 +48,141 @@ const PDF = new TextEncoder().encode("%PDF-1.4\n%%EOF").buffer;
 const SESSION_MS = 86_400_000;
 const ITEMS = ["lot", "on-206", "on-208", "shelf"] as const;
 // One lot per write, so the rows never depend on each other's order.
+const RECEIPT_LOT = "lot-receipt";
+const RECEIPT_NAME = "receipt.pdf";
 const WRITE_LOTS = ["edit", "receive", "issue", "adjust"] as const;
 
 type Client = ReturnType<ReturnType<typeof convexTest>["withIdentity"]>;
 
 async function seedWorld() {
   const t = convexTest(schema, modules);
-  const demo = demoSnapshot();
   const subjects = await t.run(async (ctx) => {
-    for (const uuid of [HOME, OTHER])
-      await ctx.db.insert("programs", { ...demo.programs![0], uuid });
-    for (const a of demo.aircraft.slice(0, 2))
-      await ctx.db.insert("aircraft", a);
-    const records = [
-      store(),
-      vendor(),
-      ...WRITE_LOTS.map((name) =>
-        lot({ uuid: `lot-${name}`, quantity: 5, minimum: 0 }),
-      ),
-      lot({ minimum: 0 }),
-      component("on-206", AIRCRAFT),
-      component("on-208", OTHER_AIRCRAFT),
-      component("shelf", ""),
-    ];
-    for (const r of records)
-      await ctx.db.insert("management", {
-        uuid: r.uuid,
-        kind: r.kind,
-        programUuid: r.programUuid,
-        payload: JSON.stringify(r),
-      });
-    for (const stockUuid of ITEMS)
-      await ctx.db.insert("inventoryFiles", {
-        stockUuid,
-        programUuid: HOME,
-        storageId: await ctx.storage.store(new Blob(["%PDF-1.4"])),
-        name: "invoice.pdf",
-        type: "application/pdf",
-        size: 8,
-        uploadedAt: Date.now(),
-      });
-    const accounts = {} as Record<Column, string>;
-    for (const column of COLUMNS) {
-      const spec = SPECS[column];
-      const groupIds: Id<"groups">[] = [];
-      if (spec.group)
-        groupIds.push(
-          await ctx.db.insert("groups", { name: column, ...spec.group }),
-        );
-      const user = await ctx.db.insert("users", {
-        name: column,
-        active: spec.active,
-        isAdmin: spec.isAdmin,
-        groupIds,
-      });
-      const session = await ctx.db.insert("authSessions", {
-        userId: user,
-        expirationTime: Date.now() + SESSION_MS,
-      });
-      accounts[column] = `${user}|${session}`;
-    }
-    return accounts;
+    await seedProgramsAndRecords(ctx);
+    await seedFiles(ctx);
+    await seedAuditRows(ctx);
+    return seedAccounts(ctx);
   });
   const as = (column: Column): Client =>
     t.withIdentity({ subject: subjects[column] });
   return { t, as };
+}
+
+async function seedProgramsAndRecords(ctx: MutationCtx) {
+  const demo = demoSnapshot();
+  for (const uuid of [HOME, OTHER])
+    await ctx.db.insert("programs", { ...demo.programs![0], uuid });
+  for (const a of demo.aircraft.slice(0, 2)) await ctx.db.insert("aircraft", a);
+  const records = [
+    store(),
+    vendor(),
+    ...WRITE_LOTS.map((name) =>
+      lot({ uuid: `lot-${name}`, quantity: 5, minimum: 0 }),
+    ),
+    lot({ minimum: 0 }),
+    lot({ uuid: RECEIPT_LOT, minimum: 0 }),
+    component("on-206", AIRCRAFT),
+    component("on-208", OTHER_AIRCRAFT),
+    component("shelf", ""),
+  ];
+  for (const r of records)
+    await ctx.db.insert("management", {
+      uuid: r.uuid,
+      kind: r.kind,
+      programUuid: r.programUuid,
+      payload: JSON.stringify(r),
+    });
+}
+
+// Rows the change log holds about the lots: a parts request's stock rows (their
+// reasons name the request and an administrator's free-text cancellation
+// reason), the receipt copy's, and a file on a component of the other aircraft.
+async function seedAuditRows(ctx: MutationCtx) {
+  const row = (action: string, entityUuid: string, reason: string) =>
+    ctx.db.insert("audit", {
+      programUuid: HOME,
+      uuid: crypto.randomUUID(),
+      actorId: "someone",
+      at: Date.now(),
+      action,
+      entityUuid,
+      reason,
+    });
+  await row("stock.issue", "lot", "Issued 1 for PR-00001");
+  await row(
+    "stock.release",
+    "lot",
+    "Released 1 from PR-00002: request cancelled (CANCEL-REASON-SECRET)",
+  );
+  await row(
+    "inventory.attachment",
+    RECEIPT_LOT,
+    `Receipt attachment from PO-00001`,
+  );
+  await row("inventory.attachment", "on-208", "Attachment uploaded");
+}
+
+// One file on each item, and on RECEIPT_LOT the copy of a purchase-order
+// receipt's document: it shares the order file's blob, as poFiles.finish
+// files it.
+async function seedFiles(ctx: MutationCtx) {
+  const file = (
+    stockUuid: string,
+    storageId: Id<"_storage">,
+    name: string,
+  ) => ({
+    stockUuid,
+    programUuid: HOME,
+    storageId,
+    name,
+    type: "application/pdf",
+    size: 8,
+    uploadedAt: Date.now(),
+  });
+  for (const stockUuid of ITEMS)
+    await ctx.db.insert(
+      "inventoryFiles",
+      file(
+        stockUuid,
+        await ctx.storage.store(new Blob(["%PDF-1.4"])),
+        "invoice.pdf",
+      ),
+    );
+  const blob = await ctx.storage.store(new Blob(["%PDF-1.4"]));
+  await ctx.db.insert("inventoryFiles", file(RECEIPT_LOT, blob, RECEIPT_NAME));
+  await ctx.db.insert("poFiles", {
+    poUuid: "po-of-the-receipt",
+    programUuid: HOME,
+    receiptUuid: "receipt",
+    storageId: blob,
+    name: RECEIPT_NAME,
+    type: "application/pdf",
+    size: 8,
+    uploadedAt: Date.now(),
+  });
+}
+
+async function seedAccounts(ctx: MutationCtx) {
+  const accounts = {} as Record<Column, string>;
+  for (const column of COLUMNS) {
+    const spec = SPECS[column];
+    const groupIds: Id<"groups">[] = [];
+    if (spec.group)
+      groupIds.push(
+        await ctx.db.insert("groups", { name: column, ...spec.group }),
+      );
+    const user = await ctx.db.insert("users", {
+      name: column,
+      active: spec.active,
+      isAdmin: spec.isAdmin,
+      groupIds,
+    });
+    const session = await ctx.db.insert("authSessions", {
+      userId: user,
+      expirationTime: Date.now() + SESSION_MS,
+    });
+    accounts[column] = `${user}|${session}`;
+  }
+  return accounts;
 }
 type World = Awaited<ReturnType<typeof seedWorld>>;
 
@@ -260,6 +331,15 @@ const WIDENED: Record<string, { run: Landed; allowed: readonly Column[] }> = {
     },
     allowed: MANAGERS,
   },
+  "create a stock lot with a unit cost": {
+    run: creates({
+      ...lot(),
+      uuid: "new-costed-lot",
+      cost: 12.5,
+      locationUuid: "store",
+    }),
+    allowed: MANAGERS,
+  },
   "create a location": {
     run: creates({ ...store(), uuid: "new-store" }),
     allowed: MANAGERS,
@@ -330,6 +410,26 @@ const expiringItem = (program: string) => ({
   version: 0,
 });
 
+const snapshotHas =
+  (
+    find: (
+      view: NonNullable<Awaited<ReturnType<typeof snapshotOf>>>,
+    ) => boolean,
+  ): Landed =>
+  async (world, column) => {
+    const view = await snapshotOf(world, column);
+    return !!view && find(view);
+  };
+
+const receiptFileId = (world: World) =>
+  world.t.run(async (ctx) => {
+    const files = await ctx.db
+      .query("inventoryFiles")
+      .withIndex("stock", (q) => q.eq("stockUuid", RECEIPT_LOT))
+      .collect();
+    return files[0]._id;
+  });
+
 /** Rows that stay with administrators whatever else changes (ADR-0029). */
 const KEPT: Record<string, { run: Landed; allowed: readonly Column[] }> = {
   "write a purchase order": {
@@ -371,6 +471,72 @@ const KEPT: Record<string, { run: Landed; allowed: readonly Column[] }> = {
     ),
     allowed: ADMINS,
   },
+  "change a stock lot's unit cost": {
+    run: async (world, column) => {
+      await execute(world, column, {
+        action: "record.save",
+        record: { ...lot({ uuid: "lot-edit" }), cost: 9 },
+      });
+      return (await managed(world, "lot-edit")).cost === 9;
+    },
+    allowed: ADMINS,
+  },
+  "list a receipt document filed on a lot": {
+    run: snapshotHas((v) =>
+      (v.inventoryAttachments ?? []).some((f) => f.name === RECEIPT_NAME),
+    ),
+    allowed: ADMINS,
+  },
+  "open a receipt document filed on a lot": {
+    run: async (world, column) => {
+      try {
+        return !!(await openFile(
+          world.as(column),
+          { kind: "inventoryFile", id: await receiptFileId(world) },
+          programOf(column),
+        ));
+      } catch {
+        // A refused account is the answer "no link".
+        return false;
+      }
+    },
+    allowed: ADMINS,
+  },
+  "remove a receipt document filed on a lot": {
+    run: async (world, column) => {
+      const id = await receiptFileId(world);
+      await settle(
+        world.as(column).mutation(api.inventoryFiles.remove, {
+          id,
+          programUuid: programOf(column),
+        }),
+      );
+      return (await world.t.run((ctx) => ctx.db.get(id))) === null;
+    },
+    allowed: ADMINS,
+  },
+  "see the change-log rows of a receipt document and of a parts request's stock changes":
+    {
+      run: snapshotHas((v) =>
+        v.audit.some(
+          (a) =>
+            a.reason?.startsWith("Receipt attachment from") ||
+            a.action === "stock.issue" ||
+            a.action === "stock.release",
+        ),
+      ),
+      allowed: ADMINS,
+    },
+  "see the change-log row of a file on a component of an aircraft they cannot manage":
+    {
+      run: snapshotHas((v) =>
+        v.audit.some(
+          (a) =>
+            a.action === "inventory.attachment" && a.entityUuid === "on-208",
+        ),
+      ),
+      allowed: [...ADMINS, "maintenance, every aircraft"],
+    },
   "save an address": {
     run: stores("savedAddresses", (client, programUuid) =>
       client.mutation(api.savedAddresses.save, {
@@ -503,4 +669,106 @@ describe("what the server snapshot holds for each kind of person", () => {
     ).toEqual([]);
     expect(view.inventoryAttachments).toEqual([]);
   });
+});
+
+// A draft purchase order with one file of its own, and an expiring date, put
+// there by an administrator: the targets of the purchasing sites below.
+async function seedPurchasing(world: World) {
+  const admin = world.as("system administrator");
+  const draft = purchaseDraft();
+  const at = (payload: object) => ({
+    programUuid: HOME,
+    payload: JSON.stringify(payload),
+  });
+  await admin.mutation(
+    api.purchaseOrders.execute,
+    at({ kind: "save", requestUuid: crypto.randomUUID(), drafts: [draft] }),
+  );
+  await admin.action(api.poFiles.upload, {
+    poUuid: draft.uuid,
+    programUuid: HOME,
+    name: "quote.pdf",
+    type: "application/pdf",
+    bytes: PDF,
+  });
+  await admin.mutation(
+    api.expiringItems.save,
+    at({
+      action: "save",
+      requestUuid: crypto.randomUUID(),
+      item: expiringItem(HOME),
+    }),
+  );
+  return draft.uuid;
+}
+
+const poFile = (world: World, name: string) =>
+  world.t.run(async (ctx) =>
+    (await ctx.db.query("poFiles").collect()).find((f) => f.name === name),
+  );
+
+type Seeded = { world: World; poUuid: string };
+const PURCHASING: Record<
+  string,
+  (seeded: Seeded, column: Column) => Promise<boolean>
+> = {
+  "list a purchase order's files": async ({ world, poUuid }, column) => {
+    try {
+      await world.as(column).query(api.purchaseOrders.files, {
+        poUuid,
+        programUuid: programOf(column),
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  "upload a purchase order's file": async ({ world, poUuid }, column) => {
+    await settle(
+      world.as(column).action(api.poFiles.upload, {
+        poUuid,
+        programUuid: programOf(column),
+        name: "extra.pdf",
+        type: "application/pdf",
+        bytes: PDF,
+      }),
+    );
+    return !!(await poFile(world, "extra.pdf"));
+  },
+  "remove a purchase order's file": async ({ world }, column) => {
+    const file = (await poFile(world, "quote.pdf"))!;
+    await settle(
+      world.as(column).mutation(api.poFiles.remove, {
+        id: file._id,
+        programUuid: programOf(column),
+      }),
+    );
+    return !(await poFile(world, "quote.pdf"));
+  },
+  "open a purchase order's file": async ({ world }, column) => {
+    const file = (await poFile(world, "quote.pdf"))!;
+    try {
+      return !!(await openFile(
+        world.as(column),
+        { kind: "poFile", id: file._id },
+        programOf(column),
+      ));
+    } catch {
+      // A refused account is the answer "no link".
+      return false;
+    }
+  },
+  "see an expiring date in the snapshot": async ({ world }, column) =>
+    ((await snapshotOf(world, column))?.expiringItems ?? []).length > 0,
+};
+
+describe("purchasing files and expiring dates stay administrator-only on the server", () => {
+  for (const [row, run] of Object.entries(PURCHASING))
+    it.each(COLUMNS)(`${row}: %s`, async (column) => {
+      const world = await seedWorld();
+      const poUuid = await seedPurchasing(world);
+      expect(await run({ world, poUuid }, column)).toBe(
+        ADMINS.includes(column),
+      );
+    });
 });

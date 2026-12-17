@@ -1160,13 +1160,19 @@ describe("a member of B with no group", () => {
 // empty and every write is refused, with the answers B's administrator gets,
 // and no row or file changes. The cases above run for an administrator, whose
 // refusals come from other checks first, so the inventory has its own list.
-describe("a member of B with maintenance permission", () => {
+describe.each([
+  { label: "a member of B with maintenance permission", readsA: false },
+  {
+    label: "a member of B with maintenance permission who also reads A",
+    readsA: true,
+  },
+])("$label", ({ readsA }) => {
   let world: Awaited<ReturnType<typeof seedWorld>>;
   let before: Dump;
   let theirs: InventoryOfA;
 
   beforeAll(async () => {
-    world = await seedWorld(false, "maintenance");
+    world = await seedWorld(readsA, "maintenance");
     theirs = await world.t.run(readInventoryOfA);
     before = await dumpDatabase(world.t);
   });
@@ -1286,10 +1292,14 @@ describe("a member of B with maintenance permission", () => {
     { returned: [null] },
   );
 
+  // A member who reads A may know A exists, as in the cases above.
+  const namesOf = (a: InventoryOfA) =>
+    readsA ? a.names.filter((name) => name !== PROGRAM_A) : a.names;
+
   it.each(CASES_OF_INVENTORY)("%s", async (_name, call, expected) => {
     const outcome = await settle(call(theirs));
     expect(outcome).toEqual(expected);
-    expect(findNames(outcome, theirs.names)).toEqual([]);
+    expect(findNames(outcome, namesOf(theirs))).toEqual([]);
   });
 
   it("answers a move on A's lot as it answers one on a lot that never existed", async () => {
@@ -1316,7 +1326,7 @@ describe("a member of B with maintenance permission", () => {
     expect(view.activeProgramUuid).toBe(PROGRAM_B);
     expect(view.management).toEqual([]);
     expect(view.inventoryAttachments).toEqual([]);
-    expect(findNames({ returned: text }, theirs.names)).toEqual([]);
+    expect(findNames({ returned: text }, namesOf(theirs))).toEqual([]);
   });
 
   it("changes, adds and deletes no row or file", async () => {
@@ -1337,6 +1347,29 @@ interface InventoryOfA {
 
 // A's own rows, plus a vendor the sample program does not seed.
 async function readInventoryOfA(ctx: MutationCtx): Promise<InventoryOfA> {
+  const vendor = await insertVendorOfA(ctx);
+  const rows = (await ctx.db.query("management").collect())
+    .filter((r) => r.programUuid === PROGRAM_A)
+    .map(parsePayload);
+  const ofKind = (kind: string) => rows.find((r) => r.kind === kind)!;
+  const component = rows.find(
+    (r) => r.kind === "component" && "installed" in r && r.installed,
+  )!;
+  const stock = ofKind("stock");
+  const location = ofKind("location");
+  return {
+    stock,
+    location,
+    vendor: vendor as Payload,
+    component,
+    file: await fileOfA(ctx, stock.uuid),
+    componentFile: await fileOfA(ctx, component.uuid),
+    names: [stock.uuid, location.uuid, vendor.uuid, component.uuid, PROGRAM_A],
+  };
+}
+
+// The sample program seeds no vendor.
+async function insertVendorOfA(ctx: MutationCtx) {
   const vendor = {
     uuid: crypto.randomUUID(),
     version: 1,
@@ -1354,40 +1387,24 @@ async function readInventoryOfA(ctx: MutationCtx): Promise<InventoryOfA> {
     programUuid: PROGRAM_A,
     payload: JSON.stringify(vendor),
   });
-  const rows = (await ctx.db.query("management").collect())
-    .filter((r) => r.programUuid === PROGRAM_A)
-    .map(parsePayload);
-  const ofKind = (kind: string) => rows.find((r) => r.kind === kind)!;
-  const component = rows.find(
-    (r) => r.kind === "component" && "installed" in r && r.installed,
-  )!;
+  return vendor;
+}
+
+// A's file on an item: the one the sample holds, or a new one.
+async function fileOfA(ctx: MutationCtx, uuid: string) {
   const files = await ctx.db.query("inventoryFiles").collect();
-  const fileOf = async (uuid: string) => {
-    const found = files.find((f) => f.stockUuid === uuid);
-    if (found) return found;
-    const storageId = await storePdf(ctx);
-    const id = await ctx.db.insert("inventoryFiles", {
-      stockUuid: uuid,
-      programUuid: PROGRAM_A,
-      storageId,
-      name: "a.pdf",
-      type: PDF_TYPE,
-      size: PDF.length,
-      uploadedAt: Date.now(),
-    });
-    return (await ctx.db.get(id))!;
-  };
-  const stock = ofKind("stock");
-  const location = ofKind("location");
-  return {
-    stock,
-    location,
-    vendor: vendor as Payload,
-    component,
-    file: await fileOf(stock.uuid),
-    componentFile: await fileOf(component.uuid),
-    names: [stock.uuid, location.uuid, vendor.uuid, component.uuid, PROGRAM_A],
-  };
+  const found = files.find((f) => f.stockUuid === uuid);
+  if (found) return found;
+  const id = await ctx.db.insert("inventoryFiles", {
+    stockUuid: uuid,
+    programUuid: PROGRAM_A,
+    storageId: await storePdf(ctx),
+    name: "a.pdf",
+    type: PDF_TYPE,
+    size: PDF.length,
+    uploadedAt: Date.now(),
+  });
+  return (await ctx.db.get(id))!;
 }
 
 function findNames(outcome: Outcome | { returned: string }, names: string[]) {

@@ -23,7 +23,7 @@ import {
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { checkContext, managementDocs } from "./programContext";
-import { insertInventoryFile } from "./fileColumns";
+import { insertInventoryFile, isReceiptCopy } from "./fileColumns";
 import { audit } from "./access";
 import { exposeRejections } from "./userErrors";
 import { recordSchema } from "../src/domain/management";
@@ -33,7 +33,11 @@ import {
   assertFileContents,
   ATTACHMENT_FILE_TYPES,
 } from "../src/domain/inventoryAttachments";
-import { activeProgram, recordProgram } from "../src/domain/programs";
+import {
+  activeProgram,
+  managesReceiptCopies,
+  recordProgram,
+} from "../src/domain/programs";
 import { Rejection } from "../src/domain/rejection";
 import type { ProgramContext } from "./runCommand";
 
@@ -152,6 +156,13 @@ export const remove = mutation({
     // One refusal for a file that is gone or out of the caller's sight, so an
     // id never tells that another program's item exists.
     if (!file || !owner) throw new ConvexError("Attachment not found.");
+    // A receipt's document copied onto a lot is the order's file: members who
+    // only manage the inventory meet the same refusal as for a gone file.
+    if (
+      !managesReceiptCopies(state) &&
+      (await isReceiptCopy(ctx, file.storageId))
+    )
+      throw new ConvexError("Attachment not found.");
     await ctx.db.delete(file._id);
     await deleteBlobIfUnused(ctx, file.storageId);
     await audit(

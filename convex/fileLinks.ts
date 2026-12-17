@@ -17,11 +17,13 @@ import { mutation, type MutationCtx } from "./_generated/server";
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { context } from "./programContext";
 import { decode } from "./collections";
+import { isReceiptCopy } from "./fileColumns";
 import { issueFileLink } from "./fileTokens";
 import { can, type Snapshot } from "../src/domain/model";
 import {
   activeProgram,
   managesInventoryItem,
+  managesReceiptCopies,
   programPermission,
   scopedSnapshot,
 } from "../src/domain/programs";
@@ -230,7 +232,14 @@ async function resolveInventoryFile(
       (r.kind === "stock" || r.kind === "component") &&
       managesInventoryItem(kept, r),
   );
-  return filed ? file : null;
+  if (!filed) return null;
+  // A receipt's document copied onto a lot is the order's file.
+  if (
+    !managesReceiptCopies(state) &&
+    (await isReceiptCopy(ctx, file.storageId))
+  )
+    return null;
+  return file;
 }
 
 // A workspace reader of the manual's aircraft; owners have no library.
