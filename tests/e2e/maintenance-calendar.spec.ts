@@ -10,7 +10,7 @@
  * today; its two 100-hour inspections have no flights to project from. The
  * spec adds a calendar inspection last done two years ago, so it is overdue.
  */
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { openScreen } from "../fixtures/shell";
 
 const PHONE = { width: 390, height: 844 };
