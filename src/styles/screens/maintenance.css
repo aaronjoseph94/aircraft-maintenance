@@ -384,7 +384,18 @@ table.mx-insp-table {
   padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--surface2) 55%, transparent);
+  background: var(
+    --row-inset-bg,
+    color-mix(in srgb, var(--surface2) 55%, transparent)
+  );
+}
+/* The panel is the row's inset, so its small table adds no wash of its own
+ * while the row is hovered. Set on the cells as well as the lines: a hovered
+ * line outranks a rule on its own row (rows.css), but a cell's own value
+ * beats what it would inherit from that row. */
+.mx-insp-parts .parts-table :is(tr, td) {
+  --row-fill: transparent;
+  --row-on: 0;
 }
 .mx-insp-parts .parts-table {
   width: 100%;

@@ -151,8 +151,12 @@ describe("a personal access token", () => {
     ).rejects.toThrow(SESSION_REFUSAL);
     await expireSession("pilot");
     await expect(createToken(world, "pilot")).rejects.toThrow(SESSION_REFUSAL);
-    await world.t.run((ctx) => ctx.db.patch(idOf("board"), { active: false }));
-    await expect(createToken(world, "board")).rejects.toThrow(SESSION_REFUSAL);
+    await world.t.run((ctx) =>
+      ctx.db.patch(idOf("retiredBoard"), { active: false }),
+    );
+    await expect(createToken(world, "retiredBoard")).rejects.toThrow(
+      SESSION_REFUSAL,
+    );
     expect(await tokenRows()).toEqual([]);
   });
 
@@ -161,15 +165,15 @@ describe("a personal access token", () => {
       "pilot",
       "untracked",
       "owner",
-      "board",
+      "retiredBoard",
       "managerA",
     ] as const)
       await createToken(world, role, role);
     expect((await tokenRows()).map((row) => row.name).sort()).toEqual([
-      "board",
       "managerA",
       "owner",
       "pilot",
+      "retiredBoard",
       "untracked",
     ]);
   });
@@ -547,11 +551,13 @@ describe("admitting a request", () => {
 
   it("refuses a revoked token, and a disabled account's unrevoked one", async () => {
     const pilot = await createToken(world, "pilot");
-    const board = await createToken(world, "board");
+    const retiredBoard = await createToken(world, "retiredBoard");
     const [pilotRow] = await tokenRows();
     await revoke("pilot", pilotRow._id);
-    await world.t.run((ctx) => ctx.db.patch(idOf("board"), { active: false }));
-    for (const { token } of [pilot, board])
+    await world.t.run((ctx) =>
+      ctx.db.patch(idOf("retiredBoard"), { active: false }),
+    );
+    for (const { token } of [pilot, retiredBoard])
       expect(await admit((await hashMcpToken(token))!)).toEqual({
         ok: false,
         refusal: "unauthorized",

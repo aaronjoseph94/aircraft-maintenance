@@ -5,8 +5,8 @@
  *   snapshot query (convex/operations.ts), the purchase-order and license-copy
  *   listings, and src/domain's scoping.
  * Dependencies: convex/values, ./_generated, ./programContext, ./collections,
- *   ./fileTokens, src/domain (model, programs, ownerView, boardView,
- *   aircraftFiles, fileLinks).
+ *   ./fileTokens, src/domain (model, programs, ownerView, aircraftFiles,
+ *   fileLinks).
  *
  * A storage URL opens its file for anyone, for good, so the snapshot carries
  * none; screens ask here when they show
@@ -25,12 +25,10 @@ import {
   scopedSnapshot,
 } from "../src/domain/programs";
 import { isOwnerView, ownerPortalAircraft } from "../src/domain/ownerView";
-import { isBoardView } from "../src/domain/boardView";
 import { isCurrentAircraftFile } from "../src/domain/aircraftFiles";
 import {
   FILE_KINDS,
   MAX_FILE_LINKS,
-  NO_FILES_IN_BOARD_VIEW,
   type FileLink,
   type FileRef,
 } from "../src/domain/fileLinks";
@@ -43,8 +41,7 @@ const PDF = "application/pdf";
 /**
  * Issues links to the stored files the caller's snapshot lists. Workspace
  * members get what their scoped snapshot shows; owners get their aircraft's
- * photo and current Form 337 copies, as the owner portal lists them; a
- * member who is only on a board, whose view holds no file, is refused.
+ * photo and current Form 337 copies, as the owner portal lists them.
  * Writes nothing.
  *
  * @param programUuid - The caller's active Flight Program.
@@ -54,8 +51,9 @@ const PDF = "application/pdf";
  *   refusal reveals nothing).
  * @throws {Error} "An active account and session are required."
  * @throws {ConvexError} "Ask for at most 50 files at a time."; "Flight
- *   Program changed. Reopen the form in the correct program."; "Files are
- *   not available in the board view."
+ *   Program changed. Reopen the form in the correct program." for a member
+ *   who has no Flight Program, a member whose only groups are retired board
+ *   groups (ADR-0026) included.
  */
 export const links = mutation({
   args: {
@@ -87,7 +85,7 @@ export const links = mutation({
 interface Reader {
   state: Snapshot;
   scoped: Snapshot;
-  /** An owner portal, or one joined with a board view. */
+  /** An owner portal. */
   owner: boolean;
 }
 
@@ -112,10 +110,11 @@ async function readerOf(ctx: MutationCtx, programUuid?: string) {
     throw new ConvexError(
       "Flight Program changed. Reopen the form in the correct program.",
     );
-  const owner = isOwnerView(state);
-  if (isBoardView(state) && !owner)
-    throw new ConvexError(NO_FILES_IN_BOARD_VIEW);
-  return { state, scoped: scopedSnapshot(state), owner };
+  return {
+    state,
+    scoped: scopedSnapshot(state),
+    owner: isOwnerView(state),
+  };
 }
 
 async function linkTo(

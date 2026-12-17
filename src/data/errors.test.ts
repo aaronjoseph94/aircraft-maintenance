@@ -80,7 +80,7 @@ describe("errorText", () => {
     "Failed to fetch dynamically imported module: https://app.test/assets/recordsPackage-Cd9q.js",
     "error loading dynamically imported module: https://app.test/assets/paperCheckReport-a1.js",
     "Importing a module script failed.",
-    "Unable to preload CSS for /assets/Board-x.css",
+    "Unable to preload CSS for /assets/Settings-x.css",
   ])("explains a module the browser could not load: %s", (message) => {
     const failure = new TypeError(message);
     expect(errorText(failure, "Unable to export.")).toBe(

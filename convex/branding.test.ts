@@ -30,7 +30,7 @@ const NOT_ADMINS = [
   "tech",
   "manager",
   "owner",
-  "board",
+  "retiredBoard",
 ] as const;
 const PLUM = { kind: "accent", accent: "plum" };
 

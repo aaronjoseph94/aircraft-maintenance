@@ -80,6 +80,23 @@ describe("hasNoGroup", () => {
     const stale = member("stale", { groupIds: ["deleted"] });
     expect(hasNoGroup(stale, GROUPS)).toBe(true);
   });
+
+  // ADR-0026: a retired board group reaches nothing, so its only member still
+  // needs a group.
+  it("is true for an account whose only group is a retired board group", () => {
+    const retired = group("retired", {
+      name: "Board (read-only)",
+      board: true,
+      permissions: ["read"],
+    });
+    const holder = member("holder", { groupIds: ["retired"] });
+    expect(hasNoGroup(holder, [...GROUPS, retired])).toBe(true);
+    const both = member("both", { groupIds: ["retired", "pilots"] });
+    expect(hasNoGroup(both, [...GROUPS, retired])).toBe(false);
+    expect(
+      filterPeople([holder], [retired], { filter: "nogroup", query: "" }),
+    ).toEqual([holder]);
+  });
 });
 
 describe("filterPeople", () => {

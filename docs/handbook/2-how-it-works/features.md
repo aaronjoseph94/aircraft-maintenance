@@ -67,12 +67,11 @@ Every feature, one line each. A feature's name links to its page in the user gui
 | [Reading aids](../../wiki/Home.md#words-you-will-see)                                    | Larger text, term tips, glossary                                                                                  | [Reading aids](../../reading-aids.md)                                                                        |
 | [Ask AI](../../wiki/Ask-AI.md)                                                           | Search the records on the device; with a provider key, ask a question: read only, never saved                     | [ADR-0024](../../adr/0024-ask-ai-sends-questions-to-an-outside-provider.md)                                  |
 
-## Owners and board
+## Owners
 
-| Feature                                                    | What it does                                      | Rules                                                   |
-| ---------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------- |
-| [Owner portal](../../wiki/Owner-and-Board.md#owner-portal) | Read-only status records for the owner's aircraft | [Flight Program access](../../flight-program-access.md) |
-| [Board view](../../wiki/Owner-and-Board.md#board-view)     | Read-only fleet summary with a meeting PDF        | [Board view](../../board-view.md)                       |
+| Feature                                    | What it does                                      | Rules                                                   |
+| ------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------- |
+| [Owner portal](../../wiki/Owner-Portal.md) | Read-only status records for the owner's aircraft | [Flight Program access](../../flight-program-access.md) |
 
 ## Behind the scenes
 

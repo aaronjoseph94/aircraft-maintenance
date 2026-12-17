@@ -14,6 +14,8 @@ import {
   ACCENT_PALETTES,
   contrastRatio,
   hueSaturation,
+  ROW_HOVER_MAX_CONTRAST,
+  ROW_HOVER_MIN_CONTRAST,
   type DarkAccentPalette,
   type LightAccentPalette,
 } from "./accentPalettes";
@@ -128,6 +130,13 @@ describe.each(ACCENT_PRESETS)("the %s preset", (id) => {
     const p = ACCENT_PALETTES[id].light;
     for (const ink of [p.blueInk, ...INKS.light])
       expect(contrastRatio(ink, p.rowHoverBg)).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+
+  it("keeps the hovered row within 1.045:1 of the card, and visible", () => {
+    const card = declared(":root")["--surface"];
+    const ratio = contrastRatio(ACCENT_PALETTES[id].light.rowHoverBg, card);
+    expect(ratio).toBeLessThanOrEqual(ROW_HOVER_MAX_CONTRAST);
+    expect(ratio).toBeGreaterThan(ROW_HOVER_MIN_CONTRAST);
   });
 
   it("reads as no status: hue 200–330° or saturation under 20%", () => {

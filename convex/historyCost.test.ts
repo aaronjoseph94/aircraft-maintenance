@@ -43,7 +43,7 @@ const modules = import.meta.glob([
 ]);
 const SEEDED_AT = Date.UTC(2026, 10, 3, 12);
 const YEARS = [1, 2, 3] as const;
-const ROLES = ["admin", "pilot", "owner", "board"] as const;
+const ROLES = ["admin", "pilot", "owner"] as const;
 // Three databases of up to about 22,000 rows each on a shared machine.
 const SEED_TIMEOUT_MS = 180_000;
 const FLAT = 1.1;

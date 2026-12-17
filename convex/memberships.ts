@@ -2,7 +2,8 @@
  * Responsibility: Keeps the memberships index of (user, group, program) rows in
  *   step with users.groupIds, and reads a program's accounts from it.
  * Layer: Server. Convex helpers and one internal mutation; no public function.
- * Dependencies: convex/values, convex/_generated (server, api, dataModel).
+ * Dependencies: convex/values, convex/_generated (server, api, dataModel),
+ *   src/domain/model (readsProgram).
  *
  * users.groupIds stays the source of truth for authorization. The index exists
  * only to find a program's users without scanning every account, so every
@@ -16,6 +17,7 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import { readsProgram } from "../src/domain/model";
 
 const BACKFILL_BATCH = 100;
 
@@ -99,6 +101,35 @@ export async function programUsers(
       [...new Set(rows.map((r) => r.userId))].map((id) => ctx.db.get(id)),
     )
   ).filter((u): u is Doc<"users"> => u !== null);
+}
+
+/**
+ * Lists the active accounts that hold a group reading a Flight Program. A
+ * retired board group does not count (ADR-0026): its holders can be neither
+ * emailed nor served, so they are not people working in the program.
+ *
+ * @param ctx - Query or mutation context.
+ * @param programUuid - The program.
+ * @returns Each active account once.
+ */
+export async function activeReadersOf(
+  ctx: QueryCtx | MutationCtx,
+  programUuid: string,
+): Promise<Doc<"users">[]> {
+  const rows = await ctx.db
+    .query("memberships")
+    .withIndex("program", (q) => q.eq("programUuid", programUuid))
+    .collect();
+  const groupIds = [...new Set(rows.map((r) => r.groupId))];
+  const groups = await Promise.all(groupIds.map((id) => ctx.db.get(id)));
+  const reads = new Set(
+    groups.flatMap((g) => (g && readsProgram(g) ? [g._id] : [])),
+  );
+  const reading = new Set(
+    rows.filter((r) => reads.has(r.groupId)).map((r) => r.userId),
+  );
+  const users = await Promise.all([...reading].map((id) => ctx.db.get(id)));
+  return users.filter((u): u is Doc<"users"> => !!u?.active);
 }
 
 /**

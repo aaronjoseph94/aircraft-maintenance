@@ -4,7 +4,7 @@
  *   counts on Alerts and Sync center.
  * Layer: UI. Hooks and data shared by the shell's menus; no markup.
  * Dependencies: @phosphor-icons/react, src/data (store, pendingEntries),
- *   src/domain (navigation, ownerView, boardView, model), ./Alerts, ./design.
+ *   src/domain (navigation), ./Alerts, ./design.
  */
 import {
   Airplane,
@@ -28,7 +28,6 @@ import {
   ListChecks,
   MapPin,
   Package,
-  Presentation,
   Receipt,
   Scan,
   ShieldCheck,
@@ -41,15 +40,12 @@ import {
 } from "@phosphor-icons/react";
 import { ownEntries } from "../data/pendingEntries";
 import { useWorkspace } from "../data/store";
-import { isBoardView } from "../domain/boardView";
-import type { Snapshot } from "../domain/model";
 import {
   MENU_SCREENS,
   menuGroups,
   menuPaths,
   type MenuSection,
 } from "../domain/navigation";
-import { isOwnerView } from "../domain/ownerView";
 import { useUnreadAlertCount } from "./Alerts";
 import type { IconType } from "./design";
 
@@ -103,7 +99,6 @@ const SCREEN_ICONS: Record<string, IconType> = {
   "/alerts": Bell,
   "/admin": Users,
   "/costs": CurrencyCircleDollar,
-  "/board": Presentation,
   "/glossary": BookOpenText,
   "/settings": GearSix,
 };
@@ -191,15 +186,4 @@ export function useCounts(): (path: string) => number {
  */
 export function countLabel(count: number): string {
   return count > MAX_NAV_COUNT ? `${MAX_NAV_COUNT}+` : String(count);
-}
-
-/**
- * Tells whether the person reads only their one view (an owner or a board
- * member): no settings, alerts, certifications or flight logging, whose
- * calls the server refuses anyway.
- *
- * @param s - The snapshot, with the user and their groups.
- */
-export function isReducedView(s: Snapshot): boolean {
-  return isOwnerView(s) || isBoardView(s);
 }

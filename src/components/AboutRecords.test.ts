@@ -5,7 +5,7 @@
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/AboutRecords.tsx, react-dom/server, src/data
  *   (demo, demoHistory, demoSettings), src/domain (legalTexts, model,
- *   organization).
+ *   organization), tests/fixtures/retiredBoardGroups.ts.
  */
 // @vitest-environment node
 import { createElement } from "react";
@@ -17,6 +17,10 @@ import { appendDemoSetting } from "../data/demoSettings";
 import { legalTextPayloadSchema } from "../domain/legalTexts";
 import type { Snapshot } from "../domain/model";
 import { organizationSchema } from "../domain/organization";
+import {
+  RETIRED_BOARD_MEMBER_ID,
+  withRetiredBoardMember,
+} from "../../tests/fixtures/retiredBoardGroups";
 import { AboutRecords } from "./AboutRecords";
 
 const workspace = vi.hoisted(() => ({ snapshot: null as unknown }));
@@ -54,13 +58,13 @@ const USER_IDS = {
   admin: "demo-admin",
   pilot: "demo-pilot",
   owner: "demo-owner",
-  board: "demo-board",
+  retiredBoard: RETIRED_BOARD_MEMBER_ID,
 };
 
 // Each view as the demo serves it, through the same window and profile the
-// browser receives, so a field the owner or board whitelist drops shows here.
+// browser receives, so a field the owner whitelist drops shows here.
 function viewOf(
-  role: DemoRole | "pilot",
+  role: DemoRole | "pilot" | "retiredBoard",
   saved = true,
   publish: (full: Snapshot) => void = () => {},
 ): Snapshot {
@@ -74,6 +78,8 @@ function viewOf(
       payload: SKYLINE,
       action: "organization.updated",
     });
+  if (role === "retiredBoard")
+    return demoWorkspaceView(withRetiredBoardMember(full));
   if (role !== "pilot") return demoWorkspaceView(withDemoRole(full, role));
   // The demo has no pilot sign-in, so the pilot is signed in the way
   // withDemoRole signs in the administrator: the seed's member as the user.
@@ -119,7 +125,7 @@ describe("AboutRecords", () => {
   });
 
   it("shows every view the organization's line and postal address, never its contact", () => {
-    for (const role of ["admin", "pilot", "owner", "board"] as const) {
+    for (const role of ["admin", "pilot", "owner", "retiredBoard"] as const) {
       const s = viewOf(role);
       expect(s.user.id).toBe(USER_IDS[role]);
       const html = render(s);
@@ -136,7 +142,7 @@ describe("AboutRecords", () => {
   });
 
   it("lists each legal text's version and date for every view, or says it is not published", () => {
-    for (const role of ["admin", "pilot", "owner", "board"] as const) {
+    for (const role of ["admin", "pilot", "owner", "retiredBoard"] as const) {
       const html = render(viewOf(role, true, publishPrivacy));
       expect(html).toMatch(/<h2[^>]*>Privacy and terms<\/h2>/);
       expect(html).toMatch(

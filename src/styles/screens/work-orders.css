@@ -993,7 +993,7 @@ ul.job-card-summary-list .job-card-status-error {
 }
 @media (hover: hover) and (pointer: fine) {
   .ds-dialog.work-order-modal .work-order-task-summary:hover {
-    background: var(--selected);
+    background: var(--row-hover-bg);
   }
 }
 @media print {

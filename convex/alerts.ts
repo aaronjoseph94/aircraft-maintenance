@@ -61,6 +61,7 @@ import { adSchema } from "../src/domain/airworthiness";
 import { expiringItemSchema } from "../src/domain/expiringItems";
 import { faaMonitorSchema } from "../src/domain/faa";
 import { recordSchema } from "../src/domain/management";
+import { readsProgram } from "../src/domain/model";
 import { activeProgram, scopedSnapshot } from "../src/domain/programs";
 import { earliestLocalDate } from "../src/domain/aircraftStatus";
 import {
@@ -520,10 +521,10 @@ const channelOf = (row: Doc<"alertDeliveries">): DeliveryChannel =>
   row.channel ?? "digest";
 
 /**
- * Who a scope's alerts may reach: a program's active members with a group in
- * it (via the memberships index; groupIds stays authoritative), or every
- * active system administrator for {@link SYSTEM_SCOPE}, whatever their
- * groups.
+ * Who a scope's alerts may reach: a program's active members with a group
+ * that reads it (a retired board group does not count; via the memberships
+ * index; groupIds stays authoritative), or every active system administrator
+ * for {@link SYSTEM_SCOPE}, whatever their groups.
  *
  * @param scope - A Flight Program, or {@link SYSTEM_SCOPE}.
  * @returns The scope, its groups (every group for the system scope, so each
@@ -541,7 +542,9 @@ export async function alertAudience(ctx: QueryCtx, scope: string) {
     };
   }
   const groups = await programGroups(ctx, scope);
-  const groupIds = new Set(groups.map((g) => g.id));
+  // A retired board group does not subscribe anyone to the program's alerts
+  // (ADR-0026), a system administrator included.
+  const groupIds = new Set(groups.filter(readsProgram).map((g) => g.id));
   const users = (await programUsers(ctx, scope)).filter(
     (u) => u.active && (u.groupIds ?? []).some((id) => groupIds.has(id)),
   );

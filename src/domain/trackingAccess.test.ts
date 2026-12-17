@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins who may see flight tracking: the See flight tracking
  *   permission, the switch, what each snapshot carries of it, which
- *   aircraft All aircraft lists, and that owner and board views carry none.
+ *   aircraft All aircraft lists, and that the owner view and a retired board
+ *   group (ADR-0026) carry none.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/trackingAccess.ts, ./programs, ./model (types),
  *   ./tracking, src/data/demo.ts (seed).
@@ -19,6 +20,10 @@ import {
   trackingShown,
 } from "./trackingAccess";
 import type { TrackingPosition, TrackingStatus } from "./trackingTypes";
+import {
+  RETIRED_BOARD_KINDS,
+  retiredBoardFields,
+} from "../../tests/fixtures/retiredBoardGroups";
 
 const AIRCRAFT = "demo-206";
 
@@ -131,23 +136,38 @@ describe("scopeTracking", () => {
       ).toBeUndefined();
   });
 
-  it("leaves tracking out of the owner portal and the board view", () => {
-    for (const role of ["owner", "board"] as const) {
-      const s = withDemoRole(demoSnapshot(), role);
-      const groups = s.groups.map((g) =>
-        s.user.groupIds.includes(g.id)
-          ? { ...g, permissions: tracker.permissions }
-          : g,
-      );
-      const view = scopedSnapshot({
-        ...s,
-        groups,
-        tracking: { status: status(), positions: [position(AIRCRAFT)] },
-      });
-      expect(view.aircraft.length).toBeGreaterThan(0);
-      expect(view.tracking).toBeUndefined();
-    }
+  it("leaves tracking out of the owner portal", () => {
+    const s = withDemoRole(demoSnapshot(), "owner");
+    const groups = s.groups.map((g) =>
+      s.user.groupIds.includes(g.id)
+        ? { ...g, permissions: tracker.permissions }
+        : g,
+    );
+    const view = scopedSnapshot({
+      ...s,
+      groups,
+      tracking: { status: status(), positions: [position(AIRCRAFT)] },
+    });
+    expect(view.aircraft.length).toBeGreaterThan(0);
+    expect(view.tracking).toBeUndefined();
   });
+
+  it.each(RETIRED_BOARD_KINDS)(
+    "gives a member whose only group is the retired board group %s no aircraft and no tracking",
+    (kind) => {
+      const program = demoSnapshot().aircraft[0].programUuid!;
+      const own = retiredBoardFields(kind, program, AIRCRAFT);
+      const s = pilot({
+        ...own,
+        permissions: [...new Set([...own.permissions, "tracking" as const])],
+      });
+      const a = { uuid: AIRCRAFT, programUuid: program };
+      expect(canSeeTracking(s, AIRCRAFT)).toBe(false);
+      expect(fleetAircraftVisible(s, a)).toBe(false);
+      expect(scopedSnapshot(s).aircraft).toEqual([]);
+      expect(scopedSnapshot(s).tracking).toBeUndefined();
+    },
+  );
 });
 
 describe("fleetAircraftVisible", () => {
@@ -195,7 +215,7 @@ describe("fleetAircraftVisible", () => {
     ).toBe(true);
   });
 
-  it("does not count owner or board groups, nor an inactive user", () => {
+  it("does not count owner or retired board groups, nor an inactive user", () => {
     const program = demoSnapshot().aircraft[0].programUuid;
     const a = { uuid: AIRCRAFT, programUuid: program };
     expect(fleetAircraftVisible(pilot({ ...tracker, owner: true }), a)).toBe(

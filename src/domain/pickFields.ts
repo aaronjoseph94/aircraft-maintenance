@@ -1,6 +1,6 @@
 /**
  * Responsibility: Copies the fields of a record named in a list, the step the
- *   reduced views (board view, owner portal) build their whitelists from.
+ *   owner portal builds its whitelists from.
  * Layer: Domain. Pure function; no I/O, no React.
  * Dependencies: none.
  */

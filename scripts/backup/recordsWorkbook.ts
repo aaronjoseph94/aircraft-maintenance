@@ -85,6 +85,8 @@ import {
 import type { ManagedRecord, Stock } from "../../src/domain/management";
 import {
   hours,
+  readsProgram,
+  RETIRED_BOARD_LABEL,
   totalSeconds,
   type Aircraft,
   type AuditEntry,
@@ -1603,7 +1605,9 @@ function personRow(
           .localeCompare(names.program(b.programUuid)) ||
         a.name.localeCompare(b.name),
     );
-  const programs = own.map((g) => names.program(g.programUuid));
+  const programs = own
+    .filter(readsProgram)
+    .map((g) => names.program(g.programUuid));
   return {
     cells: [
       m.name,
@@ -1617,6 +1621,10 @@ function personRow(
 }
 
 function groupText(g: Group, aircraft: Aircraft[], names: Namer) {
+  // A stored board group grants nothing (ADR-0026), so the report must not
+  // list the permissions or aircraft it still stores.
+  if (g.board)
+    return `${names.program(g.programUuid) || "No Flight Program"}: ${g.name} · ${RETIRED_BOARD_LABEL}`;
   const permissions = g.permissions.map((p) => PERMISSION_LABELS[p] ?? p);
   return (
     `${names.program(g.programUuid) || "No Flight Program"}: ${g.name}` +

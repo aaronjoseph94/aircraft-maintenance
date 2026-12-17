@@ -5,13 +5,18 @@
  *   line; and that it never names a map.
  * Layer: Test. Vitest suite over server-rendered markup; never shipped.
  * Dependencies: src/components/FlightTracking.tsx, react-dom/server,
- *   src/data/demo.ts (seed), src/domain (model, trackingTypes: types).
+ *   src/data/demo.ts (seed), src/domain (model, trackingTypes: types),
+ *   tests/fixtures/retiredBoardGroups.ts.
  */
 // @vitest-environment node
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot, withDemoRole } from "../data/demo";
+import {
+  RETIRED_BOARD_KINDS,
+  withRetiredBoardMember,
+} from "../../tests/fixtures/retiredBoardGroups";
 import type { Aircraft, Permission, Snapshot } from "../domain/model";
 import type { TrackingPosition } from "../domain/trackingTypes";
 import { FlightTracking } from "./FlightTracking";
@@ -82,13 +87,22 @@ describe("for who may not track", () => {
     expect(html).not.toContain(s.aircraft[0].registration);
   });
 
-  it("refuses it to owner and board members", () => {
-    for (const role of ["owner", "board"] as const) {
-      const html = render(withDemoRole(trackingOn(), role));
+  it("refuses it to owner members", () => {
+    const html = render(withDemoRole(trackingOn(), "owner"));
+    expect(html).toContain("Flight tracking access required");
+    expect(html).not.toContain("Refresh positions");
+  });
+
+  // B2 stores administrator rights and every permission, which a retired
+  // board group must not honour.
+  it.each(RETIRED_BOARD_KINDS)(
+    "refuses it to a member whose only group is the retired board group %s",
+    (kind) => {
+      const html = render(withRetiredBoardMember(trackingOn(), kind));
       expect(html).toContain("Flight tracking access required");
       expect(html).not.toContain("Refresh positions");
-    }
-  });
+    },
+  );
 });
 
 describe("while tracking is off", () => {

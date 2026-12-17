@@ -26,7 +26,7 @@ const ROLES = [
   "tech",
   "manager",
   "owner",
-  "board",
+  "retiredBoard",
 ] as const;
 const REASON = "Base moved to Texas";
 

@@ -28,13 +28,13 @@ bar), or under **All sections** on a phone. It needs a connection.
 Change your password under **Settings** → **My account** → **Change password**.
 It needs your current password and a connection, and signs your other devices
 out. A name or email, or a forgotten password, is for a system administrator;
-there is no self-service reset. Owners and board members have no Settings page,
+there is no self-service reset. Owners have no Settings page,
 so they ask an administrator for all three.
 
 **Is there a test version I can try?**
 **Explore the local demo** on the sign-in page, where offered, opens fictional
-aircraft stored only in your browser. **Preview owner portal** and **Preview
-board view** show those views.
+aircraft stored only in your browser. **Preview owner portal** shows the
+owner's view.
 
 ## Flying
 

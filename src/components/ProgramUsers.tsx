@@ -13,13 +13,19 @@
  */
 import { AdminOverview } from "./AdminOverview";
 import { AircraftAccessTable } from "./AdminAircraftAccess";
-import { GroupCards } from "./AdminGroupCards";
+import { DeletionAnnouncer, GroupCards } from "./AdminGroupCards";
 import { PeopleTable, PeopleToolbar, usePeopleView } from "./AdminPeople";
 import { CertificateApprovals } from "./CertificateApprovals";
 import { Link } from "@tanstack/react-router";
 import { GroupForm, OwnAdministrationWarning } from "./PermissionGroupForm";
 import { AircraftForm } from "./Fleet";
-import type { Group, Member, Aircraft, Snapshot } from "../domain/model";
+import {
+  RETIRED_BOARD_LABEL,
+  type Group,
+  type Member,
+  type Aircraft,
+  type Snapshot,
+} from "../domain/model";
 import type { PeopleFilter } from "../domain/adminOverview";
 import { useId, useState, type ReactNode } from "react";
 import {
@@ -119,6 +125,7 @@ export function ProgramUsers() {
   const props = { roster: programRoster(s!), enabled, dialogs };
   return (
     <div className="adm-page">
+      <DeletionAnnouncer />
       <AdministrationHeader {...props} />
       <ConnectionNotices enabled={enabled} demo={demo} />
       <AdminOverview
@@ -648,11 +655,17 @@ function GroupChoices({
             defaultChecked={checked?.includes(g.id)}
           />
           {g.name}
-          {g.programAdmin ? " (Flight Program administrator)" : ""}
-          {g.owner ? " (Aircraft owner, read-only)" : ""}
-          {g.board ? " (Board, read-only)" : ""}
+          {groupNote(g)}
         </label>
       ))}
     </>
   );
+}
+
+// A retired board group grants nothing whatever else it stores (ADR-0026), so
+// its note stands alone and never names a role it does not give.
+function groupNote(g: Group): string {
+  if (g.board) return ` (${RETIRED_BOARD_LABEL})`;
+  const admin = g.programAdmin ? " (Flight Program administrator)" : "";
+  return admin + (g.owner ? " (Aircraft owner, read-only)" : "");
 }

@@ -4,15 +4,22 @@
  *   it is drawn on, white text and the focus ring on the header band, a dark
  *   value for every colour, no brown, orange or cream in the light, dark
  *   or printed palette tokens (translucent ones as painted on the page), and
- *   a browser bar that matches the band.
+ *   a browser bar that matches the band, and a hovered row that stays within
+ *   the hover limits of the card.
  * Layer: Test. Vitest suite; reads the stylesheets and the page, never writes.
  * Dependencies: src/styles/tokens.css, src/components/planning.css (print
- *   palette), index.html, node:fs, node:path.
+ *   palette), src/styles/screens/work-orders.css (task line hover),
+ *   index.html, src/domain/accentPalettes.ts (hover limits), node:fs,
+ *   node:path.
  */
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+  ROW_HOVER_MAX_CONTRAST,
+  ROW_HOVER_MIN_CONTRAST,
+} from "../domain/accentPalettes";
 
 type Palette = Map<string, string>;
 type Pair = [front: string, back: string];
@@ -197,6 +204,34 @@ describe.each(THEMES)("the %s palette", (_name, palette) => {
       ([dot]) => palette === dark || dot !== LIGHT_DOT_EXEMPT,
     );
     expect(below(palette, pairs, UI_MIN_CONTRAST)).toEqual([]);
+  });
+});
+
+describe.each([
+  ["light", light],
+  ["dark", dark],
+])("the %s row hover", (_theme, palette) => {
+  it("stays within 1.045:1 of the card and above 1.02:1", () => {
+    const ratio = contrast(
+      colour(palette, "row-hover-bg"),
+      colour(palette, "surface"),
+    );
+    expect(ratio).toBeLessThanOrEqual(ROW_HOVER_MAX_CONTRAST);
+    expect(ratio).toBeGreaterThan(ROW_HOVER_MIN_CONTRAST);
+  });
+});
+
+describe("a work order's task line", () => {
+  it("hovers with the row wash, not the selected-option wash", () => {
+    const sheet = readFileSync(
+      join(REPO_ROOT, "src/styles/screens/work-orders.css"),
+      "utf8",
+    );
+    const rule = sheet.match(
+      /work-order-task-summary:hover\s*\{([^}]*)\}/,
+    )?.[1];
+    expect(rule).toBeDefined();
+    expect(rule).toMatch(/background:\s*var\(--row-hover-bg\)/);
   });
 });
 
