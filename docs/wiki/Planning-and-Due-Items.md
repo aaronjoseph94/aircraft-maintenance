@@ -69,7 +69,15 @@ falls due.
 | Usage limit with no history | **Due by hours, no date**, beside the month (under it when narrower) |
 
 Use the previous and next month buttons, **Today**, and the aircraft filter.
-On a phone the month becomes a list by day. Each item opens its own screen.
+On a phone the month becomes a list by day, with every item shown. Each item
+opens its own screen.
+
+A day in the month shows its first item. When a day has more, a **+N more**
+button under it, such as **+3 more**, opens the rest in a panel over the
+month, as wide as the day. Every item stays one press away, and the weeks do
+not change height. Press the button again, press **Esc** or press elsewhere
+to close the panel; scrolling the page, changing the month or changing the
+aircraft closes it too.
 
 ## Maintenance outlook
 

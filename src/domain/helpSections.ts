@@ -1630,7 +1630,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Planning-and-Due-Items.md",
     heading: "Maintenance calendar",
     anchor: "maintenance-calendar",
-    text: "A month of inspections, component requirements and AD actions on the day each falls due.\nItem · Shown on\nCalendar limit · Its due date\nUsage limit · The date projected from recent flights\nItem due soon · Its date, marked Due soon\nOverdue item · Today, marked Overdue\nUsage limit with no history · Due by hours, no date, beside the month (under it when narrower)\nUse the previous and next month buttons, Today, and the aircraft filter. On a phone the month becomes a list by day. Each item opens its own screen.",
+    text: "A month of inspections, component requirements and AD actions on the day each falls due.\nItem · Shown on\nCalendar limit · Its due date\nUsage limit · The date projected from recent flights\nItem due soon · Its date, marked Due soon\nOverdue item · Today, marked Overdue\nUsage limit with no history · Due by hours, no date, beside the month (under it when narrower)\nUse the previous and next month buttons, Today, and the aircraft filter. On a phone the month becomes a list by day, with every item shown. Each item opens its own screen.\nA day in the month shows its first item. When a day has more, a +N more button under it, such as +3 more, opens the rest in a panel over the month, as wide as the day. Every item stays one press away, and the weeks do not change height. Press the button again, press Esc or press elsewhere to close the panel; scrolling the page, changing the month or changing the aircraft closes it too.",
   },
   {
     page: "Planning and due items",
