@@ -58,7 +58,7 @@ import {
   inspectionSource,
   type InspectionLook,
 } from "./InspectionRowCells";
-import { programPermission } from "../domain/programs";
+import { managesInventory } from "../domain/programs";
 import { ataChapterSchema } from "../domain/ata";
 import { AtaChapterField } from "./AtaChapterField";
 import {
@@ -249,7 +249,7 @@ function InspectionPartsRequest({ screen }: { screen: InspectionScreen }) {
 }
 
 /**
- * The inventory screen for Flight Program administrators: stock and stored
+ * The inventory screen for those who manage the inventory: stock and stored
  * components with shelf life, reorder and planned needs, storage locations,
  * and the dialogs to create, move and attach files to them. A link to one
  * item (`?item=`) opens it.
@@ -264,10 +264,11 @@ export function Inventory() {
   const { s, writable, execute } = useManagement();
   const view = useInventoryView();
   const link = useLinkedItem(s, view, files);
-  if (!programPermission(s, "admin"))
+  if (!managesInventory(s))
     return (
-      <EmptyState title="Administrator access required">
-        Inventory belongs to the active Flight Program.
+      <EmptyState title="Maintenance access required">
+        Members with maintenance permission manage the inventory of the active
+        Flight Program.
       </EmptyState>
     );
   const stock = inventoryStock(s);
@@ -1642,7 +1643,7 @@ function useLinkedItem(s: Snapshot, view: View, files: Files) {
     if (
       !linkedRecord ||
       openedLink.current === linked.item ||
-      !programPermission(s, "admin")
+      !managesInventory(s)
     )
       return;
     openedLink.current = linked.item;

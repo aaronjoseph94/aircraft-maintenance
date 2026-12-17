@@ -307,12 +307,25 @@ describe("AppShell", () => {
     expect(panels).toMatch(/menu-link-name"[^>]*>Flight log<\/span><\/span>/);
   });
 
-  it("keeps inventory and purchasing links for program administrators", () => {
-    expect(names(renderPanels(asUser("admin")))).toContain("Inventory");
+  it("keeps purchasing, costs and administration links for program administrators", () => {
+    const admin = names(renderPanels(asUser("admin")));
+    for (const link of ["Inventory", "Vendors", "Purchase orders", "Costs"])
+      expect(admin).toContain(link);
     const shown = names(renderPanels(asUser("mechanic")));
     expect(shown).toContain("Work orders");
-    for (const link of ["Inventory", "Purchase orders", "Vendors", "Costs"])
+    for (const link of ["Purchase orders", "Costs"])
       expect(shown).not.toContain(link);
+  });
+
+  it("gives members with maintenance permission the Inventory and Vendors links, and no one else", () => {
+    const mechanic = names(renderPanels(asUser("mechanic")));
+    expect(mechanic).toContain("Inventory");
+    expect(mechanic).toContain("Vendors");
+    for (const role of ["pilot", "owner", "retiredBoard", "noGroup"] as const) {
+      const shown = names(renderPanels(asUser(role)));
+      expect(shown).not.toContain("Inventory");
+      expect(shown).not.toContain("Vendors");
+    }
   });
 
   it("shows pilots only pilot navigation, and owners only the overview, with the Glossary for both", () => {

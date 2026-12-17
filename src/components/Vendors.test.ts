@@ -1,7 +1,8 @@
 /**
- * Responsibility: Pins new vendor records, who sees the Vendors screen, and
- *   when the vendor picker offers to add a name. Adding and editing need a
- *   browser: tests/e2e/vendors.spec.ts covers them.
+ * Responsibility: Pins new vendor records, who sees the Vendors screen and
+ *   what it offers each of them, and when the vendor picker offers to add a
+ *   name. Adding and editing need a browser: tests/e2e/vendors.spec.ts
+ *   covers them.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Vendors.tsx, src/data/demo.ts (demoSnapshot),
  *   react-dom/server.
@@ -12,7 +13,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import type { Vendor } from "../domain/management";
-import type { Snapshot } from "../domain/model";
+import type { Permission, Snapshot } from "../domain/model";
 import { VendorPicker, Vendors, newVendor } from "./Vendors";
 
 const workspace = { snapshot: null as Snapshot | null, online: true };
@@ -55,10 +56,44 @@ describe("newVendor", () => {
 describe("Vendors", () => {
   const render = () => renderToStaticMarkup(createElement(Vendors));
 
-  it("is for program administrators only", () => {
+  // A demo snapshot read by a non-administrator whose one group has `permissions`.
+  const memberWith = (permissions: Permission[], programAdmin = false) => {
     const base = demoSnapshot();
-    workspace.snapshot = { ...base, user: { ...base.user, isAdmin: false } };
-    expect(render()).toContain("Inventory administrator access required");
+    const group = {
+      id: "g",
+      name: "Group",
+      programUuid: "demo-program",
+      aircraftIds: [],
+      permissions,
+      programAdmin,
+    };
+    return {
+      ...base,
+      groups: [group],
+      management: [acme],
+      user: { ...base.user, isAdmin: false, groupIds: ["g"] },
+    };
+  };
+
+  it("is for members who manage the inventory only", () => {
+    workspace.snapshot = memberWith(["read", "flight"]);
+    expect(render()).toContain("Maintenance access required");
+    expect(render()).not.toContain("Acme Aero");
+    workspace.snapshot = memberWith(["read"]);
+    expect(render()).toContain("Maintenance access required");
+  });
+
+  it("shows a member with maintenance permission the vendors, without purchasing", () => {
+    workspace.snapshot = memberWith(["read", "maintenance"]);
+    const html = render();
+    expect(html).toContain("Acme Aero");
+    expect(html).not.toContain("Maintenance access required");
+    // Orders and the purchase-order and settings links are administrators'.
+    expect(html).not.toContain(">Orders<");
+    expect(html).not.toContain("Link Aircraft Spruce in Settings");
+    workspace.snapshot = memberWith(["read"], true);
+    expect(render()).toContain(">Orders<");
+    expect(render()).toContain("Link Aircraft Spruce in Settings");
   });
 
   // The workspace keeps only open and recent orders (H5), so a count would

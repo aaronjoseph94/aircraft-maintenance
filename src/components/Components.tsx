@@ -51,7 +51,11 @@ import {
 } from "./Manuals";
 import { LinkedTaskCards } from "./TaskCards";
 import { AddToWorkOrder } from "./WorkOrders";
-import { programPermission } from "../domain/programs";
+import {
+  managesInventory,
+  managesInventoryItem,
+  programPermission,
+} from "../domain/programs";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   can,
@@ -1118,7 +1122,7 @@ function ComponentFields({
       ) : (
         <OpeningBaseline form={form} verified={!!defaults} />
       )}
-      {!record && programPermission(form.s, "admin") && (
+      {!record && managesInventory(form.s) && (
         <AttachmentSection files={form.files} onChange={form.setFiles} />
       )}
       <IncomingTagFields record={record} />
@@ -2972,19 +2976,19 @@ function ComponentDetails({
 }) {
   const { s, writable } = screen;
   const editable = canMaintain(s, c);
-  const admin = programPermission(s, "admin");
+  const filing = managesInventoryItem(s, c);
   return (
     <div className="mx-comp-details">
-      {(editable || admin) && (
+      {(editable || filing) && (
         <DetailToolbar
           c={c}
           screen={screen}
           editable={editable}
-          admin={admin}
+          manages={filing}
         />
       )}
       <ComponentFacts s={s} c={c} />
-      {admin && <InventoryAttachments stockUuid={c.uuid} />}
+      {filing && <InventoryAttachments stockUuid={c.uuid} />}
       <Requirements
         due={screen.due}
         c={c}
@@ -3035,19 +3039,19 @@ function DetailToolbar({
   c,
   screen,
   editable,
-  admin,
+  manages,
 }: {
   c: Component;
   screen: ComponentsScreen;
   editable: boolean;
-  admin: boolean;
+  manages: boolean;
 }) {
   const disabled = !screen.writable;
   return (
     <div className="mx-comp-toolbar">
       <div className="mx-comp-toolbar-group">
         {editable && <DetailModeButtons c={c} screen={screen} />}
-        {admin && <InventoryPrintButtons item={c} />}
+        {manages && <InventoryPrintButtons item={c} />}
       </div>
       {editable && (
         <button

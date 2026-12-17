@@ -4,13 +4,13 @@
  * Layer: UI. Reads attachments from the workspace snapshot; uploads and
  *   deletions go through the workspace backend.
  * Dependencies: react, src/data/store.ts (useWorkspace),
- *   src/domain/programs.ts (programPermission),
+ *   src/domain/programs.ts (managesInventoryItem),
  *   src/domain/inventoryAttachments.ts, src/components/FileLink.tsx,
  *   src/components/ui.tsx, @phosphor-icons/react, ./inventoryAttachments.css.
  */
 import { useState, type MouseEvent } from "react";
 import { useWorkspace } from "../data/store";
-import { programPermission } from "../domain/programs";
+import { managesInventoryItem, type InventoryItem } from "../domain/programs";
 import {
   validateInventoryFile,
   type InventoryAttachment,
@@ -89,8 +89,8 @@ export function InventoryFilePicker({
 }
 
 /**
- * An inventory item's attachments, with upload and delete for program
- * administrators while connected.
+ * An inventory item's attachments, with upload and delete for those who
+ * manage the item (`managesInventoryItem`) while connected.
  *
  * @param props.stockUuid - The inventory item.
  * @param props.initialFiles - Files already picked for upload.
@@ -108,7 +108,11 @@ export function InventoryAttachments({
   const files = (snapshot?.inventoryAttachments ?? []).filter(
     (f) => f.stockUuid === stockUuid,
   );
-  const admin = !!snapshot && programPermission(snapshot, "admin");
+  const item = snapshot?.management?.find(
+    (r): r is InventoryItem =>
+      (r.kind === "stock" || r.kind === "component") && r.uuid === stockUuid,
+  );
+  const manages = !!snapshot && !!item && managesInventoryItem(snapshot, item);
   const live = online && connected;
   return (
     <section aria-label="Inventory attachments" className="inv-attachments">
@@ -124,12 +128,12 @@ export function InventoryAttachments({
       <AttachmentList
         files={files}
         onDelete={
-          admin && live
+          manages && live
             ? (uuid) => backend!.removeInventoryFile(uuid)
             : undefined
         }
       />
-      {admin && <UploadForm uploads={uploads} disabled={!live} />}
+      {manages && <UploadForm uploads={uploads} disabled={!live} />}
       {uploads.message && <p role="status">{uploads.message}</p>}
     </section>
   );

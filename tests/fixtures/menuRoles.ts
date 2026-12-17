@@ -58,6 +58,22 @@ const ADMIN_WORKSPACE = [
   "/glossary",
   "/settings",
 ];
+// Whoever manages the inventory (maintenance permission) also reaches
+// Inventory and Vendors (ADR-0029), but not purchasing, costs or Administration.
+const MECHANIC_WORKSPACE = [
+  ...WORKSPACE_START,
+  "/inventory",
+  "/programs",
+  "/aircraft",
+  "/vendors",
+  "/saved-addresses",
+  "/manuals",
+  "/sync",
+  "/history",
+  "/alerts",
+  "/glossary",
+  "/settings",
+];
 const ADMIN_IN_OWNER_VIEW = ["/", "/admin", "/costs", "/glossary"];
 
 /**
@@ -69,7 +85,7 @@ const ADMIN_IN_OWNER_VIEW = ["/", "/admin", "/costs", "/glossary"];
 export const REACHABLE_SCREENS = {
   systemAdmin: ADMIN_WORKSPACE,
   programAdmin: ADMIN_WORKSPACE,
-  mechanic: MEMBER_WORKSPACE,
+  mechanic: MECHANIC_WORKSPACE,
   readOnly: MEMBER_WORKSPACE,
   noGroup: MEMBER_WORKSPACE,
   pilot: [

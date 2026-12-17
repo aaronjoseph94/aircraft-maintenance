@@ -11,6 +11,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
+import type { Permission } from "../domain/model";
 import {
   InventoryAttachments,
   InventoryFilePicker,
@@ -24,6 +25,22 @@ vi.mock("../data/store", () => {
 });
 beforeEach(() => {
   workspace.snapshot = demoSnapshot();
+  workspace.snapshot.management = [
+    {
+      uuid: "S1",
+      version: 1,
+      programUuid: "demo-program",
+      kind: "stock",
+      partNumber: "OIL",
+      description: "Oil",
+      category: "supply",
+      condition: "new",
+      locationUuid: "store",
+      quantity: 1,
+      minimum: 0,
+      alternates: "",
+    },
+  ];
   workspace.snapshot.inventoryAttachments = [
     {
       uuid: "A1",
@@ -52,12 +69,41 @@ describe("InventoryAttachments", () => {
     expect(html).not.toContain(NOTICE);
   });
 
+  // The demo user as a non-administrator in one group of the program.
+  const memberWith = (permissions: Permission[]) => {
+    workspace.snapshot.user = {
+      ...workspace.snapshot.user,
+      isAdmin: false,
+      groupIds: ["g"],
+    };
+    workspace.snapshot.groups = [
+      {
+        id: "g",
+        name: "Group",
+        programUuid: "demo-program",
+        aircraftIds: [],
+        permissions,
+      },
+    ];
+  };
+
+  it("lets a member with maintenance permission upload and delete a lot's files", () => {
+    memberWith(["read", "maintenance"]);
+    const html = render();
+    expect(html).toContain("Upload attachment");
+    expect(html).toContain("Delete");
+  });
+
   it("offers neither to other users", () => {
     workspace.snapshot.user.isAdmin = false;
     workspace.snapshot.groups = [];
     const html = render();
     expect(html).not.toContain("Upload attachment");
     expect(html).not.toContain("Delete");
+    memberWith(["read", "flight"]);
+    const reader = render();
+    expect(reader).not.toContain("Upload attachment");
+    expect(reader).not.toContain("Delete");
   });
 
   it("notes the need to reconnect and withholds delete offline", () => {

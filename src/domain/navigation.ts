@@ -9,7 +9,7 @@
  * a person reads, and each screen checks its own access.
  */
 import type { Snapshot } from "./model";
-import { programPermission } from "./programs";
+import { managesInventory, programPermission } from "./programs";
 import { isPilotView, pilotNavigation } from "./pilotView";
 import { isOwnerView } from "./ownerView";
 import { trackingScreenShown } from "./trackingAccess";
@@ -54,6 +54,8 @@ export interface MenuScreen {
   section: MenuSection;
   /** Shown only to Flight Program administrators. */
   adminOnly?: boolean;
+  /** Shown to whoever manages the inventory (`managesInventory`). */
+  inventory?: boolean;
 }
 
 /** A named column of a menu group, listing its screens' paths in order. */
@@ -164,7 +166,7 @@ export const MENU_SCREENS: readonly MenuScreen[] = [
     path: "/inventory",
     label: "Inventory",
     section: "maintain",
-    adminOnly: true,
+    inventory: true,
   },
   { path: "/programs", label: "Flight Programs", section: "manage" },
   { path: "/aircraft", label: "Aircraft", section: "manage" },
@@ -174,7 +176,7 @@ export const MENU_SCREENS: readonly MenuScreen[] = [
     section: "manage",
     adminOnly: true,
   },
-  { path: "/vendors", label: "Vendors", section: "manage", adminOnly: true },
+  { path: "/vendors", label: "Vendors", section: "manage", inventory: true },
   { path: "/saved-addresses", label: "Saved addresses", section: "manage" },
   { path: "/manuals", label: "Reference library", section: "manage" },
   { path: "/sync", label: "Sync center", section: "manage" },
@@ -198,7 +200,8 @@ export const MENU_SCREENS: readonly MenuScreen[] = [
  * The screens the signed-in user's menu shows in the active Flight Program.
  * Owners see only Overview. Pilots see only pilot navigation, and
  * administrator screens need program administration (Administration and
- * Costs even in an owner view). Flight tracking shows only while
+ * Costs even in an owner view); Inventory and Vendors need
+ * `managesInventory`, which maintenance permission gives. Flight tracking shows only while
  * `trackingScreenShown` allows it. Everyone gets the Glossary, and everyone
  * but owners gets Settings.
  *
@@ -208,6 +211,7 @@ export const MENU_SCREENS: readonly MenuScreen[] = [
 export function menuPaths(s: Snapshot): string[] {
   const role: MenuRole = {
     admin: programPermission(s, "admin"),
+    inventory: managesInventory(s),
     pilot: isPilotView(s),
     owner: isOwnerView(s),
     tracking: trackingScreenShown(s),
@@ -236,6 +240,7 @@ export function menuGroups(paths: readonly string[]): MenuGroup[] {
 
 interface MenuRole {
   admin: boolean;
+  inventory: boolean;
   pilot: boolean;
   owner: boolean;
   tracking: boolean;
@@ -248,6 +253,7 @@ function shownTo(screen: MenuScreen, role: MenuRole): boolean {
   if (MANAGEMENT_PATHS.has(path)) return role.admin;
   if (path === TRACKING_PATH && !role.tracking) return false;
   if (screen.adminOnly && !role.admin) return false;
+  if (screen.inventory && !role.inventory) return false;
   if (role.owner) return path === OVERVIEW_PATH;
   return !role.pilot || pilotNavigation.has(path);
 }

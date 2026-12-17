@@ -25,7 +25,7 @@ import { ConvexError } from "convex/values";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { withoutMeterReading } from "../../tests/fixtures/dueFleet";
 import { demoSnapshot } from "../data/demo";
-import type { Inspection, Snapshot } from "../domain/model";
+import type { Inspection, Permission, Snapshot } from "../domain/model";
 import type { Location, Stock } from "../domain/management";
 import { Inspections, Inventory } from "./Management";
 
@@ -468,9 +468,29 @@ describe("inventory", () => {
     ];
   });
 
-  it("is for Flight Program administrators only", () => {
-    s.user = { ...s.user, isAdmin: false };
-    expect(inventory()).toContain("Administrator access required");
+  // The demo user as a non-administrator in one group of the program.
+  const memberWith = (permissions: Permission[]) => {
+    s.groups = [
+      {
+        id: "g",
+        name: "Group",
+        programUuid: "demo-program",
+        aircraftIds: [],
+        permissions,
+      },
+    ];
+    s.user = { ...s.user, isAdmin: false, groupIds: ["g"] };
+  };
+
+  it("is for those who manage the inventory only: administrators and members with maintenance permission", () => {
+    memberWith(["read", "flight"]);
+    expect(inventory()).toContain("Maintenance access required");
+    expect(inventory()).not.toContain("OIL-1");
+    memberWith(["read"]);
+    expect(inventory()).toContain("Maintenance access required");
+    memberWith(["read", "maintenance"]);
+    expect(inventory()).not.toContain("Maintenance access required");
+    expect(rows(inventory())).toEqual(["OIL-1", "BOLT-2"]);
   });
 
   it("counts reorder, shelf life and recorded value, and filters rows", () => {

@@ -12,7 +12,7 @@ import { Link } from "@tanstack/react-router";
 import { useWorkspace } from "../data/store";
 import { vendorSchema, type Vendor } from "../domain/management";
 import { vendorDirectory, vendorKey } from "../domain/vendors";
-import { programPermission } from "../domain/programs";
+import { managesInventory, programPermission } from "../domain/programs";
 import type { Snapshot } from "../domain/model";
 import { AddressFields } from "./AddressFields";
 import { AsyncForm, Field, errorText } from "./ui";
@@ -123,19 +123,19 @@ export function VendorEditor({ initial, onDone, onCancel }: EditorProps) {
  * The Vendors screen: the program's vendors with their contact details and
  * order counts, with search, add and edit.
  *
- * @returns The screen; program administrators only, others see a notice.
+ * @returns The screen for those who manage the inventory; others see a notice.
  *   Adding and editing need a connection.
  */
 export function Vendors() {
   const { snapshot: s, online, connected } = useWorkspace();
   const [search, setSearch] = useState("");
   const [edit, setEdit] = useState<Vendor>();
-  if (!s || !programPermission(s, "admin"))
+  if (!s || !managesInventory(s))
     return (
       <>
         {vendorsHeader()}
-        <EmptyState title="Inventory administrator access required">
-          Inventory administrators manage vendors.
+        <EmptyState title="Maintenance access required">
+          Members with maintenance permission manage vendors.
         </EmptyState>
       </>
     );
@@ -268,16 +268,21 @@ function VendorDirectory(
 ) {
   const all = vendorDirectory(props.s);
   const vendors = all.filter((v) => matchesSearch(v, props.search));
+  // Purchasing and the program's settings belong to administrators: a member
+  // who only manages the inventory is not sent to screens that refuse them.
+  const buying = programPermission(props.s, "admin");
   return (
     <>
       {vendorsHeader(<AddVendorButton {...props} />)}
       <Toolbar
         className="shop-toolbar"
         end={
-          <Link to="/purchase-orders" className="shop-back-link">
-            <ArrowLeft size={16} aria-hidden="true" />
-            Back to purchase orders
-          </Link>
+          buying && (
+            <Link to="/purchase-orders" className="shop-back-link">
+              <ArrowLeft size={16} aria-hidden="true" />
+              Back to purchase orders
+            </Link>
+          )
         }
       >
         <SearchField
@@ -292,7 +297,7 @@ function VendorDirectory(
       ) : (
         <NoVendors any={all.length > 0} />
       )}
-      <SpruceSettingsNotice />
+      {buying && <SpruceSettingsNotice />}
     </>
   );
 }
@@ -367,6 +372,7 @@ function VendorTable(props: ListProps & { vendors: Vendor[]; search: string }) {
 // The vendor's orders open in a dialog with their history: the workspace
 // keeps only open and recent orders (H5), so a count here would be short.
 function VendorRow({
+  s,
   disabled,
   onEdit,
   vendor: v,
@@ -389,9 +395,11 @@ function VendorRow({
       </td>
       <AccountCell accountNumber={v.accountNumber} />
       <td className="shop-actions-cell">
-        <button className="button small" onClick={() => setOrders(true)}>
-          Orders
-        </button>
+        {programPermission(s, "admin") && (
+          <button className="button small" onClick={() => setOrders(true)}>
+            Orders
+          </button>
+        )}
         <button
           className="button small"
           disabled={disabled}

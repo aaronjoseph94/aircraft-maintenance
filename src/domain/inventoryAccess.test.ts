@@ -27,6 +27,8 @@ import {
   type PartsRequest,
 } from "./partsRequests";
 import { applyPOCommand } from "./purchaseOrders";
+import { menuPaths } from "./navigation";
+import { searchWorkspace } from "./workspaceSearch";
 import { managesInventory, scopedSnapshot } from "./programs";
 import { Rejection } from "./rejection";
 import { parseAddressSave } from "./savedAddresses";
@@ -172,6 +174,10 @@ const seesRow = (s: Snapshot, action: string) =>
  * is checked with the real domain function or the real scoped snapshot.
  */
 export const KEPT_ROWS: Record<string, Row> = {
+  "see Purchase orders in the menu": kept((s) =>
+    menuPaths(s).includes("/purchase-orders"),
+  ),
+  "see Costs in the menu": kept((s) => menuPaths(s).includes("/costs")),
   "write a purchase order": kept((s) =>
     attempt(() =>
       applyPOCommand(
@@ -269,6 +275,10 @@ const manage =
 const newLot = () => ({ ...lot(), uuid: "new-lot", version: 0 });
 const editedLot = () => ({ ...lot(), description: "Tire, new" });
 
+// A member of another program whose own program they maintain: their menu
+// shows Inventory, for that program's inventory and none of this one's.
+const OWN_PROGRAM = [...MANAGERS, "maintenance in another program"] as const;
+
 /** Rows the rule opens to everyone with maintenance permission in the program. */
 export const WIDENED_ROWS: Record<string, Row> = {
   "see stock": widened((s) => sees(s, "lot")),
@@ -286,6 +296,19 @@ export const WIDENED_ROWS: Record<string, Row> = {
   "see the files on a component installed on their aircraft": widened((s) =>
     seesFile(s, "on-206"),
   ),
+  // Search, like alerts and the AI tools, reads the scoped snapshot and has
+  // no rule of its own.
+  "find a stock lot by search": widened((s) =>
+    searchWorkspace(scopedSnapshot(s), "tire").some((h) => h.kind === "stock"),
+  ),
+  "see Inventory in the menu": {
+    probe: (s) => menuPaths(s).includes("/inventory"),
+    allowed: OWN_PROGRAM,
+  },
+  "see Vendors in the menu": {
+    probe: (s) => menuPaths(s).includes("/vendors"),
+    allowed: OWN_PROGRAM,
+  },
   "create a stock lot": widened(manage(save(newLot()))),
   "edit a stock lot": widened(manage(save(editedLot()))),
   "create a location": widened(
