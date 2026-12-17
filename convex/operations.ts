@@ -73,7 +73,7 @@ import {
   saveDiscrepancyParts as applyDiscrepancyParts,
   requiredPartsSchema,
 } from "../src/domain/requiredParts";
-import { activeProgram, programPermission } from "../src/domain/programs";
+import { activeProgram, managesInventoryItem } from "../src/domain/programs";
 import { workspaceWindow } from "../src/domain/retention";
 import {
   isOwnerView,
@@ -600,8 +600,8 @@ async function withPhotoFlags(ctx: QueryCtx, aircraft: Aircraft[]) {
   );
 }
 
-// Only program administrators see the files kept with stock and components,
-// read by the program the items were read for (two ranges, not one per item).
+// Only those who manage an item see its files (managesInventoryItem), read by
+// the program the items were read for (two ranges, not one per item).
 async function inventoryAttachments(
   ctx: QueryCtx,
   snapshot: Snapshot,
@@ -609,8 +609,8 @@ async function inventoryAttachments(
 ) {
   const records = (snapshot.management ?? []).filter(
     (r) =>
-      programPermission(snapshot, "admin") &&
-      (r.kind === "stock" || r.kind === "component"),
+      (r.kind === "stock" || r.kind === "component") &&
+      managesInventoryItem(snapshot, r),
   );
   const files = await inventoryFilesByItem(ctx, program, records);
   return records.flatMap((stock) =>

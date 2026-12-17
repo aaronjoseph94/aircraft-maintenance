@@ -149,6 +149,8 @@ const STALE_PROGRAM =
 const ADMIN = "Administrator permission required.";
 const FOREIGN_GROUP =
   "Users can only be assigned groups in this Flight Program.";
+const STALE_RECORD =
+  "This record was changed by someone else. Review the differences.";
 const RECORD_TAKEN = "Record belongs to another Flight Program.";
 const PO_NOT_FOUND = "PO not found.";
 const HISTORY_NOT_FOUND = "History not found.";
@@ -1153,6 +1155,246 @@ describe("a member of B with no group", () => {
   });
 });
 
+// A member of B with maintenance permission manages B's inventory (ADR-0029)
+// and nothing of A's: every read of A's stock, locations, vendors and files is
+// empty and every write is refused, with the answers B's administrator gets,
+// and no row or file changes. The cases above run for an administrator, whose
+// refusals come from other checks first, so the inventory has its own list.
+describe("a member of B with maintenance permission", () => {
+  let world: Awaited<ReturnType<typeof seedWorld>>;
+  let before: Dump;
+  let theirs: InventoryOfA;
+
+  beforeAll(async () => {
+    world = await seedWorld(false, "maintenance");
+    theirs = await world.t.run(readInventoryOfA);
+    before = await dumpDatabase(world.t);
+  });
+
+  const CASES_OF_INVENTORY: [
+    string,
+    (a: InventoryOfA) => Promise<unknown>,
+    Outcome,
+  ][] = [];
+  const attack = (
+    name: string,
+    call: (client: Client, a: InventoryOfA) => Promise<unknown>,
+    expected: Outcome,
+  ) =>
+    CASES_OF_INVENTORY.push([name, (a) => call(world.attacker, a), expected]);
+
+  attack(
+    "saving A's stock lot",
+    (c, a) =>
+      c.mutation(
+        api.management.execute,
+        sendInB(buildCommand("record.save", { record: a.stock })),
+      ),
+    { refused: "Use an explicit Flight Program transfer." },
+  );
+  attack(
+    "saving A's location",
+    (c, a) =>
+      c.mutation(
+        api.management.execute,
+        sendInB(buildCommand("record.save", { record: a.location })),
+      ),
+    { refused: "Use an explicit Flight Program transfer." },
+  );
+  attack(
+    "saving A's vendor",
+    (c, a) =>
+      c.mutation(
+        api.management.execute,
+        sendInB(buildCommand("record.save", { record: a.vendor })),
+      ),
+    { refused: "Use an explicit Flight Program transfer." },
+  );
+  attack(
+    "a new lot at A's location",
+    (c, a) =>
+      c.mutation(
+        api.management.execute,
+        sendInB(
+          buildCommand("record.save", {
+            record: stampB({
+              ...a.stock,
+              uuid: crypto.randomUUID(),
+              version: 0,
+            }),
+          }),
+        ),
+      ),
+    { refused: "Storage location must belong to this Flight Program." },
+  );
+  for (const operation of ["receive", "issue", "adjust"])
+    attack(
+      `${operation} on A's stock lot`,
+      (c, a) =>
+        c.mutation(
+          api.management.execute,
+          sendInB(
+            buildCommand("stock.move", {
+              uuid: a.stock.uuid,
+              version: a.stock.version,
+              operation,
+              quantity: 1,
+            }),
+          ),
+        ),
+      { refused: STALE_RECORD },
+    );
+  attack(
+    "a file on A's stock lot",
+    (c, a) =>
+      c.action(
+        api.inventoryFiles.upload,
+        stampB({ stockUuid: a.stock.uuid, ...PDF_FILE }),
+      ),
+    { refused: INVENTORY_ACCESS },
+  );
+  attack(
+    "a file on A's installed component",
+    (c, a) =>
+      c.action(
+        api.inventoryFiles.upload,
+        stampB({ stockUuid: a.component.uuid, ...PDF_FILE }),
+      ),
+    { refused: INVENTORY_ACCESS },
+  );
+  attack(
+    "removing A's stock file",
+    (c, a) => c.mutation(api.inventoryFiles.remove, stampB({ id: a.file._id })),
+    { refused: ATTACHMENT_NOT_FOUND },
+  );
+  attack(
+    "a link to A's stock file",
+    (c, a) =>
+      c.mutation(
+        FILE_LINKS,
+        stampB({ files: [{ kind: "inventoryFile", id: a.file._id }] }),
+      ),
+    { returned: [null] },
+  );
+  attack(
+    "a link to the file of A's installed component",
+    (c, a) =>
+      c.mutation(
+        FILE_LINKS,
+        stampB({ files: [{ kind: "inventoryFile", id: a.componentFile._id }] }),
+      ),
+    { returned: [null] },
+  );
+
+  it.each(CASES_OF_INVENTORY)("%s", async (_name, call, expected) => {
+    const outcome = await settle(call(theirs));
+    expect(outcome).toEqual(expected);
+    expect(findNames(outcome, theirs.names)).toEqual([]);
+  });
+
+  it("answers a move on A's lot as it answers one on a lot that never existed", async () => {
+    const move = (uuid: string) =>
+      world.attacker.mutation(
+        api.management.execute,
+        sendInB(
+          buildCommand("stock.move", {
+            uuid,
+            version: theirs.stock.version,
+            operation: "issue",
+            quantity: 1,
+          }),
+        ),
+      );
+    expect(await settle(move(theirs.stock.uuid))).toEqual(
+      await settle(move(crypto.randomUUID())),
+    );
+  });
+
+  it("reads a snapshot with none of A's inventory", async () => {
+    const view = (await world.attacker.query(api.operations.snapshot, {}))!;
+    const text = JSON.stringify(view);
+    expect(view.activeProgramUuid).toBe(PROGRAM_B);
+    expect(view.management).toEqual([]);
+    expect(view.inventoryAttachments).toEqual([]);
+    expect(findNames({ returned: text }, theirs.names)).toEqual([]);
+  });
+
+  it("changes, adds and deletes no row or file", async () => {
+    expect(listChanges(before, await dumpDatabase(world.t))).toEqual([]);
+  });
+});
+
+/** A's stock lot, location, vendor, installed component and their files. */
+interface InventoryOfA {
+  stock: Payload;
+  location: Payload;
+  vendor: Payload;
+  component: Payload;
+  file: { _id: Id<"inventoryFiles"> };
+  componentFile: { _id: Id<"inventoryFiles"> };
+  names: string[];
+}
+
+// A's own rows, plus a vendor the sample program does not seed.
+async function readInventoryOfA(ctx: MutationCtx): Promise<InventoryOfA> {
+  const vendor = {
+    uuid: crypto.randomUUID(),
+    version: 1,
+    programUuid: PROGRAM_A,
+    kind: "vendor",
+    name: "Vendor of A",
+    accountNumber: "A-ACCOUNT",
+    paymentTerms: "Net 30",
+    website: "",
+    notes: "",
+  };
+  await ctx.db.insert("management", {
+    uuid: vendor.uuid,
+    kind: "vendor",
+    programUuid: PROGRAM_A,
+    payload: JSON.stringify(vendor),
+  });
+  const rows = (await ctx.db.query("management").collect())
+    .filter((r) => r.programUuid === PROGRAM_A)
+    .map(parsePayload);
+  const ofKind = (kind: string) => rows.find((r) => r.kind === kind)!;
+  const component = rows.find(
+    (r) => r.kind === "component" && "installed" in r && r.installed,
+  )!;
+  const files = await ctx.db.query("inventoryFiles").collect();
+  const fileOf = async (uuid: string) => {
+    const found = files.find((f) => f.stockUuid === uuid);
+    if (found) return found;
+    const storageId = await storePdf(ctx);
+    const id = await ctx.db.insert("inventoryFiles", {
+      stockUuid: uuid,
+      programUuid: PROGRAM_A,
+      storageId,
+      name: "a.pdf",
+      type: PDF_TYPE,
+      size: PDF.length,
+      uploadedAt: Date.now(),
+    });
+    return (await ctx.db.get(id))!;
+  };
+  const stock = ofKind("stock");
+  const location = ofKind("location");
+  return {
+    stock,
+    location,
+    vendor: vendor as Payload,
+    component,
+    file: await fileOf(stock.uuid),
+    componentFile: await fileOf(component.uuid),
+    names: [stock.uuid, location.uuid, vendor.uuid, component.uuid, PROGRAM_A],
+  };
+}
+
+function findNames(outcome: Outcome | { returned: string }, names: string[]) {
+  const text = JSON.stringify(outcome);
+  return names.filter((name) => text.includes(name));
+}
+
 // An id that names A's record must be refused exactly
 // as one whose record is gone, and an anonymous caller must meet the session
 // check before any read, or either could tell that A's record exists.
@@ -1540,7 +1782,7 @@ function stripSystemFields<T extends { _id: string; _creationTime: number }>(
 
 async function seedWorld(
   memberOfA: boolean,
-  role: "admin" | "none" | RetiredBoardKind = "admin",
+  role: "admin" | "none" | "maintenance" | RetiredBoardKind = "admin",
 ) {
   const t = convexTest(schema, modules);
   await seedSampleProgram(t);
@@ -1549,10 +1791,7 @@ async function seedWorld(
     const alice = await addUser(ctx, ALICE_EMAIL, [groups.aAdmins], PROGRAM_A);
     await addFilesOfA(ctx, alice.id);
     await switchTrackingOn(ctx);
-    const mine =
-      role === "none"
-        ? []
-        : [role === "admin" ? groups.bAdmins : groups.retired[role]];
+    const mine = role === "none" ? [] : [pickGroupOfB(groups, role)];
     const attackerGroups = memberOfA ? [...mine, groups.aReaders] : mine;
     const email = "attacker@example.test";
     const attacker = await addUser(ctx, email, attackerGroups, PROGRAM_B);
@@ -1562,6 +1801,14 @@ async function seedWorld(
   const a = await t.run((ctx) => readProgramA(ctx, people.alice.id));
   const attacker = t.withIdentity(people.attacker);
   return { t, a, me: people.attacker.id, attacker };
+}
+
+function pickGroupOfB(
+  groups: Awaited<ReturnType<typeof addProgramB>>,
+  role: "admin" | "maintenance" | RetiredBoardKind,
+) {
+  if (role === "admin") return groups.bAdmins;
+  return role === "maintenance" ? groups.bMechanics : groups.retired[role];
 }
 
 // On, so the tracking cases meet the aircraft checks and not the off switch.
@@ -1618,6 +1865,12 @@ async function addProgramB(ctx: MutationCtx) {
     aircraftIds: [],
     permissions: ["read", "flight", "discrepancy", "resolve", "maintenance"],
   });
+  const bMechanics = await ctx.db.insert("groups", {
+    programUuid: PROGRAM_B,
+    name: "B mechanics",
+    aircraftIds: [],
+    permissions: ["read", "maintenance"],
+  });
   const retired = {} as Record<RetiredBoardKind, Id<"groups">>;
   for (const kind of RETIRED_BOARD_KINDS)
     retired[kind] = await ctx.db.insert(
@@ -1632,7 +1885,7 @@ async function addProgramB(ctx: MutationCtx) {
       !g.board &&
       g.permissions.join() === "read",
   )!._id;
-  return { bAdmins, retired, aAdmins, aReaders };
+  return { bAdmins, bMechanics, retired, aAdmins, aReaders };
 }
 
 async function addUser(

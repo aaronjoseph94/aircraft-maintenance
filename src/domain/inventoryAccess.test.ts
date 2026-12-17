@@ -19,163 +19,36 @@ import { assertCostReportReader } from "./costs/costReport";
 import { applyExpiringCommand } from "./expiringItems";
 import { inventoryAttachmentAccess } from "./inventoryAttachments";
 import { resolveInventoryCode } from "./inventoryScan";
-import {
-  applyManagement,
-  componentSchema,
-  type ManagedRecord,
-  type ManagementCommand,
-} from "./management";
-import type { AuditEntry, Group, Snapshot } from "./model";
+import { applyManagement, type ManagementCommand } from "./management";
+import type { AuditEntry, Snapshot } from "./model";
 import {
   applyRequestCommand,
   requestDraftSchema,
   type PartsRequest,
 } from "./partsRequests";
-import { applyPOCommand, poDraftSchema } from "./purchaseOrders";
+import { applyPOCommand } from "./purchaseOrders";
 import { managesInventory, scopedSnapshot } from "./programs";
 import { Rejection } from "./rejection";
 import { parseAddressSave } from "./savedAddresses";
+import {
+  type Column,
+  ADMINS,
+  AIRCRAFT,
+  COLUMNS,
+  HOME,
+  MANAGERS,
+  OTHER_AIRCRAFT,
+  asColumn,
+  component,
+  file,
+  lot,
+  purchaseDraft,
+  store,
+  vendor,
+} from "../../tests/fixtures/inventoryColumns";
 
-const HOME = "demo-program";
-const OTHER = "other-program";
-const AIRCRAFT = "demo-206";
-const OTHER_AIRCRAFT = "demo-208";
 const NOW = Date.parse("2026-10-20T12:00:00Z");
 const TODAY = "2026-10-20";
-
-/** The kinds of person the table asks about, in column order. */
-export const COLUMNS = [
-  "system administrator",
-  "program administrator",
-  "maintenance, every aircraft",
-  "maintenance, one aircraft",
-  "read-only",
-  "pilot",
-  "maintenance in another program",
-  "inactive",
-] as const;
-export type Column = (typeof COLUMNS)[number];
-
-const group = (id: string, patch: Partial<Group>): Group => ({
-  id,
-  name: id,
-  programUuid: HOME,
-  aircraftIds: [],
-  permissions: ["read"],
-  ...patch,
-});
-
-const GROUPS: Record<Column, Group | undefined> = {
-  "system administrator": undefined,
-  "program administrator": group("g", { programAdmin: true }),
-  "maintenance, every aircraft": group("g", {
-    permissions: ["read", "maintenance"],
-  }),
-  "maintenance, one aircraft": group("g", {
-    aircraftIds: [AIRCRAFT],
-    permissions: ["read", "maintenance"],
-  }),
-  "read-only": group("g", {}),
-  pilot: group("g", { permissions: ["read", "flight"] }),
-  "maintenance in another program": group("g", {
-    programUuid: OTHER,
-    permissions: ["read", "maintenance"],
-  }),
-  inactive: group("g", { programAdmin: true }),
-};
-
-/** A full (unscoped) snapshot of the home program, read by one kind of person. */
-export function asColumn(base: Snapshot, column: Column): Snapshot {
-  const s = structuredClone(base);
-  const g = GROUPS[column];
-  s.programs = [...(s.programs ?? []), { ...s.programs![0], uuid: OTHER }];
-  s.groups = g ? [g] : [];
-  s.user = {
-    ...s.user,
-    isAdmin: column === "system administrator",
-    active: column !== "inactive",
-    groupIds: g ? [g.id] : [],
-    activeProgramUuid:
-      column === "maintenance in another program" ? OTHER : HOME,
-  };
-  return s;
-}
-
-const lot = (patch: object = {}) =>
-  ({
-    uuid: "lot",
-    version: 1,
-    programUuid: HOME,
-    kind: "stock",
-    partNumber: "TIRE",
-    description: "Tire",
-    category: "part",
-    condition: "new",
-    locationUuid: "store",
-    quantity: 2,
-    minimum: 5,
-    alternates: "",
-    ...patch,
-  }) as ManagedRecord;
-
-const store = () =>
-  ({
-    uuid: "store",
-    version: 1,
-    programUuid: HOME,
-    kind: "location",
-    name: "Main store",
-    address: "Hangar",
-    contact: "",
-  }) as ManagedRecord;
-
-const vendor = () =>
-  ({
-    uuid: "vendor",
-    version: 1,
-    programUuid: HOME,
-    kind: "vendor",
-    name: "Tire Supply",
-    accountNumber: "ACCT-1",
-    paymentTerms: "Net 30",
-    website: "",
-    notes: "",
-  }) as ManagedRecord;
-
-// Installed on one aircraft, or held in stock when `aircraftUuid` is "".
-const component = (uuid: string, aircraftUuid: string) =>
-  componentSchema.parse({
-    uuid,
-    version: 1,
-    programUuid: HOME,
-    kind: "component",
-    aircraftUuid,
-    componentType: "Appliance",
-    partNumber: `ALT-${uuid}`,
-    serial: `SN-${uuid}`,
-    manufacturer: "Acme",
-    notes: "",
-    trackTime: true,
-    trackCycles: false,
-    trackCalendar: false,
-    installed: !!aircraftUuid,
-    installedSeconds: 0,
-    installedCycles: 0,
-    timeSinceNew: 0,
-    timeSinceOverhaul: null,
-    timeSinceRepair: null,
-    cyclesSinceNew: 0,
-    serviceDaysBase: 0,
-  }) as ManagedRecord;
-
-const file = (stockUuid: string) => ({
-  uuid: `file-${stockUuid}`,
-  stockUuid,
-  name: "invoice.pdf",
-  type: "application/pdf",
-  size: 10,
-  uploadedAt: NOW,
-});
 
 const entry = (patch: Partial<AuditEntry>) =>
   ({
@@ -257,31 +130,6 @@ const attempt = (run: () => unknown) => {
   }
 };
 
-const purchaseDraft = () =>
-  poDraftSchema.parse({
-    uuid: crypto.randomUUID(),
-    version: 0,
-    vendor: "Vendor A",
-    vendorContact: "vendor@example.test",
-    shipTo: "Main hangar",
-    expectedDate: "",
-    currency: "USD",
-    shippingCents: 0,
-    notes: "",
-    lines: [
-      {
-        uuid: "line",
-        stockUuid: "lot",
-        locationUuid: "store",
-        partNumber: "TIRE",
-        description: "Tire",
-        quantity: 1,
-        unitCents: 100,
-        kind: "part",
-      },
-    ],
-  });
-
 const address = {
   uuid: "saved",
   version: 0,
@@ -306,17 +154,6 @@ export interface Row {
   probe: Probe;
   allowed: readonly Column[];
 }
-
-const ADMINS: readonly Column[] = [
-  "system administrator",
-  "program administrator",
-];
-/** Administrators and everyone with maintenance permission in the program. */
-const MANAGERS: readonly Column[] = [
-  ...ADMINS,
-  "maintenance, every aircraft",
-  "maintenance, one aircraft",
-];
 
 const kept = (probe: Probe): Row => ({ probe, allowed: ADMINS });
 const widened = (probe: Probe): Row => ({ probe, allowed: MANAGERS });

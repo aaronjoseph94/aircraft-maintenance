@@ -21,6 +21,7 @@ import { issueFileLink } from "./fileTokens";
 import { can, type Snapshot } from "../src/domain/model";
 import {
   activeProgram,
+  managesInventoryItem,
   programPermission,
   scopedSnapshot,
 } from "../src/domain/programs";
@@ -211,17 +212,24 @@ async function resolveTaskEvidence(
   return kept.length ? file : null;
 }
 
+// Whoever may manage the item's files, by the same rule that lists them: an
+// installed component's files need maintenance on its aircraft, which a
+// scoped snapshot of that one record answers without a second rule here.
 async function resolveInventoryFile(
   ctx: MutationCtx,
-  { state, scoped, owner }: Reader,
+  { state, owner }: Reader,
   id: string,
 ) {
   const file = owner ? null : await rowById(ctx, "inventoryFiles", id);
   const stock = file && (await byUuid.management(ctx, file.stockUuid));
-  if (!file || !stock || !programPermission(scoped, "admin")) return null;
+  if (!file || !stock) return null;
   const [record] = decode("management", [stock]);
-  const kept = scopedSnapshot({ ...state, management: [record] }).management;
-  const filed = kept?.some((r) => r.kind === "stock" || r.kind === "component");
+  const kept = scopedSnapshot({ ...state, management: [record] });
+  const filed = kept.management?.some(
+    (r) =>
+      (r.kind === "stock" || r.kind === "component") &&
+      managesInventoryItem(kept, r),
+  );
   return filed ? file : null;
 }
 
