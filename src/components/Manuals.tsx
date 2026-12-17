@@ -185,13 +185,20 @@ export function manualReferenceFromForm(
     : null;
 }
 
-/** An aircraft's Manuals button, opening its {@link ReferenceLibrary}. */
+/**
+ * An aircraft's Manuals button, a small pill with a book icon, opening its
+ * {@link ReferenceLibrary}.
+ */
 export function AircraftManuals({ aircraftUuid }: { aircraftUuid: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="button" onClick={() => setOpen(true)}>
-        Manuals
+      <button
+        type="button"
+        className="button small"
+        onClick={() => setOpen(true)}
+      >
+        <BookOpen size={18} aria-hidden="true" /> Manuals
       </button>
       {open && (
         <Modal

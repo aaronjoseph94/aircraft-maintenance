@@ -1,12 +1,13 @@
 /*
  * Responsibility: The Aircraft page (route "/aircraft"): its status summary,
- *   the picture, setup chips and touch-sized actions in each row, and the
- *   total-time note, caution and option checkboxes in the aircraft form;
- *   and the Flight Programs page's folded record transfer.
+ *   each aircraft's card and the pager under the cards, and the total-time
+ *   note, caution and option checkboxes in the aircraft form; the setup
+ *   chips; and the Flight Programs page's meters and folded record transfer.
  * Layer: UI. Screen styles; every selector is scoped by a `fleet-`,
- *   `program-row`, `setup-chip` or `ops-transfer` class.
- * Dependencies: src/styles/tokens.css, src/styles/design.css; the rows
- *   themselves are styled by src/styles/screens/operations.css.
+ *   `program-meter`, `setup-chip` or `ops-transfer` class.
+ * Dependencies: src/styles/tokens.css, src/styles/design.css;
+ *   src/styles/screens/operations.css (`.ops-meters`) and dashboard.css
+ *   (`.dash-status-reasons`), which a card restyles with one more class.
  */
 
 /* ---------- Summary: aircraft at each status level ---------- */
@@ -39,17 +40,6 @@
   .fleet-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
-  }
-}
-
-/* ---------- Row picture ---------- */
-.fleet-art {
-  height: auto;
-}
-/* A phone row has no room for the picture beside the registration. */
-@media (max-width: 479px) {
-  .fleet-art {
-    width: 64px;
   }
 }
 
@@ -96,6 +86,188 @@
   }
 }
 
+/* ---------- Aircraft cards: one per aircraft ---------- */
+/* One column that may shrink: the implicit auto column would grow to a long
+ * unwrapped sub-line and push the page sideways. Long text in a card (a
+ * registration or model of up to 150 characters, a reason quoting an
+ * inspection) wraps by the page's break-anywhere rule (`body` in styles.css),
+ * so the card sets no wrapping of its own. */
+.fleet-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fleet-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.fleet-card-head {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.fleet-art {
+  flex: none;
+  height: auto;
+}
+.fleet-card-id {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fleet-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.fleet-card-title h2 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: var(--fw-light);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.fleet-card-sub {
+  margin: 5px 0 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fleet-card-total {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  margin: 0;
+}
+.fleet-card-total strong {
+  font-size: 28px;
+  font-weight: var(--fw-light);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.fleet-card-label {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: var(--fw-light);
+}
+
+/* Every meter in one tinted readout. Fixed-width columns (auto-fill, not
+ * auto-fit) keep each figure under the same one on the next card. Both
+ * classes, so the grid beats .ops-meters' flex whatever order the sheets
+ * load in. */
+.fleet-readout.ops-meters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px 24px;
+  padding: 16px 20px;
+  border-radius: var(--radius-tile);
+  background: var(--surface2);
+}
+.fleet-readout-note {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: var(--fw-light);
+}
+
+/* Why the aircraft is not airworthy, then the setup chips. */
+.fleet-card-notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.fleet-card-notes-title {
+  margin: 0;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+}
+.fleet-card-notes .dash-status-reasons {
+  font-size: 14px;
+}
+.fleet-card-notes .dash-status-reasons li::before {
+  background: var(--warn-dot);
+  opacity: 1;
+}
+.fleet-card-notes-danger .dash-status-reasons li::before {
+  background: var(--danger-dot);
+}
+.fleet-card-notes .setup-chips {
+  align-items: center;
+  margin: 0;
+}
+
+/* The pager sits under the cards, not inside a list card, so it drops the
+ * divider and the inset it has there and lines up with the cards' edges.
+ * From 561px: below it dataTable.css centres the pager and keeps its inset. */
+.fleet-pager.dt-pager {
+  border-top: 0;
+}
+@media (min-width: 561px) {
+  .fleet-pager.dt-pager {
+    padding-inline: 0;
+  }
+}
+
+/* The footer runs edge to edge under a divider, as in a card's foot. It adds
+ * no size rule: phoneTargets.css and styles.css give every button 44px on a
+ * phone and a touch screen, the Manuals and Engine trends windows included. */
+.fleet-card-foot {
+  margin-inline: calc(-1 * var(--card-pad));
+  padding: 16px var(--card-pad) 0;
+  border-top: 1px solid var(--border);
+}
+.fleet-card-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Phones: the total moves under the registration, the sub-line wraps whole
+ * instead of cutting off, and the readout goes two across. */
+@media (max-width: 759px) {
+  .fleet-card-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .fleet-art {
+    width: 72px;
+  }
+  .fleet-card-id {
+    flex-basis: 0;
+  }
+  .fleet-card-sub {
+    white-space: normal;
+  }
+  .fleet-card-title h2 {
+    font-size: 24px;
+  }
+  .fleet-card-total {
+    flex: 1 1 100%;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .fleet-card-total strong {
+    font-size: 24px;
+  }
+  .fleet-readout.ops-meters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 14px 16px;
+  }
+}
+
 /* ---------- Aircraft form: the computed total time ---------- */
 /* Two classes: styles.css gives every .callout the caution wash, and this
  * note is a plain figure, not a caution. */
@@ -131,15 +303,6 @@
 }
 .program-meter-line {
   display: block;
-}
-
-/* Phones and touch screens: every button in an aircraft or program row
- * keeps a 44px tap target, above operations.css's 40px row buttons. */
-@media (max-width: 759px), (pointer: coarse) {
-  .fleet-row :is(.ops-row-actions, .ops-row-extra) .button,
-  .program-row .ops-row-actions .button {
-    min-height: var(--control-h-touch);
-  }
 }
 
 /* Record transfers are rare: a quiet bordered row that opens the form. */

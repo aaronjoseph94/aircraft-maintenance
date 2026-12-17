@@ -19,6 +19,7 @@ import { demoSnapshot } from "../data/demo";
 import type { Manual } from "../domain/manuals";
 import type { Snapshot } from "../domain/model";
 import {
+  AircraftManuals,
   ManualLink,
   ManualReferenceFields,
   ManualViewer,
@@ -353,6 +354,18 @@ describe("manual references", () => {
         }),
       ),
     ).toEqual({ manualUuid: "m1", section: "5", printedPage: "", pdfPage: 4 });
+  });
+});
+
+describe("AircraftManuals", () => {
+  it("opens the aircraft's manuals from a small Manuals button", () => {
+    const closed = render(h(AircraftManuals, { aircraftUuid: "demo-206" }));
+    expect(closed).toMatch(
+      /^<button type="button" class="button small"><svg [^>]*aria-hidden="true">.*<\/svg> Manuals<\/button>$/,
+    );
+    expect(closed).not.toContain("<dialog");
+    const open = click("Manuals");
+    expect(open).toContain('<dialog aria-label="Aircraft reference manuals"');
   });
 });
 
