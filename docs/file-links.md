@@ -50,7 +50,7 @@ The issuing rule for each kind is the one its listing applies today, so nobody g
 | `aircraftPhoto`     | `withPhotoFlags` in `convex/operations.ts` | Workspace readers of the aircraft; owners of the aircraft; retired board group only: refused                            |
 | `workOrderFile`     | `workOrderAttachments`                     | Readers of the work order in the scoped snapshot                                                                        |
 | `taskEvidence`      | `taskEvidence`                             | Readers of the job card or archived task card                                                                           |
-| `inventoryFile`     | `inventoryAttachments`                     | Flight Program administrators                                                                                           |
+| `inventoryFile`     | `inventoryAttachments`                     | Whoever manages the item: maintenance in the program, or on its aircraft if installed                                   |
 | `poFile`            | `purchaseOrders.files`                     | Flight Program administrators of the order's program (the app's messages say "inventory administrator")                 |
 | `manual`            | the library (formerly `manuals.open`)      | Workspace readers of the manual's aircraft                                                                              |
 | `certificationFile` | `certifications.list` (formerly `fileUrl`) | The member, and system administrators                                                                                   |

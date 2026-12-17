@@ -150,7 +150,7 @@ The second line of a box is the request's status at that point. The steps, and w
 | 5. Arrive      | Parts received for a request are reserved for it; issue them when used. A stock request reads **Fulfilled** once its parts arrive.                | Flight Program administrator                                    |
 | Repair         | Send an uninstalled serialized component out on a repair PO; it reads **Out for repair** until it is received back.                               | Flight Program administrator                                    |
 
-The purchasing screens and messages say "inventory administrator" for the Flight Program administrator; there is no separate inventory permission.
+The purchasing screens and messages say "inventory administrator" for the Flight Program administrator; there is no separate inventory permission. Members with maintenance permission also work the program's stock, locations and vendors ([ADR-0029](../../adr/0029-maintenance-members-manage-inventory.md)); issuing against a request, purchasing and costs stay with administrators.
 
 Detail: [parts and repair requests](../../parts-and-repair-requests.md), [purchase orders](../../purchase-orders.md), [vendors](../../vendors.md), [Aircraft Spruce](../../aircraft-spruce.md).
 

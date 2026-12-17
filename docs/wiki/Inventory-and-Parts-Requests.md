@@ -6,10 +6,10 @@
 it is used. **Inventory** is the stock on your shelves. Both are under
 **Maintain**.
 
-| Who                           | Can                                                                                        |
-| ----------------------------- | ------------------------------------------------------------------------------------------ |
-| Mechanics                     | Create requests for aircraft they maintain; see stock and order progress on their requests |
-| Flight Program administrators | Everything: Inventory, reservations, issues, cancellations and purchasing                  |
+| Who                           | Can                                                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Mechanics                     | Create requests for aircraft they maintain; see order progress on their requests; work the Inventory and Vendors screens |
+| Flight Program administrators | Everything: Inventory, reservations, issues to requests, cancellations and purchasing                                    |
 
 Changes need a connection. Offline, quantities are marked as cached.
 
@@ -61,8 +61,8 @@ a request.
 
 **If something goes wrong**
 
-- No location to pick: an administrator adds one with **Inventory → New
-  location**.
+- No location to pick: add one with **Inventory → New location**. Members with
+  maintenance permission can; so can administrators.
 - The part is an alternate: tick "I confirm use of the listed alternate part
   number."
 - Nothing saves: you are offline. Reconnect and try again.
@@ -148,11 +148,15 @@ older** under the table fetches the rest. It needs a connection.
 
 ## Inventory
 
-Administrators only. Open **Maintain → Inventory** to see every stock item
-with its location, vendor, invoice and cost. The tiles count **Stock items**,
-**At or below reorder**, **Expired or expiring** and **Recorded stock value**.
-Each item at or below its reorder threshold also raises an
-[alert](Alerts.md) for administrators.
+For members with maintenance permission in the Flight Program, and its
+administrators. Open **Maintain → Inventory** to see every stock item with its
+location, vendor, invoice and cost, and to add, edit, receive, issue and adjust
+stock. The tiles count **Stock items**, **At or below reorder**, **Expired or
+expiring** and **Recorded stock value**. Each item at or below its reorder
+threshold also raises an [alert](Alerts.md) for administrators only.
+Reserving and issuing stock against a request, cancelling a request and
+purchasing stay with administrators, because an issue writes its price into the
+work order's costs.
 
 ![The Inventory screen, searched for DEMO-1001](images/office-inventory.png)
 

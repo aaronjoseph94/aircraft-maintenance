@@ -6,7 +6,7 @@ This phase deliberately skips entering real aircraft and users. The local demo s
 
 ## Access and connectivity
 
-System administrators can manage every module; Flight Program administrators manage their active program. A group's **Manage inspections and components online** permission grants maintenance writes for that group's aircraft, alongside its required read permission. Aircraft readers can view the corresponding maintenance records. Inventory locations, stock, and stock history belong to a Flight Program and are visible only to its program administrators and system administrators. See [Flight Program access](flight-program-access.md).
+System administrators can manage every module; Flight Program administrators manage their active program. A group's **Manage inspections and components online** permission grants maintenance writes for that group's aircraft, alongside its required read permission. Aircraft readers can view the corresponding maintenance records. Inventory locations, stock, vendors and their history belong to a Flight Program and are visible to, and changed by, members with maintenance permission in it, its program administrators and system administrators; purchase orders, costs and low-stock alerts stay with administrators ([ADR-0029](adr/0029-maintenance-members-manage-inventory.md)). See [Flight Program access](flight-program-access.md).
 
 All maintenance and inventory mutations require a live authenticated connection. Authorized cached records remain readable offline within the existing login lease. Only flights and discrepancy additions enter the offline outbox.
 

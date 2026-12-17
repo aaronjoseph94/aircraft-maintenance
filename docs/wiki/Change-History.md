@@ -34,12 +34,13 @@ With an aircraft chosen, **Export records package** saves its full record
 Everyone who can read the program can open Change history. You see only
 entries about records you may see.
 
-| Entries about                                                   | Seen by                                             |
-| --------------------------------------------------------------- | --------------------------------------------------- |
-| Aircraft and their records                                      | Members who can read the aircraft                   |
-| Inventory, stock, vendors, costs, expiring dates                | Flight Program administrators                       |
-| Groups, members' access, saved addresses                        | Flight Program administrators                       |
-| Password resets, ended sessions, refused sign-ins, certificates | System administrators, under **Unassigned records** |
+| Entries about                                                   | Seen by                                                 |
+| --------------------------------------------------------------- | ------------------------------------------------------- |
+| Aircraft and their records                                      | Members who can read the aircraft                       |
+| Inventory, stock, vendors and their files                       | Members with maintenance permission, and administrators |
+| Costs, expiring dates                                           | Flight Program administrators                           |
+| Groups, members' access, saved addresses                        | Flight Program administrators                           |
+| Password resets, ended sessions, refused sign-ins, certificates | System administrators, under **Unassigned records**     |
 
 After a record moves to another Flight Program, its history moves with it.
 

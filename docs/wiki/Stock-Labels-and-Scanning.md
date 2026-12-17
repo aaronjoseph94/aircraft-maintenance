@@ -134,5 +134,7 @@ after the first code it reads. Choose **Scan again** to read another.
 - **Label not opened**: the message says why. A label from another Flight
   Program says "This label belongs to …". A code that matches nothing is not
   opened.
-- Stock items open for administrators only. Components open for anyone who
-  can read the aircraft.
+- Stock items open for members with maintenance permission in the Flight
+  Program, and for administrators; someone who can only read sees "This
+  label’s item is not available to you in the active Flight Program." Components
+  open for anyone who can read the aircraft.

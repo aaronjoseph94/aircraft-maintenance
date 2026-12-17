@@ -7,6 +7,8 @@ date: 2026-12-06
 
 > Amended by [ADR-0026](0026-retire-board-view-and-board-groups.md): the board view is retired; a member whose only group is a retired board group has no read access and is refused as any member without it, and only an aircraft owner's account remains of the "owner's or board member's account" below.
 
+> Amended by [ADR-0029](0029-maintenance-members-manage-inventory.md): stock follows the reader's own snapshot, so it is shown to members with maintenance permission as well as to administrators.
+
 The owner asked for an assistant inside the app: a person types a question about using the app or about their own aircraft, and gets a short answer. An assistant needs a language model, and the model runs at a provider outside the install. A question, and the record text the model needs to answer it, therefore leave the install. Each install belongs to one customer ([ADR-0016](0016-one-release-for-every-install-and-a-staging-install.md)), so the customer holds the provider account and pays for it, and nothing may leave the install or spend money until that customer chooses. Records here are safety-critical, so Ask AI only reads: it never changes a record, and it never decides whether an aircraft may fly.
 
 ## Decision

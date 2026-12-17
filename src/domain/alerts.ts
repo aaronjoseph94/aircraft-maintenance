@@ -645,12 +645,12 @@ function memberName(s: Snapshot, id: string) {
   return s.members.find((m) => m.id === id)?.name ?? "A member";
 }
 
-// The inventory screen and its menu entry are for the program's
-// administrators only (navigation.ts `adminOnly`), so only they can act on a
-// lot. The key names only the lot, so a lot that stays low is listed once
-// however its count moves; once restored, the alert and its read marks and
-// deliveries are cleared (convex/alerts.ts forgetCleared), so a later fall is
-// a new alert.
+// Restocking is purchasing, which belongs to the program's administrators,
+// so only they are alerted to a lot, though members with maintenance
+// permission can open the inventory screen the alert links to. The key names
+// only the lot, so a lot that stays low is listed once however its count
+// moves; once restored, the alert and its read marks and deliveries are
+// cleared (convex/alerts.ts forgetCleared), so a later fall is a new alert.
 function lowStockAlerts(s: Snapshot): Alert[] {
   if (!programPermission(s, "admin")) return [];
   return (s.management ?? []).flatMap((r): Alert[] =>

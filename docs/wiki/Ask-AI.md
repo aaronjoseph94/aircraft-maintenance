@@ -78,7 +78,7 @@ working in and only what your own screens would show:
 - A search of aircraft, work orders, job cards, problem reports, inspections,
   ADs, components, stock and manuals.
 - One work order: its status, dates, scope and work items.
-- Stock levels and locations, for administrators only.
+- Stock levels and locations, for administrators and members with maintenance permission.
 
 It reads no costs, vendors, phone numbers, email addresses, certificate or
 licence numbers, tracking positions, files or photos. Record text goes as the

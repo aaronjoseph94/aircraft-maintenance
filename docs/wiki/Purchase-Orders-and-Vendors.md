@@ -3,8 +3,11 @@
 [User guide](Home.md)
 
 **Purchase orders**, **Vendors** and **Saved addresses** are under **Manage**.
-They are for Flight Program administrators. Mechanics see the progress of
-orders on their own requests. Everything here needs a connection.
+Purchase orders and saved addresses are for Flight Program administrators;
+mechanics see the progress of orders on their own requests. **Vendors** is open
+to members with maintenance permission too, who keep the vendor list but do not
+see orders (the **Orders** button on a vendor's row is for administrators).
+Everything here needs a connection.
 
 ## Purchase orders
 

@@ -1,8 +1,8 @@
 # Vendors
 
-> **In short:** the vendor directory of the active Flight Program, kept by its Flight Program administrators and used on purchase orders.
+> **In short:** the vendor directory of the active Flight Program, kept by its members with maintenance permission and its Flight Program administrators, and used on purchase orders.
 
-Open **Vendors** from the menu (**Manage** → **Purchasing**, below **Costs**), or use **View vendors** on the PO page. Flight Program administrators (the app's messages say "inventory administrator") can add and edit vendors within their active Flight Program.
+Open **Vendors** from the menu (**Manage** → **Purchasing**, below **Costs**), or use **View vendors** on the PO page. Members with maintenance permission in the active Flight Program, and its administrators, can add and edit its vendors ([ADR-0029](adr/0029-maintenance-members-manage-inventory.md)); anyone else sees "Maintenance access required". A member who only has maintenance permission does not see the **Orders** history, the link back to purchase orders or the Aircraft Spruce notice: purchasing stays with administrators.
 
 The PO editor displays only the vendor name. Typing offers existing names; an unknown name offers **Quick add** (name only) or **Add vendor** (the full details form). Returning from the details form preserves the unfinished PO. Per-line vendor overrides use the same selector.
 
