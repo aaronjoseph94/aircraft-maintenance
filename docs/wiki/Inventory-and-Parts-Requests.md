@@ -154,8 +154,10 @@ location, vendor, invoice and cost, and to add, edit, receive, issue and adjust
 stock. The tiles count **Stock items**, **At or below reorder**, **Expired or
 expiring** and **Recorded stock value**. Each item at or below its reorder
 threshold also raises an [alert](Alerts.md) for administrators only.
-Reserving and issuing stock against a request, cancelling a request and
-purchasing stay with administrators, because an issue writes its price into the
+A member with maintenance permission sets the **Unit cost** of a lot they add
+but cannot change it afterwards: only an administrator does, because the cost
+prices work orders. Reserving and issuing stock against a request, cancelling a
+request and purchasing stay with administrators, because an issue writes its price into the
 work order's costs.
 
 ![The Inventory screen, searched for DEMO-1001](images/office-inventory.png)

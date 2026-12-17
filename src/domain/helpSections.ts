@@ -426,7 +426,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Change-History.md",
     heading: "Who sees what",
     anchor: "who-sees-what",
-    text: "Everyone who can read the program can open Change history. You see only entries about records you may see.\nEntries about · Seen by\nAircraft and their records · Members who can read the aircraft\nInventory, stock, vendors and their files · Members with maintenance permission, and administrators\nCosts, expiring dates · Flight Program administrators\nGroups, members' access, saved addresses · Flight Program administrators\nPassword resets, ended sessions, refused sign-ins, certificates · System administrators, under Unassigned records\nAfter a record moves to another Flight Program, its history moves with it.",
+    text: "Everyone who can read the program can open Change history. You see only entries about records you may see.\nEntries about · Seen by\nAircraft and their records · Members who can read the aircraft\nInventory, stock, vendors and their files · Members with maintenance permission, and administrators\nCosts, expiring dates, stock changes made by parts requests · Flight Program administrators\nGroups, members' access, saved addresses · Flight Program administrators\nPassword resets, ended sessions, refused sign-ins, certificates · System administrators, under Unassigned records\nAfter a record moves to another Flight Program, its history moves with it.",
   },
   {
     page: "Change history",
@@ -1161,7 +1161,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Inventory-and-Parts-Requests.md",
     heading: "Inventory",
     anchor: "inventory",
-    text: "For members with maintenance permission in the Flight Program, and its administrators. Open Maintain → Inventory to see every stock item with its location, vendor, invoice and cost, and to add, edit, receive, issue and adjust stock. The tiles count Stock items, At or below reorder, Expired or expiring and Recorded stock value. Each item at or below its reorder threshold also raises an alert for administrators only. Reserving and issuing stock against a request, cancelling a request and purchasing stay with administrators, because an issue writes its price into the work order's costs.\nSetting up stock, finding a part, labels and scanning are on their own page: Stock, labels and scanning.",
+    text: "For members with maintenance permission in the Flight Program, and its administrators. Open Maintain → Inventory to see every stock item with its location, vendor, invoice and cost, and to add, edit, receive, issue and adjust stock. The tiles count Stock items, At or below reorder, Expired or expiring and Recorded stock value. Each item at or below its reorder threshold also raises an alert for administrators only. A member with maintenance permission sets the Unit cost of a lot they add but cannot change it afterwards: only an administrator does, because the cost prices work orders. Reserving and issuing stock against a request, cancelling a request and purchasing stay with administrators, because an issue writes its price into the work order's costs.\nSetting up stock, finding a part, labels and scanning are on their own page: Stock, labels and scanning.",
   },
   {
     page: "Inventory and parts requests",

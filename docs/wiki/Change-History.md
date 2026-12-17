@@ -38,7 +38,7 @@ entries about records you may see.
 | --------------------------------------------------------------- | ------------------------------------------------------- |
 | Aircraft and their records                                      | Members who can read the aircraft                       |
 | Inventory, stock, vendors and their files                       | Members with maintenance permission, and administrators |
-| Costs, expiring dates                                           | Flight Program administrators                           |
+| Costs, expiring dates, stock changes made by parts requests     | Flight Program administrators                           |
 | Groups, members' access, saved addresses                        | Flight Program administrators                           |
 | Password resets, ended sessions, refused sign-ins, certificates | System administrators, under **Unassigned records**     |
 
