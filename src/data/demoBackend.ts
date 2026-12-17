@@ -167,6 +167,7 @@ import {
   validateWorkOrderFile,
   WORK_ORDER_FILE_TYPES,
   isOpenWorkOrder,
+  auditedOrder,
   workOrderAuditFacts,
 } from "../domain/workOrders";
 import { saveFlightPlan } from "../domain/flightPlans";
@@ -593,8 +594,8 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
             ...workOrderAuditFacts(command, before),
             entityUuid: after.uuid,
             aircraftUuid: after.aircraftUuid,
-            before,
-            after,
+            before: auditedOrder(before),
+            after: auditedOrder(after),
           }),
         );
       }),

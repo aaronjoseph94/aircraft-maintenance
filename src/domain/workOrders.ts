@@ -1022,6 +1022,24 @@ export function workOrderAuditFacts(
   };
 }
 
+/**
+ * An order as the change log records it before and after a command: the order
+ * without its revisions. Every revision is kept whole on the order itself, so
+ * a row that repeated them would grow with each correction and, summed over a
+ * run of corrections, fill the read the snapshot makes of the newest rows.
+ *
+ * @param order - The order, or undefined for a command on a new one.
+ * @returns The order without `revisions`; the row's own reason, actor and
+ *   times say what the one revision it logs is.
+ */
+export function auditedOrder(
+  order: WorkOrder | undefined,
+): Omit<WorkOrder, "revisions"> | undefined {
+  if (!order) return undefined;
+  const { revisions: _kept, ...record } = order;
+  return record;
+}
+
 // A completed order's revision keeps its release statement and may not clear
 // recorded wording; the schema trims, so whitespace-only is blank. Wording
 // stored blank before closing required it may stay blank: demanding wording
