@@ -61,15 +61,19 @@ type PhotoDialogProps = {
  * @param props.target - The flight or work order.
  * @param props.label - The control's text, such as "Add a photo of the
  *   logbook line".
+ * @param props.compact - For a crowded row: the control shows the camera
+ *   alone, square, and keeps its label for screen readers and as a tooltip.
  * @returns The strip, or null when there is nothing to show and nothing the
  *   user may add.
  */
 export function LogbookPhotoStrip({
   target,
   label,
+  compact = false,
 }: {
   target: LogbookPhotoTarget;
   label: string;
+  compact?: boolean;
 }) {
   const { snapshot: s, pendingPhotos } = useWorkspace();
   const photos = linkedLogbookPhotos(s!.aircraftFiles, target);
@@ -86,7 +90,9 @@ export function LogbookPhotoStrip({
       {waiting.map((p) => (
         <PendingThumbnail key={p.key} photo={p} />
       ))}
-      {writer && <LogbookPhotoControl target={target} label={label} />}
+      {writer && (
+        <LogbookPhotoControl target={target} label={label} compact={compact} />
+      )}
     </div>
   );
 }
@@ -98,34 +104,33 @@ export function LogbookPhotoStrip({
  *
  * @param props.target - The flight or work order.
  * @param props.label - The control's text.
+ * @param props.compact - Shows the camera alone; see LogbookPhotoStrip.
  * @returns The control with its status or error beneath.
  */
 function LogbookPhotoControl({
   target,
   label,
+  compact,
 }: {
   target: LogbookPhotoTarget;
   label: string;
+  compact: boolean;
 }) {
   const { busy, error, message, attach } = usePhotoAttach(target);
+  const text = busy ? "Attaching…" : label;
   return (
     <div className="lp-control">
-      <label className={"button small lp-button" + (busy ? " lp-busy" : "")}>
+      <label
+        className={
+          "button small lp-button" +
+          (compact ? " lp-icon-button" : "") +
+          (busy ? " lp-busy" : "")
+        }
+        title={compact ? label : undefined}
+      >
         <Camera size={18} aria-hidden="true" />
-        {busy ? "Attaching…" : label}
-        <input
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="lp-input"
-          disabled={busy}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            // Cleared so choosing the same file again still fires onChange.
-            e.target.value = "";
-            void attach(file);
-          }}
-        />
+        {compact ? <span className="sr-only">{text}</span> : text}
+        <PhotoFileInput busy={busy} onFile={attach} />
       </label>
       {message && (
         <small role="status" className="lp-status">
@@ -138,6 +143,30 @@ function LogbookPhotoControl({
         </small>
       )}
     </div>
+  );
+}
+
+function PhotoFileInput({
+  busy,
+  onFile,
+}: {
+  busy: boolean;
+  onFile: (file: File | undefined) => Promise<void>;
+}) {
+  return (
+    <input
+      type="file"
+      accept="image/*"
+      capture="environment"
+      className="lp-input"
+      disabled={busy}
+      onChange={(e) => {
+        const file = e.target.files?.[0];
+        // Cleared so choosing the same file again still fires onChange.
+        e.target.value = "";
+        void onFile(file);
+      }}
+    />
   );
 }
 

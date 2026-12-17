@@ -30,6 +30,19 @@ describe("usersByGroup", () => {
     ]);
   });
 
+  it("labels a retired board group as granting no access", () => {
+    const counts = usersByGroup(
+      [member(["b"])],
+      [{ ...group("b", "Board (read-only)"), board: true }],
+    );
+    expect(counts).toEqual([
+      {
+        label: "Board (read-only) (Retired board group: no access)",
+        users: 1,
+      },
+    ]);
+  });
+
   it("leaves disabled accounts out", () => {
     const counts = usersByGroup(
       [member(["pilots"]), member(["pilots"], false)],

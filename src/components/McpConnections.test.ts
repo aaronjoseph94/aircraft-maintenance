@@ -357,7 +357,9 @@ describe("McpConnectionsBlock", () => {
   it("shows the off message and no Create or endpoint when the switch is off, yet still lists tokens to revoke", async () => {
     connections = { enabled: false, endpoint: ENDPOINT, tokens: [LIVE_TOKEN] };
     const html = await mount();
-    expect(html).toContain(MCP_OFF_MESSAGE);
+    expect(html).toContain(
+      `${MCP_OFF_MESSAGE} A system administrator can turn them on under Settings → AI.`,
+    );
     expect(html).not.toContain("Create token");
     expect(html).not.toContain(ENDPOINT);
     expect(html).toContain(SAMPLE_NAME);

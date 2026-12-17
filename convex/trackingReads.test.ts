@@ -55,7 +55,7 @@ describe("trackingSnapshot on the server", () => {
     await storePosition("flightaware", Date.now());
     const pilot = await serverSnapshot("pilot");
     expect(pilot?.positions.map((p) => p.aircraftUuid)).toEqual([OWNED]);
-    for (const role of ["untracked", "owner", "board"] as const)
+    for (const role of ["untracked", "owner", "retiredBoard"] as const)
       expect((await serverSnapshot(role))?.positions ?? []).toEqual([]);
   });
 });

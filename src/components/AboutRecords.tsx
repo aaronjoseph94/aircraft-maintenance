@@ -6,7 +6,7 @@
  *   (legalTexts, organization), ./design, ./LegalTextView,
  *   ./RecordsTimeZoneSettings.
  *
- * Owners and board members reach it too, so a section added here may show
+ * Owners reach it too, so a section added here may show
  * only what the install profile gives every role, never a program's records.
  */
 import { Fragment } from "react";
@@ -28,7 +28,7 @@ import { publishedLine } from "./LegalTextView";
 import { RecordsTimeZoneSection } from "./RecordsTimeZoneSettings";
 
 /**
- * The About these records page, open to every view, owner and board
+ * The About these records page, open to every view, the owner portal
  * included.
  *
  * @returns The page's heading and lead line, then its sections.

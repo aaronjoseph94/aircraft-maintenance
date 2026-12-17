@@ -4,7 +4,12 @@
  * Layer: Domain. Pure data shaping; no I/O, no React.
  * Dependencies: src/domain/model.ts (types).
  */
-import type { Group, Member, Snapshot } from "./model";
+import {
+  RETIRED_BOARD_LABEL,
+  type Group,
+  type Member,
+  type Snapshot,
+} from "./model";
 
 /** One permission group and how many active accounts belong to it. */
 export type GroupUserCount = { label: string; users: number };
@@ -28,7 +33,7 @@ type ProgramName = Pick<
  */
 export function usersByGroup(
   members: readonly Pick<Member, "active" | "groupIds">[],
-  groups: readonly Pick<Group, "id" | "name" | "programUuid">[],
+  groups: readonly Pick<Group, "id" | "name" | "programUuid" | "board">[],
   programs: readonly ProgramName[] = [],
 ): GroupUserCount[] {
   const active = members.filter((m) => m.active);
@@ -41,11 +46,15 @@ export function usersByGroup(
 }
 
 function groupLabel(
-  group: Pick<Group, "id" | "name" | "programUuid">,
+  group: Pick<Group, "id" | "name" | "programUuid" | "board">,
   groups: readonly Pick<Group, "id" | "name">[],
   programs: readonly ProgramName[],
 ) {
   const shared = groups.some((g) => g.id !== group.id && g.name === group.name);
   const program = programs.find((p) => p.uuid === group.programUuid);
-  return shared && program ? `${group.name} (${program.name})` : group.name;
+  const name =
+    shared && program ? `${group.name} (${program.name})` : group.name;
+  // A retired board group grants nothing (ADR-0026), so its count is not a
+  // count of people with access.
+  return group.board ? `${name} (${RETIRED_BOARD_LABEL})` : name;
 }

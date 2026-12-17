@@ -47,7 +47,6 @@ const USERS = [
   ["mechanic", "Casey Wrench", "mechanics"],
   ["mechanic2", "Riley Inspector", "mechanics"],
   ["owner", "Sam Owner", "owners"],
-  ["board", "Morgan Board", "board"],
 ];
 
 localBackendUrl();
@@ -189,7 +188,6 @@ async function addGroups() {
       permissions: ["read"],
       owner: true,
     }),
-    board: await group("LT board", ["read"], { board: true }),
   };
 }
 

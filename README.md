@@ -1,6 +1,6 @@
 # Aircraft maintenance records
 
-An installable web app that keeps the maintenance and status records an FAA-regulated operator must hold under 14 CFR Part 91, and runs the daily work that produces them: flights, discrepancies, inspections, work orders, parts and airworthiness directives. It is for the pilots, mechanics and inspectors, program administrators, aircraft owners and board members of one organization. Pilots can log flights and report problems with no signal, and because the records are safety-critical, the change log is append-only and every correction keeps the original with a reason.
+An installable web app that keeps the maintenance and status records an FAA-regulated operator must hold under 14 CFR Part 91, and runs the daily work that produces them: flights, discrepancies, inspections, work orders, parts and airworthiness directives. It is for the pilots, mechanics and inspectors, program administrators and aircraft owners of one organization. Pilots can log flights and report problems with no signal, and because the records are safety-critical, the change log is append-only and every correction keeps the original with a reason.
 
 <p align="center">
   <img src="docs/images/overview.png" alt="The Overview on a desktop: the sidebar grouped under Fly and Maintain, and three demo aircraft cards, each with its status, OK to fly line, meter readings and the next inspection due" width="880">
@@ -56,11 +56,11 @@ A completed work order produces unsigned 14 CFR 43.9 or 43.11 wording, as text o
 
 <img src="docs/wiki/images/alerts.png" alt="The Alerts page, What needs attention, with two Coming due alerts: the annual inspection on N182DF and the 100-hour inspection on N206DF with 8.8 hours remaining" width="720">
 
-### Give the board a read-only summary
+### Give an aircraft's owner a read-only portal
 
-The **board view** shows fleet status, what falls due in the next 30 days and spend against budget, with a PDF to take to the meeting ([board view](docs/board-view.md)).
+The **owner portal** shows an owner their aircraft's totals, what falls due next, open discrepancies and recently completed work, read-only ([owner portal](docs/wiki/Owner-Portal.md)).
 
-<img src="docs/wiki/images/board-view.png" alt="The board view's Fleet summary: tiles for airworthy, due soon, setup incomplete, grounded and overdue items, then each aircraft with its status and spend this quarter and year" width="720">
+<img src="docs/wiki/images/owner-portal.png" alt="The owner portal's Your aircraft page: N206DF with its status, total time, cycles and landings, what is due next, open discrepancies and recently completed work" width="720">
 
 ## How it is built
 
@@ -146,7 +146,7 @@ Some settings are set on the Convex deployment, not in the app's **Settings** pa
 | `RECORDS_TIME_ZONE`                                      | Read only until the records time zone is saved in Settings → Organization (an IANA name). Default `America/New_York` (US Eastern) | [Monitoring runbook](docs/runbooks/monitoring.md#alerts-by-email-and-on-devices) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Urgent alerts on devices (Web Push)                                                                                               | [Monitoring runbook](docs/runbooks/monitoring.md#alerts-by-email-and-on-devices) |
 
-In the app, **Settings → System** shows which of these features are on (Deployment status) and holds the FAA and Geoapify keys, the deployment's expiring dates, the off-site backup status and a partial CSV extract (not a backup); **Settings → Flight Program** holds each program's details, labor rate, expiring dates, Aircraft Spruce account and partial CSV extract.
+In the app, **Settings → System** shows which of these features are on (Deployment status) and holds the FAA and Geoapify keys, the deployment's expiring dates, the off-site backup status and a partial CSV extract (not a backup); **Settings → Flight Program** holds each program's details, labor rate, expiring dates, Aircraft Spruce account and partial CSV extract. **Settings → AI** holds the Ask AI settings and the **Allow MCP connections** switch for system administrators, and each person's AI tool connections.
 
 ## Setting up a customer install
 

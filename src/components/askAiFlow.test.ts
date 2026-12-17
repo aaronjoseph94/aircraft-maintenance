@@ -89,7 +89,7 @@ describe("createAsker", () => {
     "You've asked Ask AI 20 questions this hour. Try again later.",
     "You've asked Ask AI 100 questions today. Try again tomorrow.",
     "This month's Ask AI budget is used up; it resets on 1 January.",
-    "The Ask AI provider refused its key. A system administrator can update it in Settings → System.",
+    "The Ask AI provider refused its key. A system administrator can update it in Settings → AI.",
     "The Ask AI provider is busy. Try again in a minute.",
     "Ask AI could not reach its provider. Try again later.",
   ])("shows the server's refusal as written: %s", async (text) => {

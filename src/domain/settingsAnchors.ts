@@ -24,12 +24,26 @@ export const ORGANIZATION_ANCHORS = [
 /** The System section's blocks that other screens link to. */
 export const SYSTEM_ANCHORS = ["email-sending", "offsite-backups"] as const;
 
+/**
+ * The AI section's blocks: the Ask AI settings, the MCP switch and a
+ * person's own connections. Ask AI and the MCP switch were in System, and the
+ * connections in My account, before the section existed; an address that
+ * names one still opens the AI section.
+ */
+export const AI_ANCHORS = [
+  "ask-ai",
+  "mcp-connections",
+  "ai-tool-connections",
+] as const;
+
 /** An Organization block's anchor. */
 export type OrganizationAnchor = (typeof ORGANIZATION_ANCHORS)[number];
 
 /** Any Settings block's anchor. */
 export type SettingsAnchor =
-  OrganizationAnchor | (typeof SYSTEM_ANCHORS)[number];
+  | OrganizationAnchor
+  | (typeof SYSTEM_ANCHORS)[number]
+  | (typeof AI_ANCHORS)[number];
 
 /**
  * The link that opens Settings at one block.
@@ -43,6 +57,6 @@ export function settingsHref(
   return `/settings#${anchor}`;
 }
 
-/** The page every view, owner and board included, opens to learn how this
+/** The page every view, the owner portal included, opens to learn how this
  * install keeps its records. */
 export const ABOUT_PATH = "/about";

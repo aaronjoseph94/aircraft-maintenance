@@ -54,14 +54,27 @@ export interface DarkAccentPalette extends AccentPalette {
 }
 
 /**
+ * The most a row's hover wash may differ from the card (WCAG ratio). A hover
+ * is a hint, not a state: a darker wash reads as a selected row.
+ */
+export const ROW_HOVER_MAX_CONTRAST = 1.045;
+
+/**
+ * The least a row's hover wash may differ from the card, so a later edit
+ * cannot make the hover invisible.
+ */
+export const ROW_HOVER_MIN_CONTRAST = 1.02;
+
+/**
  * Every preset's palettes. Cobalt is the default: the Sky blue, equal to
  * `:root` and `.dark`. Each meets 4.5:1 for text (white on the fill and
  * along the header band, ink and accent on the page, the card and the
  * inset, ink and muted text on the soft wash) and 3:1 for the fill and the
- * chart series on those surfaces, in both themes, and keeps a hue of
- * 200–330° so green, gold and red mean status only. Each dark fill has its
- * own lighter shade, because the light one is too dark to mark a control on
- * the black page.
+ * chart series on those surfaces, in both themes, keeps a hue of
+ * 200–330° so green, gold and red mean status only, and keeps its row hover
+ * wash within {@link ROW_HOVER_MAX_CONTRAST} of the card. Each dark fill has
+ * its own lighter shade, because the light one is too dark to mark a control
+ * on the black page.
  */
 export const ACCENT_PALETTES: Readonly<
   Record<AccentId, { light: LightAccentPalette; dark: DarkAccentPalette }>
@@ -81,7 +94,7 @@ export const ACCENT_PALETTES: Readonly<
       sky: "#3f86e6",
       skyPale: "#9cc8f6",
       bandTextEnd: "#2c6fd9",
-      rowHoverBg: "#eef4fe",
+      rowHoverBg: "#f8fbff",
     },
     dark: {
       blue: "#9cbcff",
@@ -113,7 +126,7 @@ export const ACCENT_PALETTES: Readonly<
       sky: "#4372e2",
       skyPale: "#9ebdf4",
       bandTextEnd: "#305ad5",
-      rowHoverBg: "#f5f7fd",
+      rowHoverBg: "#f9fafe",
     },
     dark: {
       blue: "#8fa8e8",
@@ -145,7 +158,7 @@ export const ACCENT_PALETTES: Readonly<
       sky: "#3d3ee8",
       skyPale: "#9ba1f7",
       bandTextEnd: "#302adb",
-      rowHoverBg: "#f5f6ff",
+      rowHoverBg: "#f9faff",
     },
     dark: {
       blue: "#8b93ff",
@@ -177,7 +190,7 @@ export const ACCENT_PALETTES: Readonly<
       sky: "#6e34f1",
       skyPale: "#af96fc",
       bandTextEnd: "#6421e4",
-      rowHoverBg: "#f8f5ff",
+      rowHoverBg: "#fbfaff",
     },
     dark: {
       blue: "#a78bfa",
@@ -209,7 +222,7 @@ export const ACCENT_PALETTES: Readonly<
       sky: "#cc41e4",
       skyPale: "#e29df5",
       bandTextEnd: "#c028d2",
-      rowHoverBg: "#fdf5fd",
+      rowHoverBg: "#fef9fe",
     },
     dark: {
       blue: "#e48bf0",
@@ -241,7 +254,7 @@ export const ACCENT_PALETTES: Readonly<
       sky: "#7a8ea6",
       skyPale: "#bdcad5",
       bandTextEnd: "#63768e",
-      rowHoverBg: "#f7f9fb",
+      rowHoverBg: "#fafbfc",
     },
     dark: {
       blue: "#a3b1c6",

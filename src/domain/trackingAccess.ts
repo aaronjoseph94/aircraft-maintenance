@@ -10,7 +10,7 @@
  * permission of its own ("See flight tracking"), not part of `read`
  * (docs/flight-tracking.md).
  */
-import { can, type Aircraft, type Snapshot } from "./model";
+import { can, readsProgram, type Aircraft, type Snapshot } from "./model";
 import { pickFields } from "./pickFields";
 import { groupCoversAircraft } from "./programs";
 import type {
@@ -41,8 +41,8 @@ export const FLEET_REPORT_FIELDS = [
  * Whether the user may see an aircraft's position and routes: an active
  * system administrator, or a group of the active Flight Program covering the
  * aircraft with `read` and `tracking` (a program-administrator group holds
- * both). Works on workspace, owner and board snapshots alike, since each
- * keeps the user's own groups and the aircraft they cover.
+ * both). Works on workspace and owner snapshots alike, since each keeps the
+ * user's own groups and the aircraft they cover.
  *
  * @param s - The user's scoped snapshot.
  * @param aircraftUuid - The aircraft.
@@ -118,8 +118,9 @@ export function fleetReport(position?: TrackingPosition): FleetReport | null {
  * administrator sees every one; anyone else only an aircraft one of their
  * own groups covers in its Flight Program with `read` and See flight
  * tracking (or as its program administrator), the rule `canSeeTracking`
- * applies in the active program. Owner and board groups don't count: their
- * reduced views carry no tracking.
+ * applies in the active program. Owner groups don't count: their reduced
+ * view carries no tracking. A retired board group never reads, so it does
+ * not count either.
  *
  * @param s - The user and every group (the full list or the user's own).
  * @param a - The aircraft, with its Flight Program.
@@ -135,10 +136,9 @@ export function fleetAircraftVisible(
     (g) =>
       s.user.groupIds.includes(g.id) &&
       g.programUuid === a.programUuid &&
-      g.permissions.includes("read") &&
+      readsProgram(g) &&
       (g.programAdmin || g.permissions.includes("tracking")) &&
       !g.owner &&
-      !g.board &&
       groupCoversAircraft(g, a.uuid),
   );
 }

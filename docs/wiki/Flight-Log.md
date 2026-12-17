@@ -8,6 +8,12 @@ Those totals drive every hours-based limit. You can log flights offline.
 
 ![The Flight log](images/flight-log.png)
 
+The page header holds **Start flight** and **Log a completed flight**, beside
+**Paper check (month)** and **Import logbook**. A flight in progress shows under
+the header with **End flight**. **Start flight**, **Log a completed flight** and
+**Import logbook** show only to a person who may fly an aircraft in the Flight
+Program; the server refuses anyone else's flight whatever the page shows.
+
 ## Find a flight
 
 **What this is for:** to look up a flight you or someone else logged.
@@ -68,8 +74,8 @@ same phone an hour later.
 2. Check the maintenance status and starting readings, tick both
    confirmations, and choose **Verified — continue to flight information**.
 3. Enter the flight details, then **Save preflight & start flight**.
-4. After landing, choose **End flight** beside the flight, enter the ending
-   readings and choose **End flight & save**.
+4. After landing, choose **End flight** on the started flight under the page
+   header, enter the ending readings and choose **End flight & save**.
 
 The started flight is kept only on the device that started it, so end it
 there. Both buttons work offline. **Cancel flight** removes it and records no
@@ -154,8 +160,8 @@ Accepting rebuilds the totals and later flights.
 
 While your organization keeps paper logbooks, attach a photo of the handwritten
 line. Choose **Add a photo of the logbook line** in the **Flight saved** notice,
-or in the flight's **Logbook page** column later. On a computer, choose "All
-files" in the picker to attach a PDF.
+or the camera button in the flight's **Logbook page** column later. On a
+computer, choose "All files" in the picker to attach a PDF.
 
 Anyone with flight permission on the aircraft can add one. Files are JPEG,
 PNG, WebP or PDF up to 7 MiB; HEIC is refused

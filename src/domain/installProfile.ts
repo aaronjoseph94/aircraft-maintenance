@@ -5,7 +5,7 @@
  * Dependencies: zod (type), ./branding, ./flightTypes, ./gettingStarted,
  *   ./legalTexts, ./organization, ./recordsSettings, ./settingVersions.
  *
- * Owner and board views read it too. It holds settings' values and version
+ * The owner portal reads it too. It holds settings' values and version
  * numbers, the legal texts' dates, the organization without its contact
  * person, and one widening the owner chose: the records time zone's changes,
  * with each saver's name and reason (ADR-0017). Any further such field is

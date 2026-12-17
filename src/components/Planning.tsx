@@ -7,7 +7,7 @@
  *   recordsSettings), ./ui, ./design, ./statusTone, ./DataTable, ./OpsList,
  *   ./planning.css.
  *
- * Projections count from the records date, as the board and the exports do,
+ * Projections count from the records date, as the exports do,
  * so the screen, its print and its CSV agree with them.
  */
 import "./planning.css";

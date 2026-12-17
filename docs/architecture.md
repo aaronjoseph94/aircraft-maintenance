@@ -137,8 +137,8 @@ flowchart TD
 ```
 
 - **Flight Programs** are divisions of the one organization and the first access boundary: every aircraft, location and stock item belongs to exactly one, or is unassigned and seen only by system administrators.
-- **Permission groups** grant permissions over all or selected aircraft of one program. A group can also make its members **Flight Program administrators**, give an **aircraft owner** a read-only portal for their aircraft, or give **board members** the read-only board view.
-- A new program starts with six groups: Observers, Pilots, Maintenance technicians, Program managers, Aircraft owners and Board (read-only) (`src/domain/defaultPermissionGroups.ts`).
+- **Permission groups** grant permissions over all or selected aircraft of one program. A group can also make its members **Flight Program administrators**, give an **aircraft owner** a read-only portal for their aircraft, or, if saved before board groups were retired, do nothing at all: a stored board group grants no access ([ADR-0026](adr/0026-retire-board-view-and-board-groups.md)).
+- A new program starts with five groups: Observers, Pilots, Maintenance technicians, Program managers and Aircraft owners (`src/domain/defaultPermissionGroups.ts`).
 
 Every rule is in [Flight Program access](flight-program-access.md).
 

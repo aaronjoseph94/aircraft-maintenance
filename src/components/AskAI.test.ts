@@ -26,7 +26,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
-import type { AssistantAvailability } from "../domain/assistantSettings";
+import {
+  ASSISTANT_OFF_MESSAGE,
+  type AssistantAvailability,
+} from "../domain/assistantSettings";
 import type { Snapshot } from "../domain/model";
 import { roleSnapshot } from "../../tests/fixtures/menuRoles";
 import { AskAIButton, AskAIHost, AskAIPanel } from "./AskAI";
@@ -105,8 +108,7 @@ const PROVIDER_LABEL = "Anthropic";
 const UNKNOWN_PROVIDER = "the AI provider your administrator set up";
 const UNAVAILABLE =
   "Ask AI needs a connection and a provider key from a system administrator. Search still works.";
-const NOT_SET_UP =
-  "Ask AI is not set up. A system administrator can switch it on in Settings → System.";
+const NOT_SET_UP = ASSISTANT_OFF_MESSAGE;
 const NOT_FOR_VIEW =
   "Ask AI is not available with your access. Search still works.";
 const HOSTILE = "<img src=x onerror=alert(1)>";
@@ -285,7 +287,7 @@ describe("what the sidebar offers", () => {
     expect(html).toContain(escaped(NOT_SET_UP));
   });
 
-  it.each(["owner", "board", "noGroup"] as const)(
+  it.each(["owner", "retiredBoard", "noGroup"] as const)(
     "offers no button to the %s view, and keeps search",
     (role) => {
       workspace.snapshot = roleSnapshot(role);
@@ -402,7 +404,9 @@ describe("an answer", () => {
 
   it("warns near the monthly cap only when the server says so", () => {
     scene.reply = answered("Done.", true);
-    expect(panel()).toContain("budget is over 80% used");
+    expect(panel()).toContain(
+      "This month&#x27;s Ask AI budget is over 80% used; a system administrator can raise it in Settings → AI.",
+    );
     scene.reply = answered("Done.", false);
     expect(panel()).not.toContain("budget is over");
   });
@@ -421,7 +425,7 @@ describe("a refusal", () => {
   it.each([
     "You've asked Ask AI 20 questions this hour. Try again later.",
     "This month's Ask AI budget is used up; it resets on 1 January.",
-    "The Ask AI provider refused its key. A system administrator can update it in Settings → System.",
+    "The Ask AI provider refused its key. A system administrator can update it in Settings → AI.",
   ])("shows %s as written, in an alert", (message) => {
     scene.reply = { state: "failed", message };
     const html = panel();
@@ -461,7 +465,10 @@ describe("what the device asks the server", () => {
     ["not connected", () => Object.assign(workspace, { connected: false })],
     ["in the demo", () => Object.assign(workspace, { demo: true })],
     ["an owner view", () => (workspace.snapshot = roleSnapshot("owner"))],
-    ["a board view", () => (workspace.snapshot = roleSnapshot("board"))],
+    [
+      "a retired board group",
+      () => (workspace.snapshot = roleSnapshot("retiredBoard")),
+    ],
     [
       "a member without read",
       () => (workspace.snapshot = roleSnapshot("noGroup")),

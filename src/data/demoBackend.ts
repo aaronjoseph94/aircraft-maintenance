@@ -193,7 +193,7 @@ import { applyExpiringCommand } from "../domain/expiringItems";
 import { ConvexError } from "convex/values";
 import { Rejection, StaleRecordRejection } from "../domain/rejection";
 import type { AuditEntry, Discrepancy, Snapshot } from "../domain/model";
-import { can, localDate } from "../domain/model";
+import { can, localDate, readsProgram } from "../domain/model";
 import { deferDiscrepancy, resolveDiscrepancy } from "../domain/deferrals";
 import * as local from "./local";
 import { groupAccessReports } from "../domain/groupAccessReview";
@@ -1701,7 +1701,7 @@ function demoGettingStartedFacts(s: Snapshot): ServerGettingStartedFacts {
   const row = newestVersion(s.settingVersions ?? {}, "organization");
   const organization = organizationRecordOf(row, {}).organization;
   const programGroups = new Set(
-    s.groups.filter((g) => g.programUuid).map((g) => g.id),
+    s.groups.filter((g) => g.programUuid && readsProgram(g)).map((g) => g.id),
   );
   return {
     organization: {

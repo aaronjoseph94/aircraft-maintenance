@@ -25,6 +25,7 @@ import {
 } from "vitest";
 import { api } from "./_generated/api";
 import { systemPrompt } from "./assistant";
+import { PROVIDER_REFUSED_KEY_MESSAGE } from "./assistantAdapter";
 import { DAY, HOUR } from "./rateLimits";
 import { recordsDate } from "./recordsZone";
 import { demoSnapshot } from "../src/data/demo";
@@ -71,13 +72,11 @@ const WRONG_PROGRAM =
   "Flight Program changed. Reopen the form in the correct program.";
 const NO_READ = "Flight Program permission denied.";
 const OWNER_READ_ONLY = "Aircraft owner access is read-only.";
-const BOARD_READ_ONLY = "Board access is read-only.";
 const QUESTION_MESSAGE = "Ask a question of up to 2,000 characters.";
 const HISTORY_MESSAGE = "Ask AI takes up to 3 earlier questions and answers.";
 const HOUR_MESSAGE =
   "You've asked Ask AI 20 questions this hour. Try again later.";
-const REFUSED_KEY =
-  "The Ask AI provider refused its key. A system administrator can update it in Settings → System.";
+const REFUSED_KEY = PROVIDER_REFUSED_KEY_MESSAGE;
 const BUSY = "The Ask AI provider is busy. Try again in a minute.";
 const UNREACHABLE = "Ask AI could not reach its provider. Try again later.";
 const REFUSED_ANSWER = "Ask AI can't help with that question.";
@@ -611,9 +610,13 @@ describe("ask: who may ask", () => {
 
   it.each<[string, Role, string]>([
     ["an aircraft owner", "owner", OWNER_READ_ONLY],
-    ["a board member", "board", BOARD_READ_ONLY],
+    [
+      "a member whose only group is a retired board group",
+      "retiredBoard",
+      NO_READ,
+    ],
   ])(
-    "refuses %s with the read-only text, and calls no provider",
+    "refuses %s with its own text, and calls no provider",
     async (_who, role, message) => {
       const stub = stubModel([{ text: "x" }]);
       await expectRefused(ask(role), message);
@@ -625,9 +628,13 @@ describe("ask: who may ask", () => {
 
   it.each<[string, Role, string]>([
     ["an aircraft owner", "owner", OWNER_READ_ONLY],
-    ["a board member", "board", BOARD_READ_ONLY],
+    [
+      "a member whose only group is a retired board group",
+      "retiredBoard",
+      NO_READ,
+    ],
   ])(
-    "refuses %s with the read-only text when earlier turns come with the question",
+    "refuses %s with its own text when earlier turns come with the question",
     async (_who, role, message) => {
       const stub = stubModel([{ text: "x" }]);
       await expectRefused(ask(role, QUESTION, PROGRAM, EARLIER), message);

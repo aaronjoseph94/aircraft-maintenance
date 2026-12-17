@@ -53,6 +53,16 @@ type FlightSessionsProps = {
   onSaved?: () => void;
   /** Called with an ended flight once it is queued, before `onClose`. */
   onFlightSaved?: (flight: { uuid: string; aircraftUuid: string }) => void;
+  /** Places the parts yourself; see {@link FlightSessions}. */
+  children?: (parts: FlightSessionParts) => ReactNode;
+};
+/** What the session panel is made of, for a caller that lays it out. */
+export type FlightSessionParts = {
+  /** The Start flight button; null when the person may fly no aircraft. */
+  start: ReactNode;
+  /** The saved preflights with End flight and Cancel flight, and any
+   * storage error; null when there is neither. */
+  inFlight: ReactNode;
 };
 type Verified = { aircraft: Aircraft; at: string };
 type Flow = ReturnType<typeof useSessionFlow>;
@@ -75,6 +85,9 @@ type SessionProps = FlowProps & { session: FlightSession };
  *   Start flight.
  * @param props.onFlightSaved - Receives an ended flight's uuid and aircraft
  *   once it is queued, so the caller can offer a logbook page photo.
+ * @param props.children - Without a plan, called instead of drawing the
+ *   panel, so the page can put Start flight in its header and the saved
+ *   preflights below it. The dialogs still render here. Ignored with a plan.
  */
 export function FlightSessions(props: FlightSessionsProps = {}) {
   const { snapshot: s, namespace } = useWorkspace();
@@ -107,7 +120,7 @@ function FlightSessionsForProgram(props: FlightSessionsProps) {
   const flow = useSessionFlow(props);
   return (
     <>
-      {!props.plan && <SessionPanel flow={flow} />}
+      {!props.plan && <SessionParts flow={flow} />}
       {flow.starting && <StartDialog flow={flow} />}
       {flow.ending && <EndDialog flow={flow} session={flow.ending} />}
     </>
@@ -304,10 +317,42 @@ function ErrorNotice({ error }: { error: string }) {
   );
 }
 
+// Without children the panel is drawn whole; with them the caller gets its
+// two halves, and a person who may fly no aircraft gets no Start flight.
+function SessionParts({ flow }: FlowProps) {
+  if (!flow.children) return <SessionPanel flow={flow} />;
+  const start = flow.aircrafts.length ? (
+    <StartFlightButton flow={flow} />
+  ) : null;
+  return (
+    <>{flow.children({ start, inFlight: <InFlightPanel flow={flow} /> })}</>
+  );
+}
+
 function SessionPanel({ flow }: FlowProps) {
   return (
     <section className="panel flight-session-panel flight-session">
       <SessionHead flow={flow} />
+      <SessionBody flow={flow} />
+    </section>
+  );
+}
+
+function InFlightPanel({ flow }: FlowProps) {
+  if (!flow.active.length && !flow.store.error) return null;
+  return (
+    <section
+      className="panel flight-session-panel flight-session"
+      aria-label="Flights in progress"
+    >
+      <SessionBody flow={flow} />
+    </section>
+  );
+}
+
+function SessionBody({ flow }: FlowProps) {
+  return (
+    <>
       {flow.active.length > 0 && (
         <p className="flight-note">
           Preflight is saved in this browser on this device. Return here to end
@@ -323,7 +368,7 @@ function SessionPanel({ flow }: FlowProps) {
           ))}
         </div>
       )}
-    </section>
+    </>
   );
 }
 
@@ -334,17 +379,24 @@ function SessionHead({ flow }: FlowProps) {
       <div className="flight-session-intro">
         <h2>Start flight / End flight</h2>
       </div>
-      <button
-        className="button"
-        disabled={!flow.aircrafts.length || !!flow.store.loaded.error}
-        onClick={() => {
-          flow.setVerified(undefined);
-          flow.setStarting(true);
-        }}
-      >
-        <AirplaneTakeoff size={17} aria-hidden="true" /> Start flight
-      </button>
+      <StartFlightButton flow={flow} />
     </div>
+  );
+}
+
+// Unreadable saved preflights disable it, so nothing overwrites them.
+function StartFlightButton({ flow }: FlowProps) {
+  return (
+    <button
+      className="button"
+      disabled={!flow.aircrafts.length || !!flow.store.loaded.error}
+      onClick={() => {
+        flow.setVerified(undefined);
+        flow.setStarting(true);
+      }}
+    >
+      <AirplaneTakeoff size={17} aria-hidden="true" /> Start flight
+    </button>
   );
 }
 

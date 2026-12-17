@@ -17,6 +17,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot, withDemoRole } from "../data/demo";
 import type { Group, Member, Snapshot } from "../domain/model";
 import { roleSnapshot, type MenuRole } from "../../tests/fixtures/menuRoles";
+import {
+  RETIRED_BOARD_KINDS,
+  retiredBoardGroup,
+} from "../../tests/fixtures/retiredBoardGroups";
 import { CsvExportCard, MemberAvatar, ProgramUsers } from "./ProgramUsers";
 
 type Props = Record<string, unknown>;
@@ -188,6 +192,26 @@ describe("lists", () => {
     ]);
   });
 
+  // ADR-0026: the program administrator's list holds the retired group's
+  // people (so they can be found), and must say what the group is.
+  it.each(RETIRED_BOARD_KINDS)(
+    "lists a holder of retired board group %s as granting no access, with no group of any use",
+    (kind) => {
+      const retired = retiredBoardGroup(
+        kind,
+        s.activeProgramUuid!,
+        s.aircraft[0].uuid,
+      );
+      s.groups.push(retired);
+      s.members.push(member("pat", "Pat Holder", [retired.id]));
+      const row = render().match(
+        /<tr[^>]*>(?:(?!<\/tr>)[^])*Pat Holder[^]*?<\/tr>/,
+      )![0];
+      expect(row).toContain(`${retired.name} (Retired board group: no access)`);
+      expect(row).toContain("No Flight Program groups assigned");
+    },
+  );
+
   it("summarizes administrator, owner and other groups", () => {
     const html = render();
     expect(html).toContain("<dd>Everything in this Flight Program</dd>");
@@ -231,8 +255,7 @@ describe("lists", () => {
 const PROGRAM_ROLES: MenuRole[] = [
   "programAdmin",
   "adminOwnerGroup",
-  "adminOwnerAndBoardGroups",
-  "adminBoardGroup",
+  "adminOwnerAndRetiredBoardGroups",
 ];
 
 describe("Delete group", () => {
@@ -247,6 +270,24 @@ describe("Delete group", () => {
 });
 
 describe("dialogs", () => {
+  it.each(RETIRED_BOARD_KINDS)(
+    "labels the retired board group %s as granting no access, and no other role",
+    (kind) => {
+      const retired = retiredBoardGroup(
+        kind,
+        s.activeProgramUuid!,
+        s.aircraft[0].uuid,
+      );
+      s.groups.push(retired);
+      for (const html of [click("Add user"), click("Edit program access")]) {
+        const choice = html.match(
+          new RegExp(`value="${retired.id}"[^>]*/>([^]*?)</label>`),
+        )![1];
+        expect(choice).toBe(`${retired.name} (Retired board group: no access)`);
+      }
+    },
+  );
+
   it("creates an account in the program with the chosen groups, then closes", async () => {
     expect(click("Add user")).toContain("Create account");
     await ui.forms.get("Create account")!(

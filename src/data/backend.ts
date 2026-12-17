@@ -392,7 +392,7 @@ export interface Backend {
    *   a first question.
    * @returns The answer as text, or the reason there is none.
    * @throws Error "Ask AI is not set up. A system administrator can switch it
-   *   on in Settings → System." while it is off or has no key; "Ask AI takes
+   *   on in Settings → AI." while it is off or has no key; "Ask AI takes
    *   up to 3 earlier questions and answers." for a history that is too long
    *   or has a blank turn; in the demo, "Ask AI needs a connection and a
    *   provider key from a system administrator. Search still works."
@@ -402,7 +402,7 @@ export interface Backend {
     history: readonly AssistantExchange[],
   ): Promise<AssistantAnswer>;
   /**
-   * What a system administrator sees in Settings → System → Ask AI: the
+   * What a system administrator sees in Settings → AI → Ask AI: the
    * settings, whether a key is saved, and this month's spend against the cap.
    * The key itself is never returned.
    */
@@ -410,7 +410,7 @@ export interface Backend {
   /**
    * Whether Ask AI can answer a question now and, only then, which provider
    * receives it. Any signed-in member may ask: the answer is "off" (always,
-   * for an owner or board account), or "on" with the provider's id, and holds
+   * for an owner account), or "on" with the provider's id, and holds
    * no address, model, price, cap, spend or key state. The demo is always
    * off.
    *
@@ -720,9 +720,9 @@ export interface Backend {
    * @param files - At most 50 files.
    * @returns One entry per file, in order: its link, or null when the member
    *   may not open it or it is gone.
-   * @throws {ConvexError} "Files are not available in the board view." for a
-   *   member who is only on a board; "Flight Program changed. Reopen the form
-   *   in the correct program."
+   * @throws {ConvexError} "Flight Program changed. Reopen the form in the
+   *   correct program." for a member with no group in the program, as for one
+   *   whose only group is a retired board group.
    */
   fileLinks(files: FileRef[]): Promise<(FileLink | null)[]>;
 

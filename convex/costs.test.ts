@@ -310,13 +310,6 @@ it("keeps cost records with the program that paid when the aircraft moves", asyn
   expect(destination.audit.some((a) => a.action.startsWith("cost."))).toBe(
     false,
   );
-  const board = t.withIdentity(await boardMember(t, "other"));
-  const boardView = (await board.query(api.operations.snapshot, {}))!;
-  const boardTotals = boardView.boardCosts?.find(
-    (c) => c.aircraftUuid === aircraftUuid,
-  );
-  expect(boardTotals).toMatchObject({ yearCents: 0, quarterCents: 0 });
-  expect(boardTotals?.budgetCents).toBeUndefined();
   const source = (await admin.query(api.operations.snapshot, {}))!;
   expect(
     source.costs?.filter((r) => r.kind !== "settings").map((r) => r.kind),
@@ -588,31 +581,6 @@ async function systemAdministrator(t: ReturnType<typeof convexTest>) {
       isAdmin: true,
       activeProgramUuid: "demo-program",
       groupIds: [],
-    });
-    const session = await ctx.db.insert("authSessions", {
-      userId: user,
-      expirationTime: Date.now() + DAY_MS,
-    });
-    return { subject: `${user}|${session}` };
-  });
-}
-
-// A member of a program's read-only board group, who sees its cost totals.
-async function boardMember(t: ReturnType<typeof convexTest>, program: string) {
-  return t.run(async (ctx) => {
-    const group = await ctx.db.insert("groups", {
-      programUuid: program,
-      name: "Board (read-only)",
-      board: true,
-      aircraftIds: [],
-      permissions: ["read"],
-    });
-    const user = await ctx.db.insert("users", {
-      name: "Board",
-      active: true,
-      isAdmin: false,
-      activeProgramUuid: program,
-      groupIds: [group],
     });
     const session = await ctx.db.insert("authSessions", {
       userId: user,

@@ -24,7 +24,6 @@ For system administrators and Flight Program administrators.
 - [User certifications](user-certifications.md): pilot and mechanic certificates and their approval.
 - [Alerts](alerts.md): who is told what, by bell, email and push, and expiring dates.
 - [Change history](change-history.md): the append-only change log and the weekly summary.
-- [Board view](board-view.md): the read-only fleet summary for board members.
 - [Records package](records-export.md): one aircraft's complete records as a ZIP for an inspector, buyer or insurer.
 - [Paper check](reconciliation.md): the monthly list to tick against the paper logbooks.
 - [Error reports](error-reports.md): what a device's error report holds, and the privacy wording.

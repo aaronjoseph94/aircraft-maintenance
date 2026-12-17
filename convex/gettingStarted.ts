@@ -6,7 +6,7 @@
  * Dependencies: convex/values, ./_generated, ./access (admin), ./backups,
  *   ./emailSettings, ./organization, ./recordsZone, ./settingVersions,
  *   src/domain (emailSettings, gettingStarted, installProfile, legalTexts,
- *   organization, settingVersions).
+ *   model (readsProgram), organization, settingVersions).
  *
  * Facts, never secrets: email is reported by its source and whether its last
  * test was accepted, never the key, and the organization by its name and
@@ -25,6 +25,7 @@ import {
   latestVersion,
   loadSettingHistory,
 } from "./settingVersions";
+import { readsProgram } from "../src/domain/model";
 import { emailKeyUnreadable } from "../src/domain/emailSettings";
 import {
   gettingStartedPayloadSchema,
@@ -150,13 +151,17 @@ async function emailFact(
 }
 
 // A membership without a program is an unassigned record, not a person
-// working in a Flight Program.
+// working in a Flight Program, and a retired board group (ADR-0026) assigns
+// nobody to the program it names.
 async function peopleAssigned(ctx: QueryCtx): Promise<boolean> {
   const memberships = await ctx.db
     .query("memberships")
     .withIndex("program", (q) => q.gt("programUuid", ""))
     .take(MEMBERSHIP_SCAN_LIMIT);
-  for (const { userId } of memberships)
+  for (const { userId, groupId } of memberships) {
+    const group = await ctx.db.get(groupId);
+    if (!group || !readsProgram(group)) continue;
     if ((await ctx.db.get(userId))?.active) return true;
+  }
   return false;
 }

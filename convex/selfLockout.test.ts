@@ -112,14 +112,6 @@ function selfRemovals({ ids }: Fixture) {
       }),
     "unticking administrator on their group": (as: Caller) =>
       as.mutation(api.admin.saveGroup, { ...adminGroup, programAdmin: false }),
-    // What the group form sends when Board is ticked: a board group cannot
-    // keep administrator rights.
-    "making their group a board group": (as: Caller) =>
-      as.mutation(api.admin.saveGroup, {
-        ...adminGroup,
-        programAdmin: false,
-        board: true,
-      }),
     "reviewing the deletion of their group": (as: Caller) =>
       as.query(api.groupDeletion.preview, {
         id: ids.admins,
@@ -221,16 +213,12 @@ it("keeps the administrator group as it was when its holder tries to make it a b
     permissions: ["read" as const],
     board: true,
   };
-  // Keeping administrator rights on a board group is the board rule's
-  // refusal; dropping them is the self-lockout refusal.
-  await expect(
-    f.solo.mutation(api.admin.saveGroup, { ...group, programAdmin: true }),
-  ).rejects.toThrow(
-    "Board groups are read-only: remove administrator and write permissions.",
-  );
-  await expect(
-    f.solo.mutation(api.admin.saveGroup, { ...group, programAdmin: false }),
-  ).rejects.toThrow(OWN_ADMINISTRATION_REQUIRED);
+  // A board group is refused before the self-lockout rule is reached, with
+  // or without administrator rights kept on it (ADR-0026).
+  for (const programAdmin of [true, false])
+    await expect(
+      f.solo.mutation(api.admin.saveGroup, { ...group, programAdmin }),
+    ).rejects.toThrow("Board groups are no longer available.");
   const stored = await f.t.run((ctx) => ctx.db.get(f.ids.admins));
   expect(stored).toMatchObject({ programAdmin: true });
   expect(stored?.board).toBeUndefined();

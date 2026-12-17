@@ -45,7 +45,7 @@ const YEAR = 365 * DAY;
 // Three, not more: two seeded databases share the machine's memory.
 const YEARS = [1, 3] as const;
 const OLDEST = YEARS[YEARS.length - 1];
-const ROLES = ["admin", "mechanic", "pilot", "owner", "board"] as const;
+const ROLES = ["admin", "mechanic", "pilot", "owner"] as const;
 // Two databases of up to about 22,000 rows on a shared machine, the backfill
 // and the whole-history oracle.
 const SEED_TIMEOUT_MS = 300_000;
@@ -59,7 +59,6 @@ const TEMPLATE_READS: Record<Role, number> = {
   mechanic: 0,
   pilot: 2,
   owner: 0,
-  board: 0,
 };
 
 type Role = (typeof ROLES)[number];
@@ -141,8 +140,8 @@ describe("what it returns at three fleet-years", () => {
       const client = oldest.withIdentity({ subject: subjects[role] });
       const served = await client.query(api.operations.snapshot, {});
       const windowed = await client.query((ctx) =>
-        legacySnapshot(ctx, (full, today) =>
-          scopedSnapshot(retainedSnapshot(full, SEEDED_AT), today),
+        legacySnapshot(ctx, (full) =>
+          scopedSnapshot(retainedSnapshot(full, SEEDED_AT)),
         ),
       );
       expect(served).toEqual(windowed);

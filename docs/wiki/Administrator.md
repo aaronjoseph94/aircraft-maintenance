@@ -49,9 +49,9 @@ flowchart LR
   A2 --> R
 ```
 
-Every new program starts with six groups: **Observers**, **Pilots**,
-**Maintenance technicians**, **Program managers**, **Aircraft owners** and
-**Board (read-only)**. They are listed in
+Every new program starts with five groups: **Observers**, **Pilots**,
+**Maintenance technicians**, **Program managers** and **Aircraft owners**.
+They are listed in
 [Administration](Administration.md#default-groups). The demo starts with one,
 **Pilots**. Make others under **Administration → Permission groups → Add
 group**.
@@ -151,6 +151,9 @@ A system administrator sets these in **Settings → System**:
 - **Address verification**, for address look-up.
 - **Email sending**, the Resend key and sender address that alert email goes out with. A test email comes to you before anything is saved.
 
+The Ask AI provider's key and the **Allow MCP connections** switch are in
+**Settings → AI** ([Settings](Settings.md#ai)).
+
 A Flight Program administrator links the parts supplier in **Settings →
 Flight Program → Aircraft Spruce account**. Steps are in
 [Settings](Settings.md#system). The demo accepts no keys.
@@ -159,7 +162,7 @@ Flight Program → Aircraft Spruce account**. Steps are in
 
 A system administrator records who the install serves in **Settings →
 Organization → Details**: the name, short name, address with a contact,
-website and certificate number. Owners and board members see the name,
+website and certificate number. Owners see the name,
 certificate number and postal address on **About these records**, never the
 contact. The fields are in [Organization](../organization.md).
 

@@ -52,7 +52,7 @@ export function demoWorkspaceView(full: Snapshot, now = Date.now()): Snapshot {
   // name who saved each setting or uploaded each image, but scoping passes a
   // field it does not know through, so they are dropped here. The profile
   // and the branding images are added after the window because the owner
-  // and board whitelists drop them.
+  // whitelist drops them.
   const {
     settingVersions: _versions,
     brandingAssets: _assets,

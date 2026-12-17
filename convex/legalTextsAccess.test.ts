@@ -24,7 +24,7 @@ const NOT_ADMINS = [
   "tech",
   "manager",
   "owner",
-  "board",
+  "retiredBoard",
 ] as const;
 
 it("refuses everyone but a system administrator without the reader's own check", async () => {

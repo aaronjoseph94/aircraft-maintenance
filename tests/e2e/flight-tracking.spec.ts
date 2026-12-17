@@ -13,7 +13,7 @@
  * typed here is made up; the demo checks its shape and drops it.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { becomePilot } from "../fixtures/demoRoles";
+import { becomePilot, becomeRetiredBoardMember } from "../fixtures/demoRoles";
 import { openAccount, openScreen } from "../fixtures/shell";
 
 const PHONE = { width: 390, height: 844 };
@@ -54,27 +54,37 @@ test("a member without See flight tracking gets no tracking at /tracking", async
   await expect(page.getByText("All aircraft")).toHaveCount(0);
 });
 
-for (const [view, heading] of [
-  ["owner portal", "Your aircraft"],
-  ["board view", "Fleet summary"],
-] as const)
-  test(`the ${view} opens in place of /tracking`, async ({ page }) => {
-    await openDemo(page);
-    await switchOn(page);
-    await page.goto("/tracking");
-    await (
-      await openAccount(page)
-    )
-      .getByRole("button", { name: `Preview ${view}` })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: heading, exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Flight tracking", level: 1 }),
-    ).toHaveCount(0);
-    await expect(rows(page)).toHaveCount(0);
-  });
+// ADR-0026: a stored board group grants nothing, not even a look at the
+// fleet, so its only member is refused here like a member with no group.
+test("a member whose only group is a retired board group gets no tracking at /tracking", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await switchOn(page);
+  await becomeRetiredBoardMember(page);
+  await page.goto("/tracking");
+  await expect(page.getByText("Flight tracking access required")).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByText("All aircraft")).toHaveCount(0);
+});
+
+test("the owner portal opens in place of /tracking", async ({ page }) => {
+  await openDemo(page);
+  await switchOn(page);
+  await page.goto("/tracking");
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview owner portal" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Your aircraft", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Flight tracking", level: 1 }),
+  ).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(0);
+});
 
 test("a saved key is never shown again, and Fly → Track lists the aircraft", async ({
   page,

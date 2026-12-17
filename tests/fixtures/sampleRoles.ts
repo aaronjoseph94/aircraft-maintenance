@@ -13,6 +13,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import type { MutationCtx } from "../../convex/_generated/server";
 import { PROGRAM } from "../../convex/sampleProgram";
 import { syncMemberships } from "../../convex/memberships";
+import { retiredBoardFields } from "./retiredBoardGroups";
 
 const modules = import.meta.glob([
   "../../convex/**/*.ts",
@@ -63,7 +64,8 @@ export async function addMember(
  *
  * @returns The deployment, the default groups' ids, and a signed-in client
  *   per role: `root` (system administrator), `observer`, `pilot`, `tech`,
- *   `manager` (program administrator), `owner` and `board`.
+ *   `manager` (program administrator), `owner` and `retiredBoard`, whose only
+ *   group is a board group stored before ADR-0026 (it grants nothing).
  */
 export async function seedSampleRoles() {
   const t: Convex = convexTest(schema, modules);
@@ -93,7 +95,7 @@ export async function seedSampleRoles() {
     tech: as(people.tech),
     manager: as(people.manager),
     owner: as(people.owner),
-    board: as(people.board),
+    retiredBoard: as(people.retiredBoard),
   };
 }
 
@@ -126,9 +128,14 @@ async function seedMembers(ctx: MutationCtx) {
     techs: byName("Maintenance technicians"),
     managers: byName("Program managers"),
     owners: byName("Aircraft owners"),
-    board: byName("Board (read-only)"),
   };
   await ctx.db.patch(groups.owners, { aircraftIds: [OWNED_AIRCRAFT] });
+  // No default group is a board group any more, so the retired one is stored
+  // the way an install from before ADR-0026 holds it.
+  const retiredBoard = await ctx.db.insert(
+    "groups",
+    retiredBoardFields("B1", PROGRAM, OWNED_AIRCRAFT),
+  );
   const root = (await ctx.db
     .query("users")
     .withIndex("email", (q) => q.eq("email", ROOT_EMAIL))
@@ -139,10 +146,10 @@ async function seedMembers(ctx: MutationCtx) {
     tech: await addMember(ctx, "tech", [groups.techs]),
     manager: await addMember(ctx, "manager", [groups.managers]),
     owner: await addMember(ctx, "owner", [groups.owners]),
-    board: await addMember(ctx, "board", [groups.board]),
+    retiredBoard: await addMember(ctx, "retired board", [retiredBoard]),
   };
   return {
-    groups,
+    groups: { ...groups, retiredBoard },
     root: { subject: await signIn(ctx, root._id) },
     ...members,
     ids: {
@@ -152,7 +159,7 @@ async function seedMembers(ctx: MutationCtx) {
       tech: members.tech.id,
       manager: members.manager.id,
       owner: members.owner.id,
-      board: members.board.id,
+      retiredBoard: members.retiredBoard.id,
     },
   };
 }

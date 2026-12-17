@@ -423,33 +423,20 @@ function FleetKpis({
       />
       <KpiTile
         label="Inspections approaching"
-        value={<Figure count={due.length} tone="warn" />}
+        value={due.length}
         icon={HourglassMedium}
         tone="warn"
         footnote={`Within ${soon.hours} hours / cycles or ${soon.days} days`}
       />
       <KpiTile
         label="Open discrepancies"
-        value={<Figure count={open.length} tone="warn" />}
+        value={open.length}
         icon={Wrench}
         tone="warn"
         footnote="Awaiting maintenance resolution"
       />
       {!pilotView && <ReviewKpi s={s} />}
     </KpiStrip>
-  );
-}
-
-// A figure that needs attention carries a dot in its tone; the number itself
-// stays in ink.
-function Figure({ count, tone }: { count: number; tone: Tone }) {
-  return (
-    <span className="dash-figure">
-      {count}
-      {count > 0 && (
-        <span className={"dash-dot dash-dot-" + tone} aria-hidden="true" />
-      )}
-    </span>
   );
 }
 

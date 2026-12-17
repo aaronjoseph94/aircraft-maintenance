@@ -1,7 +1,7 @@
 /*
- * Responsibility: Styles the Records screens in src/components/Records.tsx
- *   (Flight log, Sync center, Change history), the weekly summary and their
- *   dialogs.
+ * Responsibility: Styles the Flight log (FlightLog.tsx, FlightLogList.tsx),
+ *   the Sync center and Change history (Records.tsx), the weekly summary and
+ *   their dialogs.
  * Layer: UI. Screen styles; every selector is scoped by a `rec-` class.
  * Dependencies: src/styles/tokens.css, src/styles/design.css (`ds-*`),
  *   src/styles.css (table, .button), src/styles/rows.css (--row-fill).
@@ -243,10 +243,8 @@
   flex: none;
 }
 /* Show route sits under the airports and the type of operation, so the
- * column stays narrow. Like the photo control it reads as a link, so the row
- * keeps one button. */
-.rec-route-cell > .button,
-.rec-photos .lp-button.button {
+ * column stays narrow. It reads as a link, so the row keeps one button. */
+.rec-route-cell > .button {
   min-height: 0;
   margin-top: 4px;
   padding: 2px 0;
@@ -260,7 +258,7 @@
   white-space: normal;
   transform: none;
 }
-:is(.rec-route-cell > .button, .rec-photos .lp-button.button):hover {
+.rec-route-cell > .button:hover {
   background: none;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -294,22 +292,11 @@
 .rec-fluids > div + small {
   margin-top: 8px;
 }
-/* Tablets are touch screens too: the links keep a full tap target. */
+/* Tablets are touch screens too: the link keeps a full tap target. */
 @media (pointer: coarse) {
-  .rec-route-cell > .button,
-  .rec-photos .lp-button.button {
+  .rec-route-cell > .button {
     min-height: var(--control-h-touch);
   }
-}
-/* Narrow enough that the long label wraps beside its camera icon. */
-.rec-photos .lp-button.button {
-  align-items: flex-start;
-  width: 124px;
-  margin-top: 0;
-}
-.rec-photos .lp-button.button > svg {
-  flex: none;
-  margin-top: 1px;
 }
 .rec-summary-table {
   min-width: 860px;

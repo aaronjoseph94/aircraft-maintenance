@@ -1,16 +1,23 @@
 /**
  * Responsibility: Pins the account-administration rules: the groups a new
  *   member gets, the Observers fallback, the groups that replace a member's
- *   access, group saves, account details and the password-change refusals.
+ *   access, group saves (a retired board group is deleted, never edited or
+ *   made), account details and the password-change refusals.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/accountRules.ts, ./model (types), ./rejection.
+ * Dependencies: src/domain/accountRules.ts, ./model (types), ./rejection,
+ *   tests/fixtures/retiredBoardGroups.ts.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  RETIRED_BOARD_KINDS,
+  retiredBoardGroup,
+} from "../../tests/fixtures/retiredBoardGroups";
 import {
   assertAccessGroups,
   assertAccountAdministrator,
   assertGrantsRead,
   assertKnownGroups,
+  assertNotBoardGroup,
   assertProgramGroups,
   CURRENT_PASSWORD_WRONG,
   DEMO_HAS_NO_PASSWORDS,
@@ -105,6 +112,13 @@ describe("observersGroup", () => {
       expect(observersGroup([{ ...OBSERVERS, ...fields }], PROGRAM)).toBe(
         undefined,
       );
+  });
+
+  it("never takes a retired board group named Observers for it", () => {
+    const retired = retiredBoardGroup("B4", PROGRAM, "aircraft");
+    expect(retired.name).toBe("Observers");
+    expect(observersGroup([retired, OBSERVERS], PROGRAM)).toBe(OBSERVERS);
+    expect(observersGroup([retired], PROGRAM)).toBeUndefined();
   });
 });
 
@@ -201,11 +215,17 @@ describe("normalizeGroup", () => {
       programUuid: PROGRAM,
       programAdmin: false,
       owner: false,
-      board: false,
       name: "Line crew",
       aircraftIds: ["a1", "a2"],
       permissions: ["read", "flight"],
     });
+  });
+
+  it("never writes a board flag, whatever the input says but true", () => {
+    for (const board of [undefined, false])
+      expect(normalizeGroup(input({ board }), undefined)).not.toHaveProperty(
+        "board",
+      );
   });
 
   it("gives no program to a group stored without one (#45 retired)", () => {
@@ -262,6 +282,71 @@ describe("normalizeGroup", () => {
     expectRejection(
       () => normalizeGroup(broken, undefined),
       "Group name is required.",
+    );
+  });
+});
+
+describe("a retired board group is deleted, never edited or made", () => {
+  const RETIRED =
+    "Board groups no longer grant access. Delete this group instead of editing it.";
+  const NO_NEW = "Board groups are no longer available.";
+  const input = (fields: Partial<GroupInput> = {}): GroupInput => ({
+    programUuid: PROGRAM,
+    name: "Board",
+    aircraftIds: [],
+    allAircraft: true,
+    permissions: ["read"],
+    ...fields,
+  });
+  const stored = (kind: (typeof RETIRED_BOARD_KINDS)[number]) =>
+    retiredBoardGroup(kind, PROGRAM, "aircraft");
+
+  it.each(RETIRED_BOARD_KINDS)(
+    "refuses every edit of the stored group %s, whatever the input says",
+    (kind) => {
+      for (const board of [undefined, false, true])
+        expectRejection(
+          () => normalizeGroup(input({ board }), stored(kind)),
+          RETIRED,
+        );
+    },
+  );
+
+  it("refuses a new group that says it is a board group", () => {
+    expectRejection(
+      () => normalizeGroup(input({ board: true }), undefined),
+      NO_NEW,
+    );
+  });
+
+  it("checks the program first, then this, before name and permissions", () => {
+    const broken = input({ name: "", permissions: ["flight"], owner: true });
+    expectRejection(
+      () => normalizeGroup({ ...broken, programUuid: "other" }, stored("B2")),
+      "A permission group cannot be moved to another Flight Program.",
+    );
+    expectRejection(() => normalizeGroup(broken, stored("B2")), RETIRED);
+    expectRejection(
+      () => normalizeGroup({ ...broken, board: true }, undefined),
+      NO_NEW,
+    );
+  });
+
+  it("is a refusal of the group alone: an ordinary group still saves", () => {
+    const saved = normalizeGroup(input({ board: false }), group("crew"));
+    expect(saved.name).toBe("Board");
+    expect(saved).not.toHaveProperty("board");
+  });
+
+  it("answers for the stored group before the new one", () => {
+    expect(() => assertNotBoardGroup({}, group("crew"))).not.toThrow();
+    expectRejection(
+      () => assertNotBoardGroup({ board: true }, stored("B1")),
+      RETIRED,
+    );
+    expectRejection(
+      () => assertNotBoardGroup({ board: true }, undefined),
+      NO_NEW,
     );
   });
 });

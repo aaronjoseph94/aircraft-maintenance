@@ -74,7 +74,7 @@ Read me's title, the file's author (creator) and every page footer carry the org
 
 The workbook holds everything the app holds except passwords, credentials and uploaded files: names, email addresses, costs, and the full change history. It is **not encrypted**.
 
-- Share the `Apps/Maintenance records` folder **view-only**, with **named people**: system and Flight Program administrators, a board member who needs it, and an inspector or auditor for the time of an inspection. Do not create "anyone with the link" links.
+- Share the `Apps/Maintenance records` folder **view-only**, with **named people**: system and Flight Program administrators, a board member of the organization who needs it, and an inspector or auditor for the time of an inspection. Do not create "anyone with the link" links.
 - Remove people when they leave or the inspection ends. Review the list at each quarterly restore rehearsal.
 - Nobody needs edit access. Changes made in the folder are not saved in the app and do not carry into the next run's file. Deleting a file there loses only that convenience copy; the R2 archive is unaffected.
 

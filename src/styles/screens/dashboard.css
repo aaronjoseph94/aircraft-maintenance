@@ -111,7 +111,7 @@
   }
 }
 
-/* A dot in a tone beside a figure or a word that stays in ink. */
+/* A dot in a tone beside a word that stays in ink. */
 .dash-dot {
   flex: none;
   display: inline-block;
@@ -138,16 +138,6 @@
   .dash-kpis-odd > :last-child {
     grid-column: 1 / -1;
   }
-}
-
-.dash-figure {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-.dash-figure > .dash-dot {
-  width: 12px;
-  height: 12px;
 }
 
 /* ---------- Aircraft section heading ---------- */

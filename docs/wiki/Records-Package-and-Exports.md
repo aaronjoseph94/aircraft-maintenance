@@ -14,7 +14,6 @@ records package.
 | AD compliance PDF | Every AD with its compliance history                                           | **Airworthiness directives**, owner portal                    | Anyone who reads the aircraft             |
 | Planning list     | What falls due                                                                 | **Planning → Print** or **Export CSV**                        | See [Planning](Planning-and-Due-Items.md) |
 | Costs             | Labor, parts and other costs against flight hours and budget                   | **Costs**                                                     | Flight Program administrators             |
-| Board summary     | Fleet summary PDF                                                              | **Board view**                                                | Board, administrators                     |
 | Change summary    | Change-log counts by person                                                    | **Change history → Summary → Export CSV**                     | Flight Program administrators             |
 
 None of these is the signed maintenance record. The signed paper logbook is.

@@ -29,7 +29,7 @@ export const ASSISTANT_KEY_ENTITY = "assistant-key";
 export const ASSISTANT_QUESTION_MAX_LENGTH = 2000;
 /** The refusal while Ask AI is off or has no key for its provider. */
 export const ASSISTANT_OFF_MESSAGE =
-  "Ask AI is not set up. A system administrator can switch it on in Settings → System.";
+  "Ask AI is not set up. A system administrator can switch it on in Settings → AI.";
 
 /** Why Ask AI cannot answer offline or in the demo, where search still works. */
 export const ASSISTANT_UNAVAILABLE_MESSAGE =
@@ -77,7 +77,7 @@ export interface AssistantSettings {
   version: number;
 }
 
-/** What a system administrator sees in Settings → System → Ask AI. */
+/** What a system administrator sees in Settings → AI → Ask AI. */
 export interface AssistantStatus {
   settings: AssistantSettings;
   /** Whether a key is saved for the chosen provider. */

@@ -117,9 +117,10 @@ test("becomes an agenda by day on phones", async ({ page }) => {
   await expect(
     agenda.getByRole("heading", { name: dayLabel(soon) }),
   ).toBeVisible();
+  // The item says Due soon in words, so its state is not the dot's colour alone.
   await expect(
     agenda.getByRole("list", { name: dayLabel(soon) }).getByRole("link"),
-  ).toHaveText("N182DF · Annual inspection");
+  ).toHaveText("N182DF · Annual inspectionDue soon");
   await page.getByRole("button", { name: "Next month" }).click();
   await page.getByRole("button", { name: "Next month" }).click();
   await page.getByRole("button", { name: "Next month" }).click();
