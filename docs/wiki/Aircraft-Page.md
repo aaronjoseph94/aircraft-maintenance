@@ -15,47 +15,60 @@ For the status each aircraft shows, see
 and tach of N208DF, then edits its photo.
 
 1. Choose **Aircraft** under **Manage**.
-2. Find the row for N208DF. It shows the total time source, Hobbs, tach,
-   landings, profile status and status.
-3. Choose **Edit aircraft** to change identity, options, readings or the time
-   source.
+2. Find the card for N208DF. Its registration, status and **Total time** are
+   at the top (on a phone, Total time moves under the registration), with the
+   type, serial number and options under the registration. The panel below
+   lists each meter the aircraft has: the total time source with its
+   adjustment, Hobbs / tach, the flight time log, the collective hourmeter,
+   landings (with cycles or engine starts) and the profile status.
+3. Choose **Edit aircraft** at the bottom right of the card to change
+   identity, options, readings or the time source.
+
+![The Aircraft page: a card for each aircraft with its meters, what needs attention and its buttons](images/aircraft-page.png)
 
 | Button                 | Does                                                                                   | Who                   |
 | ---------------------- | -------------------------------------------------------------------------------------- | --------------------- |
 | **Add aircraft**       | Adds an aircraft to the active Flight Program                                          | Administrators        |
 | **Set up an aircraft** | Loads an aircraft's history step by step ([how](Administration.md#set-up-an-aircraft)) | Administrators        |
+| **Track flight**       | Opens Flight Tracking on the aircraft ([how](Flight-Tracking.md#track-flight))         | See flight tracking   |
 | **Edit aircraft**      | Changes identity, options, readings and the time source                                | Maintenance           |
 | **Add component**      | Adds an installed component                                                            | Maintenance           |
 | **Manuals**            | Opens the aircraft's manuals ([Reference library](Reference-Library.md))               | Everyone who reads it |
 | **Engine trends**      | Shows engine-monitor file summaries against limits ([below](#engine-trends))           | Everyone who reads it |
 
+**Add component** and **Edit aircraft** are greyed out while you are offline.
+
 The strip at the top counts the aircraft by status: **Airworthy**, **Due
-soon**, **Setup incomplete** and **Grounded**. The list shows 10 aircraft a
-page; use the page buttons under it for the rest. For the picture an aircraft
-without its own photo shows, see
+soon**, **Setup incomplete** and **Grounded**. The page shows 10 aircraft at a
+time; use the page buttons under the cards for the rest. For the picture an
+aircraft without its own photo shows, see
 [Overview and aircraft](Overview-and-Aircraft.md#read-the-overview).
 
-Administrators see setup chips such as "Components missing" or "ADs not
-reviewed". Each opens the setup step that fills it.
+When something needs attention, the card lists it: under **Why it is
+grounded** (red dots) for a grounded aircraft, under **Needs attention**
+(yellow dots) otherwise. Administrators see an aircraft's missing setup steps
+as chips after **Finish setup**, such as "Components missing" or "ADs not
+reviewed"; each opens the setup step that fills it. Everyone else sees those
+steps in the list.
 
 **Dashboard photo** at the top of **Edit aircraft** sets the picture on the
 aircraft's Overview card: JPEG, PNG or WebP, up to 5 MiB. It saves at once.
 
-**What you'll see afterwards:** the change on the row and on the Overview card.
+**What you'll see afterwards:** the change on the aircraft's card and on its Overview card.
 
 **If something goes wrong:** a reading is refused because it falls below the last
 compliance recorded on an inspection or AD ([below](#time-source-and-total-time)).
 
 ## Engine trends
 
-**Engine trends** on an aircraft's row charts each imported flight's engine
+**Engine trends** on an aircraft's card charts each imported flight's engine
 readings and flags the ones outside the aircraft's limits. It needs a
 connection.
 
 **Example:** after a flight in N206DF, a mechanic imports the engine monitor file
 to see whether any cylinder ran hot.
 
-1. On the aircraft's row, choose **Engine trends**, then **Import engine monitor CSV** and pick the file: a JPI EDM
+1. On the aircraft's card, choose **Engine trends**, then **Import engine monitor CSV** and pick the file: a JPI EDM
    CSV export, or a Garmin G1000/G3X data log from the SD card (up to 7 MiB). Only a summary of each file is kept;
    the raw samples are not stored.
 2. Check the **Engine summary to save**, then choose **Save engine summary** under it. Nothing is stored until then;

@@ -26,7 +26,7 @@ aircraft's existing history in order, with a dry run first.
 | 6. Save                 | Saves each row. On a failure, **Retry from the failed row** or **Fix the file**.                |
 
 Until every step holds data, the aircraft reads **Setup incomplete**. The
-chips on its row ("Baseline readings missing", "Components missing",
+chips on its card ("Baseline readings missing", "Components missing",
 "Inspections missing", "ADs not reviewed") reopen the right step. A draft is
 kept in this browser until you sign out.
 
