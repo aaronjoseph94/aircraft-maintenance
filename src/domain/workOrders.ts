@@ -301,7 +301,9 @@ export const workOrderCommandSchema = z.discriminatedUnion("action", [
     action: z.literal("revise"),
     uuid: z.string().uuid(),
     version: z.number().int().nonnegative(),
-    reason: text.min(1),
+    // Read as missing when blank, so the person gets the reason refusal and
+    // not a parse error.
+    reason: text,
     fields: workOrderRevisionFieldsSchema,
   }),
   z.object({
@@ -868,6 +870,7 @@ function reviseOrder(
   now: number,
 ): WorkOrder {
   const order = assertRevisable(s, existing, command);
+  if (!command.reason) throw new Rejection(CORRECTION_REASON_REFUSAL);
   assertRevisionCount(order);
   const { workPerformed, ...fields } = command.fields;
   const next = revisedOrder(
@@ -994,17 +997,25 @@ function byteSize(order: WorkOrder) {
   return new TextEncoder().encode(JSON.stringify(order)).length;
 }
 
+const formatBytes = (n: number) => n.toLocaleString("en-US");
+
 // Revisions live inside the order document, so a revision that would outgrow
 // it is refused rather than dropping an earlier one. JSON strings take up to
-// 3 UTF-8 bytes per UTF-16 unit, so bytes are counted. An order with no
-// revision yet is told it is too large itself, with its size: the revision
-// keeps a copy of it, so it needs about twice the room.
+// 3 UTF-8 bytes per UTF-16 unit, so bytes are counted. A revision keeps a copy
+// of the record before it, so an order needs about twice its size in room. An
+// order with no revision yet is told which is too large: the order, which no
+// correction can fit, or the correction, which shorter wording would.
 function assertRoomForRevision(before: WorkOrder, next: WorkOrder) {
   if (byteSize(next) <= WORK_ORDER_PAYLOAD_MAX_BYTES) return;
   if (before.revisions?.length)
     throw new Rejection(CORRECTION_HISTORY_FULL_REFUSAL);
+  const limit = formatBytes(WORK_ORDER_PAYLOAD_MAX_BYTES);
+  if (byteSize(before) * 2 <= WORK_ORDER_PAYLOAD_MAX_BYTES)
+    throw new Rejection(
+      `This correction is too large: with the record before it kept, the order would take ${formatBytes(byteSize(next))} bytes, and an order and its history may take at most ${limit} bytes. Shorten the wording or notes and save again.`,
+    );
   throw new Rejection(
-    `This work order is too large to correct: it takes ${byteSize(before)} bytes, and a correction keeps a copy of the record before it. An order and its history may take at most ${WORK_ORDER_PAYLOAD_MAX_BYTES} bytes. Contact support.`,
+    `This work order is too large to correct: it takes ${formatBytes(byteSize(before))} bytes, and a correction keeps a copy of the record before it. An order and its history may take at most ${limit} bytes. Contact support.`,
   );
 }
 

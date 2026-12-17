@@ -414,7 +414,7 @@ describe("saving a closed work order", () => {
 
 // An order of many items with long notes, the last one `last` characters
 // long, optionally already holding one small revision.
-function heavyCase(last: number, revised: boolean) {
+function heavyCase(last: number, revised: boolean, items = 23) {
   const { s, order } = closedCase();
   const [task] = order.tasks;
   const item = (n: number, length: number) => ({
@@ -424,8 +424,8 @@ function heavyCase(last: number, revised: boolean) {
     notes: "n".repeat(length),
   });
   const tasks = [
-    ...Array.from({ length: 23 }, (_, n) => item(n, 9400)),
-    item(23, last),
+    ...Array.from({ length: items }, (_, n) => item(n, 9400)),
+    item(items, last),
   ];
   const revisions = revised
     ? [
@@ -474,9 +474,33 @@ describe("the size bound tells the truth about what is full (W12)", () => {
     expect(heavyOutcome(edge, false)).toBe("");
     const { heavy } = heavyCase(edge + 1, false);
     const bytes = new TextEncoder().encode(JSON.stringify(heavy)).length;
-    expect(heavyOutcome(edge + 1, false)).toBe(
-      `This work order is too large to correct: it takes ${bytes} bytes, and a correction keeps a copy of the record before it. An order and its history may take at most ${WORK_ORDER_PAYLOAD_MAX_BYTES} bytes. Contact support.`,
+    // Past the edge the order is about half the bound, so the first words are
+    // about whichever of the two is large; both texts are pinned below.
+    expect(heavyOutcome(edge + 1, false)).toMatch(
+      /^This (work order is too large to correct: it takes [\d,]+ bytes|correction is too large: with the record before it kept, the order would take [\d,]+ bytes)/,
     );
+    expect(bytes).toBeGreaterThan(WORK_ORDER_PAYLOAD_MAX_BYTES / 2 - 1000);
+  });
+
+  it("tells an order too large for any correction its size, with separators", () => {
+    const { s, heavy } = heavyCase(10_000, false);
+    const bytes = new TextEncoder().encode(JSON.stringify(heavy)).length;
+    expect(refusal(s, withFields(heavy, { supervisor: "Later" }))).toBe(
+      `This work order is too large to correct: it takes ${bytes.toLocaleString("en-US")} bytes, and a correction keeps a copy of the record before it. An order and its history may take at most 450,000 bytes. Contact support.`,
+    );
+  });
+
+  // The order alone would take a correction; the new wording is what is large.
+  it("says the correction is too large, not the order, when shorter wording would fit", () => {
+    const { s, heavy } = heavyCase(0, false, 18);
+    const long = correction(heavy, { workPerformed: "w".repeat(100_000) });
+    expect(refusal(s, long)).toMatch(
+      /^This correction is too large: with the record before it kept, the order would take [\d,]+ bytes, and an order and its history may take at most 450,000 bytes\. Shorten the wording or notes and save again\.$/,
+    );
+    expect(
+      saveWorkOrder(s, withFields(heavy, { supervisor: "Shorter" }), NOW + 1000)
+        .supervisor,
+    ).toBe("Shorter");
   });
 
   it("keeps saying the history is full once the order holds a revision", () => {
@@ -505,6 +529,14 @@ describe("the revise command meets the same limits", () => {
       },
     };
   }
+
+  it("asks for a reason in the fork's words when it is blank or spaces, not with a parse error", () => {
+    const { s, order } = closedCase();
+    for (const reason of ["", "   "])
+      expect(refusal(s, { ...revise(order), reason })).toBe(
+        "A reason is required to change a closed work order.",
+      );
+  });
 
   it("names the 101st revision, not a parse error", () => {
     const { s, order } = closedCase();
@@ -538,7 +570,7 @@ describe("the revise command meets the same limits", () => {
     expect(refusal(s, revise(full))).toMatch(/correction history is full/);
     const heavy = heavyCase(10_000, false);
     expect(refusal(heavy.s, revise(heavy.heavy))).toMatch(
-      /too large to correct: it takes \d+ bytes/,
+      /too large to correct: it takes [\d,]+ bytes/,
     );
   });
 });
