@@ -147,6 +147,27 @@ export function closeoutDatesApart(
   return [...new Set(dates)].filter((d) => d !== completionDate).sort();
 }
 
+/**
+ * Why the order's component close-out cannot be corrected: its completion date
+ * was corrected after close-out, and a component correction dates its
+ * movements, totals and calendar overhaul date from the order's completion
+ * date, so it would write them under the corrected date instead of the date
+ * the work was closed out under (a movement can then precede the component's
+ * installation).
+ *
+ * @param order - The closed order.
+ * @returns undefined while every close-out record carries the completion
+ *   date; else the refusal, which names the date to set it back to.
+ */
+export function componentCorrectionDateRefusal(
+  order: WorkOrder,
+): string | undefined {
+  const dates = closeoutDatesApart(order, order.completionDate);
+  if (!dates.length) return undefined;
+  const closed = dates.join(" and ");
+  return `This work order's completion date was corrected after close-out, which dated its records ${closed}. Set the completion date back to ${closed} with Save correction, correct the component work, then change the date again.`;
+}
+
 // A reading the order never recorded: it equals no stored reading, so naming
 // a component the order did not read is refused as a change.
 function unrecordedReading(componentUuid: string): Reading {

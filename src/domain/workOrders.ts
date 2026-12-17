@@ -24,6 +24,7 @@ import {
 import {
   changesClosedOrder,
   CLOSED_CHANGE_REFUSAL,
+  componentCorrectionDateRefusal,
   closedOrderChangeRefusal,
   proposedClosedOrder,
   recordedWorkPerformed,
@@ -658,7 +659,7 @@ export function saveWorkOrder(
   const existing = s.workOrders?.find((w) => w.uuid === command.uuid);
   const aircraftUuid = assertWritable(s, command, existing);
   if (command.action === "correctComponent")
-    return correctComponent(s, requireOrder(existing), command, now);
+    return correctComponent(s, assertComponentDates(existing), command, now);
   if (command.action === "revise")
     return reviseOrder(s, existing, command, now);
   if (existing && !isOpenWorkOrder(existing))
@@ -818,6 +819,15 @@ function assertWritable(
   if ((existing?.version ?? 0) !== command.version)
     throw new StaleRecordRejection("workOrder", existing?.version ?? 0);
   return aircraftUuid;
+}
+
+// A component correction dates its records from the completion date, so it
+// waits until a corrected date is set back to the one the order closed under.
+function assertComponentDates(existing: WorkOrder | undefined): WorkOrder {
+  const order = requireOrder(existing);
+  const refusal = componentCorrectionDateRefusal(order);
+  if (refusal) throw new Rejection(refusal);
+  return order;
 }
 
 // Unreachable: a command other than a save takes its aircraft from the order,

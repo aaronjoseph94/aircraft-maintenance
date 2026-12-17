@@ -15,6 +15,7 @@ import {
 import {
   changesClosedOrder,
   closeoutDatesApart,
+  componentCorrectionDateRefusal,
   closedOrderChangeRefusal,
   CLOSED_CHANGE_REFUSAL,
   CLOSED_STATUS_REFUSAL,
@@ -240,6 +241,35 @@ describe("proposedClosedOrder", () => {
           proposedClosedOrder(stored, edit as typeof command),
         ),
       ).toBe(CLOSED_CHANGE_REFUSAL);
+  });
+});
+
+describe("componentCorrectionDateRefusal", () => {
+  const closedOn = "2026-10-02";
+  const withCompliance = (order: WorkOrder, date: string): WorkOrder => ({
+    ...order,
+    closeout: {
+      ...order.closeout!,
+      compliance: [{ uuid: "i", kind: "inspection", description: "A", date }],
+    },
+  });
+
+  it("names the date to set back to while the completion date was corrected", () => {
+    const order = withCompliance(closedOrder(), closedOn);
+    const corrected = { ...order, completionDate: "2025-12-31" };
+    expect(componentCorrectionDateRefusal(corrected)).toBe(
+      `This work order's completion date was corrected after close-out, which dated its records ${closedOn}. Set the completion date back to ${closedOn} with Save correction, correct the component work, then change the date again.`,
+    );
+  });
+
+  it("allows it while every close-out record carries the completion date, or none was dated", () => {
+    const order = withCompliance(closedOrder(), closedOn);
+    expect(
+      componentCorrectionDateRefusal({ ...order, completionDate: closedOn }),
+    ).toBeUndefined();
+    expect(
+      componentCorrectionDateRefusal({ ...order, closeout: undefined }),
+    ).toBeUndefined();
   });
 });
 
