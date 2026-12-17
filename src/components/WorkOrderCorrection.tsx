@@ -11,19 +11,30 @@
 import { optionLabel } from "../domain/optionLabels";
 import type { Snapshot } from "../domain/model";
 import { reopenedCards } from "../domain/workOrderCards";
-import { recordedWorkPerformed } from "../domain/workOrderCorrection";
+import {
+  closeoutDatesApart,
+  recordedWorkPerformed,
+} from "../domain/workOrderCorrection";
 import {
   WORK_ORDER_TEXT_MAX_LENGTH,
+  WORK_PERFORMED_MAX_LENGTH,
   type WorkOrder,
   type WorkTask,
 } from "../domain/workOrders";
+import type { ReactNode } from "react";
 import { NoticeBar } from "./design";
 import { Field } from "./ui";
 
 /** The hint every field a correction cannot change carries. */
 export const LOCKED_HINT = "Recorded at close-out. It cannot change.";
 
-const WORDING_MAX_LENGTH = 100_000;
+/** What a correction does, once, above the fields it may change. */
+export const CORRECTION_NOTE =
+  "A correction is saved as a revision with your reason. It does not change compliance, component records, job cards or parts.";
+
+/** The hint on the close-out readings, which a correction cannot change. */
+export const LOCKED_CLOSEOUT_HINT =
+  "Recorded at close-out. A correction does not change compliance or component records.";
 
 type ItemPatch = Partial<
   Pick<WorkTask, "notes" | "partsDelay" | "maintenanceReference">
@@ -59,8 +70,39 @@ export function ReopenedCardsNotice({
 }
 
 /**
+ * Says that compliance and component records written at close-out keep the
+ * date they were recorded under when the completion date differs, so the
+ * person corrects them separately.
+ *
+ * @param props.order - The closed order.
+ * @param props.completionDate - The completion date the order holds, or the
+ *   one typed in the form before saving.
+ * @returns Nothing when no close-out record carries a different date.
+ */
+export function CloseoutDateNotice({
+  order,
+  completionDate,
+}: {
+  order: WorkOrder;
+  completionDate: string;
+}) {
+  const dates = closeoutDatesApart(order, completionDate);
+  if (!dates.length) return null;
+  return (
+    <NoticeBar tone="warn">
+      <p>
+        Compliance and component records from this close-out stay dated{" "}
+        {dates.join(" and ")}. Correct them under Inspections and Components.
+      </p>
+    </NoticeBar>
+  );
+}
+
+/**
  * The closed order's scope, which a correction may change; the open form
  * keeps it in a hidden field.
+ *
+ * @param props.order - The closed order.
  */
 export function CorrectionScope({ order }: { order: WorkOrder }) {
   return (
@@ -74,48 +116,56 @@ export function CorrectionScope({ order }: { order: WorkOrder }) {
   );
 }
 
+type ItemProps = {
+  task: WorkTask;
+  index: number;
+  onChange: (patch: ItemPatch) => void;
+};
+
 /**
  * Each item's notes, parts delay and manual reference, which a correction may
  * change, and its status, which it cannot.
  *
  * @param props.tasks - The form's items, in order.
  * @param props.onChange - Receives an item's uuid and its changed fields.
+ * @param props.links - Draws what belongs beside an item, such as its job
+ *   cards; these are the only list of items on a closed order's form.
  */
 export function CorrectionItems({
   tasks,
   onChange,
+  links,
 }: {
   tasks: WorkTask[];
   onChange: (uuid: string, patch: ItemPatch) => void;
+  links: (task: WorkTask) => ReactNode;
 }) {
   if (!tasks.length) return null;
   return (
     <section aria-label="Item corrections">
       <h3>Item corrections</h3>
+      <p className="muted">
+        This work order is closed. Correct each item's notes, parts delay and
+        manual reference here. Open a job card to correct it.
+      </p>
       {tasks.map((task, index) => (
-        <CorrectionItem
-          key={task.uuid}
-          task={task}
-          index={index}
-          onChange={(patch) => onChange(task.uuid, patch)}
-        />
+        <div key={task.uuid} className="panel work-order-task-card">
+          <CorrectionItem
+            task={task}
+            index={index}
+            onChange={(patch) => onChange(task.uuid, patch)}
+          />
+          {links(task)}
+        </div>
       ))}
     </section>
   );
 }
 
-function CorrectionItem({
-  task,
-  index,
-  onChange,
-}: {
-  task: WorkTask;
-  index: number;
-  onChange: (patch: ItemPatch) => void;
-}) {
+function CorrectionItem({ task, index, onChange }: ItemProps) {
   const label = (what: string) => `Task ${index + 1} ${what}`;
   return (
-    <div className="panel work-order-task-card">
+    <>
       <h4>
         Task {index + 1}: {task.description}
       </h4>
@@ -133,6 +183,22 @@ function CorrectionItem({
           />
         </Field>
       )}
+      <ItemNotes task={task} label={label} onChange={onChange} />
+    </>
+  );
+}
+
+function ItemNotes({
+  task,
+  label,
+  onChange,
+}: {
+  task: WorkTask;
+  label: (what: string) => string;
+  onChange: (patch: ItemPatch) => void;
+}) {
+  return (
+    <>
       <Field label={label("parts delay")}>
         <input
           value={task.partsDelay}
@@ -147,7 +213,7 @@ function CorrectionItem({
           onChange={(e) => onChange({ notes: e.target.value })}
         />
       </Field>
-    </div>
+    </>
   );
 }
 
@@ -157,6 +223,7 @@ function CorrectionItem({
  *
  * @param props.s - The snapshot, for the wording an order without a close-out
  *   falls back to.
+ * @param props.order - The closed order.
  */
 export function CorrectionWording({
   s,
@@ -176,7 +243,7 @@ export function CorrectionWording({
         defaultValue={recorded}
         required={order.status === "completed" && !!recorded.trim()}
         rows={10}
-        maxLength={WORDING_MAX_LENGTH}
+        maxLength={WORK_PERFORMED_MAX_LENGTH}
       />
     </Field>
   );
@@ -199,6 +266,8 @@ export function CorrectionReason() {
  *
  * @param opened - The wording the form started with.
  * @param typed - The wording in the field now.
+ * @returns The typed wording, trimmed, when it differs from the opening
+ *   wording ignoring surrounding space; otherwise undefined.
  */
 export function changedWording(
   opened: string,

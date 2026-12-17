@@ -60,6 +60,7 @@ const ui = vi.hoisted(() => {
     states: new Map<string, unknown[]>(),
     clicks: new Map<string, Handler[]>(),
     forms: new Map<string, (data: FormData) => Promise<void>>(),
+    changes: new Map<string, (data: FormData) => void>(),
     workspace: {} as Props,
     confirm: vi.fn(),
     none: (names: string[]) =>
@@ -114,6 +115,8 @@ vi.mock("./ui", async (importOriginal) => {
     ...actual,
     AsyncForm: (props: Parameters<typeof actual.AsyncForm>[0]) => {
       ui.forms.set(props.submitLabel ?? "Save", props.onSubmit);
+      if (props.onChange)
+        ui.changes.set(props.submitLabel ?? "Save", props.onChange);
       return actual.AsyncForm(props);
     },
     Field: (props: Parameters<typeof actual.Field>[0]) => {
@@ -198,6 +201,7 @@ function order(tasks: string[] = [], at = now): WorkOrder {
 function render(element: ReactElement = h(ui.track(WorkOrders))) {
   ui.clicks.clear();
   ui.forms.clear();
+  ui.changes.clear();
   return renderToStaticMarkup(element).replace(/<!-- -->/g, "");
 }
 
@@ -529,14 +533,25 @@ describe("work order form", () => {
     expect(html).toContain("Remove unsaved task");
   });
 
-  it("shows a closed order read-only", () => {
+  // Was "shows a closed order read-only", with a view-only list and the notice
+  // "Tasks and job cards are available to view only": a closed order shows its
+  // items once, in the correction form, which is disabled offline.
+  it("lists a closed order's items once, in the correction form, disabled when it cannot be saved", () => {
     Object.assign(order(["Wash"]), { status: "cancelled" });
     ui.states.set("WorkOrders", [null, "", true]);
-    const html = act("Details");
+    const html = act("Details").replaceAll("&#x27;", "'");
+    expect(html).toContain("Item corrections");
     expect(html).toContain(
-      "This work order is closed. Tasks and job cards are available to view only.",
+      "This work order is closed. Correct each item's notes, parts delay and manual reference here. Open a job card to correct it.",
     );
+    expect(html).not.toContain("available to view only");
+    expect(html).not.toContain("work-order-task-summary");
     expect(html).not.toContain("Remove tasks");
+    ui.workspace = { ...ui.workspace, online: false };
+    const offline = render();
+    expect(offline).not.toContain("available to view only");
+    expect(offline).toContain("Item corrections");
+    expect(offline).toMatch(/<fieldset disabled="">/);
   });
 });
 
@@ -729,6 +744,55 @@ describe("a closed work order's form", () => {
     s.workOrders = [];
     s.taskCards = [{ ...card, workOrderUuid: order(["Wash"]).uuid }];
     expect(openDetails()).not.toContain("was set back to");
+  });
+
+  it("says what a correction does, not that saving updates compliance (M1)", () => {
+    closedOrder();
+    const html = openDetails();
+    expect(html).not.toContain("Saving updates compliance");
+    expect(html).not.toContain("Confirm the aircraft readings at completion");
+    expect(html).not.toContain("Select the installed engines");
+    expect(html).toContain(
+      "A correction is saved as a revision with your reason. It does not change compliance, component records, job cards or parts.",
+    );
+    expect(html).toMatch(/<legend>Completion readings<\/legend>/);
+    expect(html).toContain(
+      "Recorded at close-out. A correction does not change compliance or component records.",
+    );
+  });
+
+  // The close-out dated its compliance and component records on the order's
+  // original completion date; a corrected date does not move them.
+  it("says before saving, and after, that compliance keeps the original completion date (M3)", () => {
+    const w = closedOrder();
+    Object.assign(w, {
+      closeout: {
+        ...w.closeout!,
+        compliance: [
+          {
+            uuid: "i",
+            kind: "inspection",
+            description: "Annual",
+            date: w.completionDate,
+          },
+        ],
+      },
+    });
+    const notice = (date: string) =>
+      `Compliance and component records from this close-out stay dated ${date}. Correct them under Inspections and Components.`;
+    expect(openDetails()).not.toContain("stay dated");
+    ui.changes.get("Save correction")!(
+      formData([["completionDate", "2026-09-30"]]),
+    );
+    expect(render()).toContain(notice(w.completionDate));
+    ui.changes.get("Save correction")!(
+      formData([["completionDate", w.completionDate]]),
+    );
+    expect(render()).not.toContain("stay dated");
+    // After a save the order holds the corrected date; the notice stays.
+    Object.assign(w, { completionDate: "2026-09-30" });
+    ui.states.clear();
+    expect(openDetails()).toContain(notice("2026-10-02"));
   });
 
   it("is read-only offline", () => {
