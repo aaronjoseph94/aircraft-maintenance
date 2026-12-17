@@ -33,7 +33,7 @@ import {
   CorrectionWording,
   LOCKED_CLOSEOUT_HINT,
   LOCKED_HINT,
-  ReopenedCardsNotice,
+  ClosedOrderNotices,
 } from "./WorkOrderCorrection";
 import { recordedWorkPerformed } from "../domain/workOrderCorrection";
 import { WorkOrderCosts } from "./WorkOrderCosts";
@@ -965,13 +965,7 @@ function WorkOrderForm({
   const stale = useStaleSave(WORK_ORDER_STALE_SAVE);
   return (
     <>
-      {initial && <ReopenedCardsNotice s={s} order={initial} />}
-      {initial && !isOpenWorkOrder(initial) && (
-        <CloseoutDateNotice
-          order={initial}
-          completionDate={initial.completionDate}
-        />
-      )}
+      {initial && <ClosedOrderNotices s={s} order={initial} />}
       {draft.confirmTaskRemoval &&
         createPortal(<ConfirmTaskRemoval {...props} />, document.body)}
       <DraftForm
@@ -1435,7 +1429,6 @@ function ClosedOrderFields(props: FormProps & { order: WorkOrder }) {
       <CorrectionItems
         tasks={draft.tasks}
         onChange={(uuid, patch) => updateTask(draft, uuid, patch)}
-        links={(task) => <SavedTaskLinks orderUuid={draft.uuid} task={task} />}
       />
       <fieldset disabled className="work-order-locked">
         <legend>Header components</legend>
@@ -1443,9 +1436,11 @@ function ClosedOrderFields(props: FormProps & { order: WorkOrder }) {
         <ReadingsPanel {...props} />
       </fieldset>
       <CloseoutPanel {...props} />
-      {typeof typed === "string" && typed !== order.completionDate && (
-        <CloseoutDateNotice order={order} completionDate={typed} />
-      )}
+      <div role="status">
+        {typeof typed === "string" && typed !== order.completionDate && (
+          <CloseoutDateNotice order={order} completionDate={typed} />
+        )}
+      </div>
       <CorrectionWording s={s} order={order} />
       <CorrectionReason />
     </>
@@ -2046,12 +2041,7 @@ function ReadingsPanel({ s, initial, draft, view }: FormProps) {
         selectedComponents={componentUuids}
       />
       <h3>Component times in header</h3>
-      {!(initial && !isOpenWorkOrder(initial)) && (
-        <p>
-          Select the installed engines, propellers or other components to
-          include. Unknown overhaul or repair times remain unrecorded.
-        </p>
-      )}
+      <HeaderComponentsHint closed={!!initial && !isOpenWorkOrder(initial)} />
       {view.choices.map((c) => (
         <label className="block" key={c.uuid}>
           <input
@@ -2077,6 +2067,10 @@ function CloseoutPanel(props: FormProps) {
   const showReadings =
     completing && (!initial || isOpenWorkOrder(initial) || initial.closeout);
   const closed = !!initial && !isOpenWorkOrder(initial);
+  // The date opened may be corrected in the same save, so the completion date
+  // is bounded by the one typed.
+  const typedOpened = draft.previewFields?.get("dateOpened");
+  const opened = typeof typedOpened === "string" ? typedOpened : "";
   return (
     <details className="work-order-panel work-order-closeout" open={completing}>
       <summary>Closeout</summary>
@@ -2092,7 +2086,7 @@ function CloseoutPanel(props: FormProps) {
         <input
           type="date"
           name="completionDate"
-          min={initial?.dateOpened}
+          min={opened || initial?.dateOpened}
           max={today()}
           defaultValue={initial?.completionDate}
         />
@@ -2247,7 +2241,10 @@ function WorkOrderRecords(props: FormProps & { onDone: () => void }) {
         <ComponentCloseoutCorrection order={initial} onDone={onDone} />
       )}
       {!view.writable && initial && isOpenWorkOrder(initial) && (
-        <ReadOnlyTasks order={initial} tasks={draft.tasks} uuid={draft.uuid} />
+        <ReadOnlyTasks tasks={draft.tasks} uuid={draft.uuid} />
+      )}
+      {initial && !isOpenWorkOrder(initial) && (
+        <ClosedJobCards tasks={draft.tasks} uuid={draft.uuid} />
       )}
       {initial?.status === "completed" && <CloseoutRecord order={initial} />}
       {initial && (
@@ -2353,15 +2350,36 @@ function ArchivedCards({ s, cardUuids }: { s: Snapshot; cardUuids: string[] }) {
   );
 }
 
-function ReadOnlyTasks({
-  order,
-  tasks,
-  uuid,
-}: {
-  order: WorkOrder;
-  tasks: WorkTask[];
-  uuid: string;
-}) {
+// Outside the correction form, whose fieldset disables with it: a reader, or
+// someone offline, still opens each item's job cards and asks for parts.
+function ClosedJobCards({ tasks, uuid }: { tasks: WorkTask[]; uuid: string }) {
+  if (!tasks.length) return null;
+  return (
+    <section aria-label="Job cards by item">
+      <h3>Job cards by item</h3>
+      {tasks.map((t, index) => (
+        <div className="panel work-order-task-card" key={t.uuid}>
+          <h4>
+            Task {index + 1}: {t.description}
+          </h4>
+          <SavedTaskLinks orderUuid={uuid} task={t} />
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function HeaderComponentsHint({ closed }: { closed: boolean }) {
+  if (closed) return null;
+  return (
+    <p>
+      Select the installed engines, propellers or other components to include.
+      Unknown overhaul or repair times remain unrecorded.
+    </p>
+  );
+}
+
+function ReadOnlyTasks({ tasks, uuid }: { tasks: WorkTask[]; uuid: string }) {
   return (
     <section aria-label="Requested work">
       <h3>Requested work</h3>

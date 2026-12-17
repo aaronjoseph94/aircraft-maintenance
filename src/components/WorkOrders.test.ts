@@ -780,19 +780,26 @@ describe("a closed work order's form", () => {
     });
     const notice = (date: string) =>
       `Compliance and component records from this close-out stay dated ${date}. Correct them under Inspections and Components.`;
-    expect(openDetails()).not.toContain("stay dated");
+    const plain = (html: string) => html.replace(/<[^>]+>/g, "");
+    // The live region exists before its text, and holds text only.
+    expect(openDetails()).toContain('<div role="status"></div>');
+    expect(plain(render())).not.toContain("stay dated");
     ui.changes.get("Save correction")!(
       formData([["completionDate", "2026-09-30"]]),
     );
-    expect(render()).toContain(notice(w.completionDate));
+    const typed = render();
+    expect(plain(typed)).toContain(notice(w.completionDate));
+    expect(typed).toMatch(
+      /<div role="status"><div[^>]*>.*<span class="wo-nowrap">2026-10-02<\/span>/,
+    );
     ui.changes.get("Save correction")!(
       formData([["completionDate", w.completionDate]]),
     );
-    expect(render()).not.toContain("stay dated");
+    expect(plain(render())).not.toContain("stay dated");
     // After a save the order holds the corrected date; the notice stays.
     Object.assign(w, { completionDate: "2026-09-30" });
     ui.states.clear();
-    expect(openDetails()).toContain(notice("2026-10-02"));
+    expect(plain(openDetails())).toContain(notice("2026-10-02"));
   });
 
   it("says a component close-out cannot be corrected while the date differs, only for an order with component work", () => {
@@ -832,6 +839,35 @@ describe("a closed work order's form", () => {
       after: life,
     };
     expect(show([work])).toContain(sentence);
+  });
+
+  // They sit outside the correction form, whose fieldset disables offline and
+  // for a reader, so a card still opens and parts can still be requested.
+  it("lists each item's job cards outside the form, offline and for a reader (N2)", () => {
+    closedOrder();
+    const outside = (html: string) => {
+      const [form, rest] = [html.split("</form>")[0], html.split("</form>")[1]];
+      expect(form).not.toContain('aria-label="Job cards by item"');
+      expect(rest).toContain('aria-label="Job cards by item"');
+      expect(rest).toContain("Task 1: Wash");
+    };
+    outside(openDetails());
+    ui.workspace = { ...ui.workspace, online: false };
+    outside(render());
+    ui.workspace = { ...ui.workspace, online: true };
+    s.user = { ...s.user, isAdmin: false, groupIds: [] };
+    outside(render());
+  });
+
+  it("bounds the completion date by the date opened typed in the same correction (N10)", () => {
+    closedOrder();
+    expect(openDetails()).toMatch(
+      /type="date"[^>]*min="2026-01-01"[^>]*name="completionDate"/,
+    );
+    ui.changes.get("Save correction")!(
+      formData([["dateOpened", "2026-02-15"]]),
+    );
+    expect(render()).toMatch(/min="2026-02-15"[^>]*name="completionDate"/);
   });
 
   it("is read-only offline", () => {

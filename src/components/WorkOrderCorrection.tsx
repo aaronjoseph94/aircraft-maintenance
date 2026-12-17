@@ -21,7 +21,6 @@ import {
   type WorkOrder,
   type WorkTask,
 } from "../domain/workOrders";
-import type { ReactNode } from "react";
 import { NoticeBar } from "./design";
 import { Field } from "./ui";
 
@@ -69,6 +68,16 @@ export function ReopenedCardsNotice({
   );
 }
 
+// Each date stays on one line: an ISO date breaks at its hyphen on a phone.
+function DateList({ dates }: { dates: string[] }) {
+  return dates.map((date, index) => (
+    <span key={date}>
+      {index > 0 && " and "}
+      <span className="wo-nowrap">{date}</span>
+    </span>
+  ));
+}
+
 /**
  * Says that compliance and component records written at close-out keep the
  * date they were recorded under when the completion date differs, so the
@@ -94,7 +103,8 @@ export function CloseoutDateNotice({
     <NoticeBar tone="warn">
       <p>
         Compliance and component records from this close-out stay dated{" "}
-        {dates.join(" and ")}. Correct them under Inspections and Components.
+        <DateList dates={dates} />. Correct them under Inspections and
+        Components.
       </p>
       {!!order.closeout?.componentWork?.length && (
         <p>
@@ -103,6 +113,28 @@ export function CloseoutDateNotice({
         </p>
       )}
     </NoticeBar>
+  );
+}
+
+/**
+ * The notices a closed order carries at its top: job cards set back after it
+ * closed, and a completion date that now differs from its close-out records.
+ *
+ * @param props.s - The snapshot holding the order's job cards.
+ * @param props.order - The work order; open orders show nothing.
+ */
+export function ClosedOrderNotices({
+  s,
+  order,
+}: {
+  s: Snapshot;
+  order: WorkOrder;
+}) {
+  return (
+    <>
+      <ReopenedCardsNotice s={s} order={order} />
+      <CloseoutDateNotice order={order} completionDate={order.completionDate} />
+    </>
   );
 }
 
@@ -136,17 +168,13 @@ type ItemProps = {
  *
  * @param props.tasks - The form's items, in order.
  * @param props.onChange - Receives an item's uuid and its changed fields.
- * @param props.links - Draws what belongs beside an item, such as its job
- *   cards; these are the only list of items on a closed order's form.
  */
 export function CorrectionItems({
   tasks,
   onChange,
-  links,
 }: {
   tasks: WorkTask[];
   onChange: (uuid: string, patch: ItemPatch) => void;
-  links: (task: WorkTask) => ReactNode;
 }) {
   if (!tasks.length) return null;
   return (
@@ -163,7 +191,6 @@ export function CorrectionItems({
             index={index}
             onChange={(patch) => onChange(task.uuid, patch)}
           />
-          {links(task)}
         </div>
       ))}
     </section>
