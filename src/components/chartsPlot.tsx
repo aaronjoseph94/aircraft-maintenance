@@ -44,6 +44,8 @@ export type PlotProps = {
   format: ChartFormat;
   /** Keeps axis ticks to whole numbers, for counts. */
   wholeNumbers?: boolean;
+  /** The value axis width from `valueAxisWidth`, so its labels fit. */
+  axisWidth: number;
 };
 
 // SPEC rule 11: entry motion only for a mouse, and never against the
@@ -52,11 +54,14 @@ const ENTRY_MOTION_QUERY =
   "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
 const ENTRY_MS = 300;
 const AXIS_TICK = { fill: "var(--chart-axis)", fontSize: 12 };
-const PLOT_MARGIN = { top: 8, right: 8, bottom: 0, left: 0 };
-const Y_AXIS_WIDTH = 44;
-// What the value axis and the margins take from the plot's width; the
-// category columns share the rest.
-const AXES_WIDTH = Y_AXIS_WIDTH + PLOT_MARGIN.left + PLOT_MARGIN.right;
+// The top margin leaves room for half the top value label's height, which
+// the grid line's label would otherwise crop.
+const PLOT_MARGIN = { top: 14, right: 8, bottom: 0, left: 0 };
+// The chart library keeps a hidden 6px tick even with `tickLine={false}`, so
+// the gap between labels and plot is set through tickSize 0 and this margin.
+const VALUE_LABEL_GAP = 10;
+const CATEGORY_LABEL_GAP = 12;
+const CATEGORY_MIN_TICK_GAP = 16;
 const MAX_BAR_WIDTH = 36;
 const BAR_TOP_RADIUS: [number, number, number, number] = [6, 6, 0, 0];
 // A slim ring keeps the bright status fills calm beside the legend.
@@ -78,17 +83,21 @@ export function BarPlot({
   series,
   format,
   wholeNumbers,
+  axisWidth,
   stacked,
 }: PlotProps & { stacked: boolean }) {
   const animate = entryMotionAllowed();
   const top = series.length - 1;
   const frame = useRef<HTMLDivElement>(null);
+  // What the value axis and the margins take from the plot's width; the
+  // category columns share the rest.
   const columnWidth = (plotWidth: number) =>
-    (plotWidth - AXES_WIDTH) / rows.length;
+    (plotWidth - axisWidth - PLOT_MARGIN.left - PLOT_MARGIN.right) /
+    rows.length;
   return (
     <WhenSized frame={frame}>
       <BarChart data={rows} margin={PLOT_MARGIN} accessibilityLayer={false}>
-        {axes(format, wholeNumbers)}
+        {axes(format, axisWidth, wholeNumbers)}
         <Tooltip
           content={
             <PlotTip format={format} frame={frame} columnWidth={columnWidth} />
@@ -177,7 +186,11 @@ function WhenSized({
   );
 }
 
-function axes(format: ChartFormat, wholeNumbers = false): ReactNode {
+function axes(
+  format: ChartFormat,
+  axisWidth: number,
+  wholeNumbers = false,
+): ReactNode {
   return (
     <>
       <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
@@ -186,15 +199,18 @@ function axes(format: ChartFormat, wholeNumbers = false): ReactNode {
         tick={AXIS_TICK}
         axisLine={false}
         tickLine={false}
-        tickMargin={8}
+        tickMargin={CATEGORY_LABEL_GAP}
+        minTickGap={CATEGORY_MIN_TICK_GAP}
       />
       <YAxis
         tick={AXIS_TICK}
         axisLine={false}
         tickLine={false}
+        tickSize={0}
+        tickMargin={VALUE_LABEL_GAP}
         tickFormatter={format}
         allowDecimals={!wholeNumbers}
-        width={Y_AXIS_WIDTH}
+        width={axisWidth}
       />
     </>
   );

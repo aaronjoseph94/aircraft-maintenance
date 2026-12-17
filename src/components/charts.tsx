@@ -25,6 +25,7 @@ import {
   meterPercent,
   plotRows,
   shares,
+  valueAxisWidth,
   type ChartFormat,
   type ChartRow,
   type ChartSeries,
@@ -92,6 +93,10 @@ export function BarChart({
         series={props.series}
         format={format}
         wholeNumbers={props.wholeNumbers}
+        axisWidth={valueAxisWidth(props.rows, props.series, format, {
+          stacked,
+          wholeNumbers: props.wholeNumbers,
+        })}
         stacked={stacked}
       />
     </AxisChart>
