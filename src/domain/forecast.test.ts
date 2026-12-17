@@ -371,6 +371,34 @@ describe("forecast order and inspection hints", () => {
       "B",
     ]);
   });
+  // The calendar shows only a day's first item, so an overdue item must lead.
+  describe("on one date", () => {
+    const titlesOn = (...fields: Partial<Inspection>[]) => {
+      const s = state();
+      s.inspections = fields.map(inspection);
+      return forecast(s, today).map((i) => i.title);
+    };
+    const late = (reference: string) => ({
+      reference,
+      dueDate: "2026-10-01",
+    });
+    const dueToday = (reference: string) => ({ reference, dueDate: today });
+
+    it("puts an overdue item before one due today, whatever the titles", () => {
+      expect(titlesOn(dueToday("Alpha"), late("Zulu"))).toEqual([
+        "Zulu",
+        "Alpha",
+      ]);
+    });
+
+    it("orders two overdue items by title", () => {
+      expect(titlesOn(late("B"), late("A"))).toEqual(["A", "B"]);
+    });
+
+    it("orders two items due today by title", () => {
+      expect(titlesOn(dueToday("B"), dueToday("A"))).toEqual(["A", "B"]);
+    });
+  });
   it("hints only upcoming inspection projections", () => {
     const s = state();
     const a = s.aircraft.find((a) => a.uuid === aircraftUuid)!;
@@ -440,15 +468,17 @@ describe("forecast on the due fleet", () => {
 
 const NO_FLIGHTS = "No accepted flights recorded for this aircraft.";
 const NOT_PROJECTED = `${NO_FLIGHTS} Usage limits are not projected.`;
+// On 2026-10-30 the overdue items (placed on today) lead the items due that
+// day, so the day's first card is an overdue one.
 const DUE_FLEET_FORECAST = [
   `ad-b:ad-b/monthly-2020-01-01 | demo-208 | AD AD-B | Overdue | due 2020-01-01 | 2026-10-30 calendar true | ${NO_FLIGHTS}`,
   `ad-overdue:ad-overdue/monthly-2020-01-01 | demo-206 | AD AD-OVERDUE | Overdue | due 2020-01-01 | 2026-10-30 calendar true | ${NO_FLIGHTS}`,
   `i-late | demo-206 | i-late | overdue | due 2026-10-01 | 2026-10-30 calendar true | ${NO_FLIGHTS}`,
   `i-other | demo-208 | i-other | overdue | due 2026-01-01 | 2026-10-30 calendar true | ${NO_FLIGHTS}`,
-  `i-today | demo-206 | i-today | due-soon | due 2026-10-30 | 2026-10-30 calendar false | ${NO_FLIGHTS}`,
   `i-zero | demo-206 | i-zero | overdue | 0.0 h | 2026-10-30 hours true | ${NOT_PROJECTED}`,
   `r-b | demo-208 | Type b-pump PN-b-pump S/N SN-b-pump | Due now | 0.0 h | 2026-10-30 hours true | ${NOT_PROJECTED}`,
   `r-now | demo-206 | Type pump PN-pump S/N SN-pump | Due now | 0.0 h | 2026-10-30 hours true | ${NOT_PROJECTED}`,
+  `i-today | demo-206 | i-today | due-soon | due 2026-10-30 | 2026-10-30 calendar false | ${NO_FLIGHTS}`,
   `r-today | demo-206 | Type pump PN-pump S/N SN-pump | Due soon | due 2026-10-30 | 2026-10-30 calendar false | ${NO_FLIGHTS}`,
   "r-removed | inventory | Type removed PN-removed S/N SN-removed | Tracked | due 2026-11-15 | 2026-11-15 calendar false | Calendar limit only.",
   `i-ok | demo-206 | i-ok | scheduled | due 2027-06-01 | 2027-06-01 calendar false | ${NO_FLIGHTS}`,

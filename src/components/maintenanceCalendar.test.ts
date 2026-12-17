@@ -251,17 +251,20 @@ describe("MaintenanceCalendar more panel", () => {
     expect(todayCell(render())).not.toContain("mcal-more");
   });
 
-  // Characterizes current behaviour: the forecast sorts by date, then title,
-  // so on today an overdue item does not come first and can land behind the
-  // button. Reported to the controller; the component does not re-sort.
-  it("keeps every item reachable, in the order the forecast gave", () => {
+  // The forecast puts overdue first on a day (forecast.test.ts pins it), so
+  // the card the cell shows is the overdue one; the cell does not re-sort.
+  it("shows the first item the forecast gave as the card, the rest behind the button", () => {
     const late = item("a", "due-soon", {
       title: "Zulu",
       projection: { date: localDate(), basis: "calendar", overdue: true },
     });
-    const cell = todayCell(render(item("b", "ok", { title: "Alpha" }), late));
-    expect(cell.indexOf("Alpha")).toBeLessThan(cell.indexOf("Zulu"));
-    expect(cell).toContain("Overdue");
+    const cell = todayCell(render(late, item("b", "ok", { title: "Alpha" })));
+    const card = /<ul class="mcal-items" aria-label="[^"]+">(.*?)<\/ul>/s.exec(
+      cell,
+    )?.[1];
+    expect(card).toContain("Zulu");
+    expect(card).toContain("Overdue");
+    expect(cell.indexOf("Alpha")).toBeGreaterThan(cell.indexOf("Zulu"));
   });
 
   it("makes a day 160px tall, 152px under 1100px", () => {

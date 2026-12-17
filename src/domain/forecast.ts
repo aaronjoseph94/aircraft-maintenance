@@ -241,7 +241,9 @@ export function remainingText(r: Remaining) {
  * @param s - The snapshot.
  * @param today - The day projections count from and totals are read on.
  * @param windowDays - The usage window for each aircraft's rates.
- * @returns Items by projected date, then title; unprojected items last.
+ * @returns Items by projected date; on one date overdue items come first (an
+ *   overdue item is placed on today, so it leads today's cell), then by title;
+ *   unprojected items last.
  */
 export function forecast(
   s: Snapshot,
@@ -260,7 +262,9 @@ export function forecast(
       (a, b) =>
         (a.projection?.date ?? UNPROJECTED_SORT_KEY).localeCompare(
           b.projection?.date ?? UNPROJECTED_SORT_KEY,
-        ) || a.title.localeCompare(b.title),
+        ) ||
+        Number(!!b.projection?.overdue) - Number(!!a.projection?.overdue) ||
+        a.title.localeCompare(b.title),
     );
 }
 
