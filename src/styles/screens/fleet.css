@@ -88,7 +88,9 @@
 
 /* ---------- Aircraft cards: one per aircraft ---------- */
 /* One column that may shrink: the implicit auto column would grow to a long
- * unwrapped sub-line and push the page sideways. */
+ * unwrapped sub-line and push the page sideways. A long registration, model
+ * or reason (up to 150 characters) wraps by the page's break-anywhere rule
+ * (`body` in styles.css), so the card sets none of its own. */
 .fleet-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -121,14 +123,12 @@
   align-items: center;
   gap: 6px 12px;
 }
-/* A registration may be 150 characters long (FLEET_NAME_MAX_LENGTH). */
 .fleet-card-title h2 {
   margin: 0;
   font-size: 28px;
   font-weight: var(--fw-light);
   line-height: 1.15;
   letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
 }
 .fleet-card-sub {
   margin: 5px 0 0;
@@ -192,10 +192,8 @@
   font-size: var(--fs-meta);
   font-weight: var(--fw-medium);
 }
-/* A reason quotes a reference or a description, which may be one long word. */
 .fleet-card-notes .dash-status-reasons {
   font-size: 14px;
-  overflow-wrap: anywhere;
 }
 .fleet-card-notes .dash-status-reasons li::before {
   background: var(--warn-dot);
@@ -250,7 +248,6 @@
   }
   .fleet-card-sub {
     white-space: normal;
-    overflow-wrap: anywhere;
   }
   .fleet-card-title h2 {
     font-size: 24px;
