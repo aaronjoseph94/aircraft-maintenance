@@ -239,6 +239,21 @@ export function programPermission(
 }
 
 /**
+ * Tells whether the user may see and change the active Flight Program's
+ * inventory: stock, locations and vendors. Program-wide: a group's aircraft
+ * list does not narrow it, because stock belongs to no aircraft.
+ *
+ * @param s - The user, the groups and the active program.
+ * @returns True for an active system administrator, a program administrator,
+ *   or a member whose group grants maintenance in the active program.
+ */
+export function managesInventory(
+  s: Pick<Snapshot, "user" | "groups" | "programs">,
+) {
+  return programPermission(s, "maintenance");
+}
+
+/**
  * Tells whether a record's program is the active one and the user belongs to
  * it.
  *
