@@ -77,7 +77,9 @@ export function ReopenedCardsNotice({
  * @param props.order - The closed order.
  * @param props.completionDate - The completion date the order holds, or the
  *   one typed in the form before saving.
- * @returns Nothing when no close-out record carries a different date.
+ * @returns Nothing when no close-out record carries a different date. For an
+ *   order with component work it adds that the component close-out cannot be
+ *   corrected while the dates differ.
  */
 export function CloseoutDateNotice({
   order,
@@ -94,6 +96,12 @@ export function CloseoutDateNotice({
         Compliance and component records from this close-out stay dated{" "}
         {dates.join(" and ")}. Correct them under Inspections and Components.
       </p>
+      {!!order.closeout?.componentWork?.length && (
+        <p>
+          While the completion date differs, this order's component close-out
+          cannot be corrected: set the date back first.
+        </p>
+      )}
     </NoticeBar>
   );
 }

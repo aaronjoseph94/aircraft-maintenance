@@ -795,6 +795,45 @@ describe("a closed work order's form", () => {
     expect(openDetails()).toContain(notice("2026-10-02"));
   });
 
+  it("says a component close-out cannot be corrected while the date differs, only for an order with component work", () => {
+    const w = closedOrder();
+    const base = {
+      uuid: "i",
+      kind: "inspection",
+      description: "Annual",
+      date: "2026-10-02",
+    };
+    const sentence =
+      "While the completion date differs, this order's component close-out cannot be corrected: set the date back first.";
+    const show = (componentWork: unknown[]) => {
+      ui.states.clear();
+      Object.assign(w, {
+        completionDate: "2026-09-30",
+        closeout: { ...w.closeout!, compliance: [base], componentWork },
+      });
+      return openDetails().replaceAll("&#x27;", "'");
+    };
+    expect(show([])).not.toContain(sentence);
+    const life = {
+      timeSinceNew: 0,
+      timeSinceOverhaul: 0,
+      timeSinceRepair: 0,
+      cyclesSinceNew: 0,
+      serviceDays: 0,
+    };
+    const work = {
+      componentUuid: "engine",
+      version: 0,
+      action: "repair",
+      description: "",
+      reference: "",
+      date: "2026-10-02",
+      before: life,
+      after: life,
+    };
+    expect(show([work])).toContain(sentence);
+  });
+
   it("is read-only offline", () => {
     closedOrder();
     ui.workspace = { ...ui.workspace, online: false };
