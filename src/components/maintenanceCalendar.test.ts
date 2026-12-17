@@ -205,3 +205,70 @@ describe("maintenance calendar stylesheet", () => {
     expect(STYLESHEET).not.toContain("mcal-tone-neutral");
   });
 });
+
+describe("MaintenanceCalendar more panel", () => {
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, i) => item(`n${i}`, "ok"));
+  const day = "Monday 15 June";
+
+  it("shows only the first item's card in the cell's own list", () => {
+    const cell = todayCell(render(...many(3)));
+    const own = new RegExp(
+      `<ul class="mcal-items" aria-label="${day}">(.*?)</ul>`,
+      "s",
+    ).exec(cell);
+    expect(own?.[1].match(/<li>/g)).toHaveLength(1);
+    expect(own?.[1]).toContain("Item n0");
+    expect(own?.[1]).not.toContain("Item n1");
+  });
+
+  it.each([2, 3, 11])("names the button for the %i items on a day", (count) => {
+    const cell = todayCell(render(...many(count)));
+    const more = count - 1;
+    expect(cell).toContain(`aria-label="Show ${more} more on ${day}"`);
+    expect(cell).toContain(`<span>+${more} more</span>`);
+    expect(cell).toContain('class="mcal-more"');
+  });
+
+  it("wires the button to a popover group holding the rest as links", () => {
+    const cell = todayCell(render(...many(3)));
+    const id = /popovertarget="([^"]+)"/i.exec(cell)?.[1];
+    expect(id).toBeTruthy();
+    expect(cell).toContain(`aria-expanded="false"`);
+    expect(cell).toContain(`aria-controls="${id}"`);
+    const panel = new RegExp(
+      `<div id="${id}" popover="auto" role="group" aria-label="More due on ${day}"[^>]*>(.*?)</div>`,
+      "s",
+    ).exec(cell);
+    expect(panel?.[1].match(/<li>/g)).toHaveLength(2);
+    expect(panel?.[1]).toContain("Item n1");
+    expect(panel?.[1]).toContain("Item n2");
+    expect(panel?.[1]).not.toContain("Item n0");
+  });
+
+  it("has no button for one item and nothing for none", () => {
+    expect(todayCell(render(...many(1)))).not.toContain("mcal-more");
+    expect(todayCell(render())).not.toContain("mcal-more");
+  });
+
+  // Characterizes current behaviour: the forecast sorts by date, then title,
+  // so on today an overdue item does not come first and can land behind the
+  // button. Reported to the controller; the component does not re-sort.
+  it("keeps every item reachable, in the order the forecast gave", () => {
+    const late = item("a", "due-soon", {
+      title: "Zulu",
+      projection: { date: localDate(), basis: "calendar", overdue: true },
+    });
+    const cell = todayCell(render(item("b", "ok", { title: "Alpha" }), late));
+    expect(cell.indexOf("Alpha")).toBeLessThan(cell.indexOf("Zulu"));
+    expect(cell).toContain("Overdue");
+  });
+
+  it("makes a day 160px tall, 152px under 1100px", () => {
+    const css = STYLESHEET.replace(/\/\*.*?\*\//gs, "");
+    expect(css).toMatch(/\.mcal-day \{[^}]*height: 160px/);
+    expect(css).toMatch(
+      /@media \(max-width: 1099px\) \{\s*\.mcal-day \{[^}]*height: 152px/,
+    );
+  });
+});

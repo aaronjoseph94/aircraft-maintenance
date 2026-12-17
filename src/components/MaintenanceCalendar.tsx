@@ -7,11 +7,28 @@
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data/store.ts, src/domain (dueCalendar, forecast, model), ./Planning
  *   (readable items, tones, status words), ./statusTone (type),
- *   ./OpsList, ./DataTable, ./design, ./maintenanceCalendar.css.
+ *   ./OpsList, ./DataTable, ./design, ./calendarMore (panel placement),
+ *   ./maintenanceCalendar.css.
+ *
+ * A grid day shows its first item; the rest open in a "more" popover, so a
+ * busy day never makes its week taller. Phones keep the agenda, which lists
+ * every item.
  */
-import { useMemo, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { Link } from "@tanstack/react-router";
-import { Airplane, CaretLeft, CaretRight } from "@phosphor-icons/react";
+import {
+  Airplane,
+  CaretDown,
+  CaretLeft,
+  CaretRight,
+} from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import {
   compareUsageLeft,
@@ -44,6 +61,7 @@ import {
   type TableSorts,
   type TableView,
 } from "./DataTable";
+import { placeMorePanel } from "./calendarMore";
 import "./maintenanceCalendar.css";
 
 const WEEKDAYS = [
@@ -229,6 +247,7 @@ function GridDay({
   calendar: c,
 }: CalendarProps & { day: CalendarDay<ForecastItem> }) {
   const isToday = day.date === c.today;
+  const [first, ...rest] = day.items;
   const classes = ["mcal-day", !day.inMonth && "outside", isToday && "today"];
   return (
     <td
@@ -242,11 +261,128 @@ function GridDay({
         {dayLabel(day.date)}
         {isToday ? ", today" : ""}
       </span>
-      {day.items.length > 0 && (
-        <DueList items={day.items} s={c.s} label={dayLabel(day.date)} />
+      {first && <DueList items={[first]} s={c.s} label={dayLabel(day.date)} />}
+      {rest.length > 0 && (
+        <MoreItems
+          items={rest}
+          s={c.s}
+          date={day.date}
+          closeKey={`${c.month}|${c.aircraft}`}
+        />
       )}
     </td>
   );
+}
+
+/**
+ * The button and popover that hold a grid day's items after the first. The
+ * panel sits in the top layer, so opening it moves no cell or week.
+ */
+function MoreItems({
+  items,
+  s,
+  date,
+  closeKey,
+}: {
+  items: ForecastItem[];
+  s: Snapshot;
+  date: string;
+  closeKey: string;
+}) {
+  const more = useMorePanel(closeKey);
+  const { id, open, button, panel } = more;
+  const label = dayLabel(date);
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="mcal-more"
+        popoverTarget={id}
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label={`Show ${items.length} more on ${label}`}
+      >
+        <span>+{items.length} more</span>
+        <CaretDown size={14} aria-hidden="true" />
+      </button>
+      <div
+        ref={panel}
+        id={id}
+        popover="auto"
+        role="group"
+        aria-label={`More due on ${label}`}
+        className="mcal-more-panel"
+        onToggle={more.onToggle}
+      >
+        <DueList items={items} s={s} />
+      </div>
+    </>
+  );
+}
+
+// Open state, refs and placement for one day's panel; it closes when the
+// month or the aircraft filter (closeKey) changes.
+function useMorePanel(closeKey: string) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  useCloseOnScrollOrResize(open, panel);
+  // A closed popover ignores hidePopover, so this only acts on an open one.
+  useEffect(() => {
+    panel.current?.hidePopover();
+  }, [closeKey]);
+  function onToggle(event: { newState: string }) {
+    const opening = event.newState === "open";
+    setOpen(opening);
+    if (opening && button.current && panel.current)
+      placeOpenPanel(button.current, panel.current);
+  }
+  return { id, open, button, panel, onToggle };
+}
+
+// A fixed panel would float away from its button as the page scrolls or the
+// window changes size; a scroll inside the panel keeps it.
+function useCloseOnScrollOrResize(
+  open: boolean,
+  panel: RefObject<HTMLDivElement | null>,
+) {
+  useEffect(() => {
+    if (!open) return;
+    const close = () => panel.current?.hidePopover();
+    const onScroll = (event: Event) => {
+      const inside =
+        event.target instanceof Node && panel.current?.contains(event.target);
+      if (!inside) close();
+    };
+    window.addEventListener("scroll", onScroll, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", close);
+    };
+  }, [open, panel]);
+}
+
+// Boxes are in screen pixels, but top, left, width and max-height are read in
+// the page's zoom (the "Larger text" setting zooms <html>), so they are
+// divided back. The width goes in first: the panel's height depends on it.
+function placeOpenPanel(button: HTMLElement, panel: HTMLElement) {
+  const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const anchor = button.getBoundingClientRect();
+  const column = (button.closest("td") ?? button).getBoundingClientRect();
+  panel.style.maxHeight = "";
+  panel.style.width = `${placeMorePanel(anchor, column, 0, viewport).width / zoom}px`;
+  const height = panel.getBoundingClientRect().height;
+  const place = placeMorePanel(anchor, column, height, viewport);
+  panel.style.top = `${place.top / zoom}px`;
+  panel.style.left = `${place.left / zoom}px`;
+  panel.style.maxHeight = `${place.maxHeight / zoom}px`;
 }
 
 function Agenda({ calendar: c }: CalendarProps) {
@@ -387,7 +523,7 @@ function DueList({
 }: {
   items: ForecastItem[];
   s: Snapshot;
-  label: string;
+  label?: string;
 }) {
   return (
     <ul className="mcal-items" aria-label={label}>
