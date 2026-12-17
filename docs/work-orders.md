@@ -52,6 +52,8 @@ A correction is documentary. It changes no inspection, AD, requirement, componen
 
 Each stored correction appends one revision (number, time, author, reason, and the whole previous record without its own revisions) and one Change history entry `workOrder.revise` with the reason and the order before and after. The old **Revise work order** command still works for one release and writes the same row, with the same revision and size limits and texts; the form no longer offers it, and a job card's **Revise** dialog still opens it.
 
+While the completion date differs from the close-out's, the order's component close-out cannot be corrected: it would date its movements and calendar overhaul date under the corrected date. It is refused with "This work order's completion date was corrected after close-out, which dated its records <date>. Set the completion date back to <date> with Save correction, correct the component work, then change the date again." and the form says so. The change log rows of a correction hold the order without its revisions, which stay on the order.
+
 A corrected completion date does not move recorded compliance. Inspection compliance and component work written at close-out keep the date the order closed under; before saving, the form says "Compliance and component records from this close-out stay dated <date>. Correct them under Inspections and Components.", and the order shows the line afterwards while the dates differ.
 
 If a job card was set back after the order closed, the order names it: "Job card TC-… was set back to Ready after this work order was closed." The close-out and logbook entry do not change.

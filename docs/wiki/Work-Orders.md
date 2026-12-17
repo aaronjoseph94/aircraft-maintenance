@@ -156,6 +156,9 @@ enter a **Reason for the change**, then choose **Save correction**.
   the close-out stay dated as recorded: "Compliance and component records from
   this close-out stay dated <date>. Correct them under Inspections and
   Components."
+- While the completion date differs from the close-out's, the order's
+  component close-out can't be corrected: set the completion date back first,
+  correct the component work, then change the date again.
 - If a job card was set back after the order closed, a notice names it: "Job
   card TC-… was set back to Ready after this work order was closed." Correct
   the card on its own.
