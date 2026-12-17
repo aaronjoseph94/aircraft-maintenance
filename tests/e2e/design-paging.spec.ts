@@ -1,6 +1,7 @@
 /**
  * Responsibility: Pins the ten-row paging of the Overview's and the Aircraft
- *   page's aircraft lists, and the header sort cycle of the aircraft setup
+ *   page's aircraft lists, that the Aircraft page's pager sits under the
+ *   cards in line with them, and the header sort cycle of the aircraft setup
  *   review: ascending, descending, then the file's own order, back on page 1.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
@@ -38,6 +39,40 @@ test("the Overview and Aircraft page show ten aircraft a page", async ({
   await fleet.getByRole("button", { name: "Next" }).click();
   await expect(fleet).toContainText("Showing 11–12 of 12");
   await expect(rows).toHaveCount(2);
+});
+
+test("the Aircraft page's pager sits under the cards, lined up with them", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await addAircraft(page, EXTRA_AIRCRAFT);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/aircraft");
+  const pager = page.getByRole("navigation", { name: "Aircraft pages" });
+  await expect(pager).toContainText("Showing 1–10 of 12");
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const nav = document.querySelector<HTMLElement>(
+          'nav[aria-label="Aircraft pages"]',
+        )!;
+        const list = document.querySelector('ul[aria-label="Aircraft"]')!;
+        const firstCard = list.querySelector(".fleet-card")!;
+        const range = nav.querySelector(".dt-pager-range")!;
+        const lined =
+          Math.abs(
+            range.getBoundingClientRect().left -
+              firstCard.getBoundingClientRect().left,
+          ) <= 1;
+        return {
+          divider: getComputedStyle(nav).borderTopWidth,
+          lined,
+          inCard: !!nav.closest(".ds-card, .ds-list-card"),
+          afterList: nav.previousElementSibling === list,
+        };
+      }),
+    )
+    .toEqual({ divider: "0px", lined: true, inCard: false, afterList: true });
 });
 
 test("a setup review column sorts ascending, descending, then as loaded", async ({

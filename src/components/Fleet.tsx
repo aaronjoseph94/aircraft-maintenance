@@ -942,7 +942,7 @@ function AircraftList({
           />
         ))}
       </ul>
-      <Pager {...list.pager} label="Aircraft pages" />
+      <Pager {...list.pager} label="Aircraft pages" className="fleet-pager" />
     </>
   );
 }

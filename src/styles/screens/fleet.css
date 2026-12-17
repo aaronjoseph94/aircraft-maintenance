@@ -209,6 +209,18 @@
   margin: 0;
 }
 
+/* The pager sits under the cards, not inside a list card, so it drops the
+ * divider and the inset it has there and lines up with the cards' edges.
+ * From 561px: below it dataTable.css centres the pager and keeps its inset. */
+.fleet-pager.dt-pager {
+  border-top: 0;
+}
+@media (min-width: 561px) {
+  .fleet-pager.dt-pager {
+    padding-inline: 0;
+  }
+}
+
 /* The footer runs edge to edge under a divider, as in a card's foot. It adds
  * no size rule: phoneTargets.css and styles.css give every button 44px on a
  * phone and a touch screen, the Manuals and Engine trends windows included. */
