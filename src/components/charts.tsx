@@ -21,6 +21,7 @@ import {
   chartColor,
   chartTable,
   drawnSlices,
+  formatChartHours,
   meterPercent,
   plotRows,
   shares,
@@ -34,6 +35,7 @@ import "../styles/charts.css";
 
 /** The chart data types, re-exported so screens import only from here. */
 export type { ChartFormat, ChartRow, ChartSeries, ChartSlice, ChartTone };
+export { formatChartHours };
 
 const BarPlot = lazy(() =>
   import("./chartsPlot").then((m) => ({ default: m.BarPlot })),

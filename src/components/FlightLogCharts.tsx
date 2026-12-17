@@ -9,7 +9,7 @@
 import type { ReactNode } from "react";
 import { weeklyFlightActivity } from "../domain/flightLog";
 import { hours, type Flight } from "../domain/model";
-import { BarChart, type ChartSeries } from "./charts";
+import { BarChart, formatChartHours, type ChartSeries } from "./charts";
 import { SectionHeading, StatsStrip, StatTile } from "./design";
 
 const CHART_HEIGHT = 150;
@@ -18,7 +18,6 @@ const HOURS_SERIES: ChartSeries[] = [{ key: "hours", label: "Hobbs hours" }];
 const FLIGHTS_SERIES: ChartSeries[] = [
   { key: "flights", label: "Flights", tone: "3" },
 ];
-const hoursText = (hours: number) => `${hours.toFixed(1)} h`;
 
 /**
  * Four figures over the flight log: flights, Hobbs hours, landings and the
@@ -83,14 +82,14 @@ export function FlightLogCharts({ flights }: { flights: readonly Flight[] }) {
     <section className="rec-charts" aria-label="Flights in this view by week">
       <ChartCard
         title="Hours flown"
-        note={`${hoursText(total)} on the Hobbs meter over ${weeks.length} weeks`}
+        note={`${formatChartHours(total)} on the Hobbs meter over ${weeks.length} weeks`}
       >
         <BarChart
           label="Hobbs hours flown per week"
           categoryLabel={WEEK_LABEL}
           rows={rows}
           series={HOURS_SERIES}
-          format={hoursText}
+          format={formatChartHours}
           height={CHART_HEIGHT}
         />
       </ChartCard>
