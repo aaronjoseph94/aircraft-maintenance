@@ -3,20 +3,16 @@
  *   Flight Programs page and dialog.
  * Layer: UI. React components; aircraft and program rules live in src/domain.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
- *   src/data/store.ts, src/domain (aircraftType, aircraftStatus, addresses,
- *   programs, programContact, programTransfers, model, fleet, readings,
- *   aircraftSetup, trackingAccess, aircraftCorrectionReview, rejection),
- *   ./Costs, ./AircraftStatus, ./AircraftCorrectionNotice, ./AircraftPhoto,
- *   ./AircraftPicture, ./AddressFields, ./Components, ./DataTable,
- *   ./DrsComboBox, ./EngineTrends, ./ManagementShared, ./Manuals, ./OpsList,
- *   ./TrackFlightLink, ./design, ./ui, src/styles/screens/fleet.css.
+ *   src/data/store.ts, src/domain (aircraftStatus, addresses, programs,
+ *   programContact, programTransfers, model, fleet, readings,
+ *   aircraftCorrectionReview, rejection), ./Costs, ./AircraftStatus,
+ *   ./AircraftCorrectionNotice, ./AircraftPhoto, ./AircraftPicture,
+ *   ./AddressFields, ./Components, ./DataTable, ./DrsComboBox, ./FleetCard,
+ *   ./ManagementShared, ./OpsList, ./design, ./ui,
+ *   src/styles/screens/fleet.css.
  */
 import { AircraftCostSummary } from "./Costs";
-import {
-  AircraftStatusBadge,
-  AircraftStatusReasons,
-  STATUS_TONE,
-} from "./AircraftStatus";
+import { STATUS_TONE } from "./AircraftStatus";
 import {
   aircraftStatusLabels,
   shownAircraftStatus,
@@ -29,8 +25,6 @@ import { AddressFields } from "./AddressFields";
 import { addressFromForm } from "../domain/addresses";
 import { DrsComboBox } from "./DrsComboBox";
 import { ComponentForm } from "./Components";
-import { AircraftManuals } from "./Manuals";
-import { AircraftEngineTrends } from "./EngineTrends";
 import { programPermission } from "../domain/programs";
 import {
   programContactLines,
@@ -40,11 +34,9 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useWorkspace } from "../data/store";
 import {
-  can,
   aircraftMeterLabels,
   hours,
   logsEngineStartsAsCycles,
-  recordedTotalSeconds,
   type Aircraft,
   type Snapshot,
 } from "../domain/model";
@@ -57,11 +49,9 @@ import {
   type Program,
   type AircraftInput,
   type FleetCommand,
-  operationalStatusLabels,
 } from "../domain/fleet";
 import { Rejection } from "../domain/rejection";
 import { TRANSFER_REASON_MAX_LENGTH } from "../domain/programTransfers";
-import { SETUP_GAPS, setupStatus } from "../domain/aircraftSetup";
 import { AsyncForm, Field, Modal, value, safeHref } from "./ui";
 import { History } from "./ManagementShared";
 import {
@@ -85,12 +75,9 @@ import {
   StatusPill,
 } from "./design";
 import { OpsList, OpsMeters, OpsRow } from "./OpsList";
-import { TrackFlightLink } from "./TrackFlightLink";
-import { trackingShown } from "../domain/trackingAccess";
+import { FleetCard } from "./FleetCard";
 import "../styles/screens/fleet.css";
-import { aircraftType } from "../domain/aircraftType";
 
-const ROW_ART_WIDTH = 96;
 const HEADER_ART_WIDTH = 520;
 
 const TEXT_FIELDS = [
@@ -193,7 +180,7 @@ export function AircraftPage() {
         </NoticeBar>
       )}
       <AircraftList
-        aircraft={s.aircraft}
+        s={s}
         writable={writable}
         onEdit={setSelected}
         onAddComponent={setComponentAircraft}
@@ -924,38 +911,39 @@ function FleetSummary({ s }: { s: Snapshot }) {
 }
 
 function AircraftList({
-  aircraft,
+  s,
   writable,
   onEdit,
   onAddComponent,
 }: {
-  aircraft: Aircraft[];
+  s: Snapshot;
   writable: boolean;
   onEdit: (a: Aircraft) => void;
   onAddComponent: (a: Aircraft) => void;
 }) {
-  const list = usePagedList(aircraft);
-  if (!aircraft.length)
+  const list = usePagedList(s.aircraft);
+  if (!s.aircraft.length)
     return (
       <EmptyState title="No aircraft found">
         Add an aircraft with verified starting readings.
       </EmptyState>
     );
   return (
-    <ListCard>
-      <OpsList label="Aircraft">
+    <>
+      <ul className="fleet-cards" aria-label="Aircraft">
         {list.items.map((a) => (
-          <AircraftRow
+          <FleetCard
             key={a.uuid}
             aircraft={a}
+            s={s}
             writable={writable}
             onEdit={() => onEdit(a)}
             onAddComponent={() => onAddComponent(a)}
           />
         ))}
-      </OpsList>
+      </ul>
       <Pager {...list.pager} label="Aircraft pages" />
-    </ListCard>
+    </>
   );
 }
 
@@ -998,214 +986,6 @@ function AircraftDialog({
       {initial && <AircraftCostSummary aircraftUuid={initial.uuid} />}
     </Modal>
   );
-}
-
-interface RowProps {
-  aircraft: Aircraft;
-  writable: boolean;
-  onEdit: () => void;
-  onAddComponent: () => void;
-}
-
-function AircraftRow(props: RowProps) {
-  const { aircraft: a } = props;
-  const { s } = useFleet();
-  const status = shownAircraftStatus(s, a.uuid);
-  const maintenance = can(s, a.uuid, "maintenance");
-  const tone = STATUS_TONE[status.level];
-  const picture = useRowPicture(a);
-  return (
-    <OpsRow
-      className="fleet-row"
-      icon={picture}
-      tone={tone}
-      title={a.registration}
-      sub={aircraftSub(a)}
-      meta={<AircraftTotal a={a} />}
-      badge={<AircraftStatusBadge status={status} />}
-      actions={
-        (maintenance || trackingShown(s, a.uuid)) && (
-          <RowActions {...props} maintenance={maintenance} />
-        )
-      }
-      extra={<AircraftExtras {...props} maintenance={maintenance} />}
-    >
-      <OpsMeters items={aircraftMeters(a)} />
-      <SetupChips s={s} a={a} />
-      <AircraftStatusReasons
-        status={withoutChipReasons(s, status)}
-        label={`${a.registration} status reasons`}
-      />
-    </OpsRow>
-  );
-}
-
-function RowActions({
-  aircraft: a,
-  writable,
-  onEdit,
-  maintenance,
-}: RowProps & { maintenance: boolean }) {
-  return (
-    <>
-      <TrackFlightLink aircraftUuid={a.uuid} registration={a.registration} />
-      {maintenance && (
-        <button className="button small" disabled={!writable} onClick={onEdit}>
-          Edit aircraft
-        </button>
-      )}
-    </>
-  );
-}
-
-// The aircraft's picture, in the row's icon place. The row takes a component
-// there, so it is made once per aircraft and kept while its picture is the
-// same (its upload and its type): a new one each render would load the
-// picture again.
-function useRowPicture(a: Aircraft) {
-  const { uuid, registration, hasPhoto, make, model, helicopter } = a;
-  return useMemo(() => {
-    const aircraft = { uuid, registration, hasPhoto, make, model, helicopter };
-    return function RowPicture() {
-      return (
-        <AircraftPicture
-          aircraft={aircraft}
-          width={ROW_ART_WIDTH}
-          className="fleet-art"
-        />
-      );
-    };
-  }, [uuid, registration, hasPhoto, make, model, helicopter]);
-}
-
-// Each gap in the aircraft's setup opens the wizard at the step that fills
-// it; only program administrators can run the wizard.
-function SetupChips({ s, a }: { s: Snapshot; a: Aircraft }) {
-  if (!programPermission(s, "admin")) return null;
-  const { gaps } = setupStatus(s, a.uuid);
-  if (!gaps.length) return null;
-  return (
-    <p className="setup-chips" aria-label={`${a.registration} setup`}>
-      {gaps.map((gap) => (
-        <Link
-          key={gap}
-          className="setup-chip"
-          to="/aircraft/setup/$aircraftUuid"
-          params={{ aircraftUuid: a.uuid }}
-          search={{ step: SETUP_GAPS[gap].step }}
-        >
-          {SETUP_GAPS[gap].label}
-        </Link>
-      ))}
-    </p>
-  );
-}
-
-// An administrator sees the setup gaps as chips that open the wizard, so the
-// reason list leaves them out rather than naming each gap twice.
-function withoutChipReasons(
-  s: Snapshot,
-  status: ShownAircraftStatus,
-): ShownAircraftStatus {
-  if (!programPermission(s, "admin")) return status;
-  return {
-    ...status,
-    reasons: status.reasons.filter((r) => r.kind !== "setup"),
-  };
-}
-
-// Only damaged data has a meter without a reading (the form requires one),
-// and this page is where it is repaired, so the row says so, not the page.
-function AircraftTotal({ a }: { a: Aircraft }) {
-  const seconds = recordedTotalSeconds(a);
-  return <>{seconds === undefined ? "Not recorded" : `${hours(seconds)} h`}</>;
-}
-
-// A string, not markup, so the row can show it whole as the line's title. No
-// program: the screen shows only the program chosen in the account menu.
-function aircraftSub(a: Aircraft) {
-  const serial = a.serial ? ` · Serial ${a.serial}` : "";
-  return `${aircraftType(a)}${serial}`;
-}
-
-function AircraftExtras({
-  aircraft: a,
-  maintenance,
-  writable,
-  onAddComponent,
-}: RowProps & { maintenance: boolean }) {
-  return (
-    <>
-      {maintenance && (
-        <button
-          className="button small"
-          disabled={!writable}
-          onClick={onAddComponent}
-        >
-          Add component
-        </button>
-      )}
-      <AircraftManuals aircraftUuid={a.uuid} />
-      <AircraftEngineTrends
-        aircraftUuid={a.uuid}
-        registration={a.registration}
-      />
-    </>
-  );
-}
-
-// A meter or counter is listed only when the aircraft has it.
-function aircraftMeters(a: Aircraft) {
-  const meters: [string, ReactNode][] = [
-    [
-      "Total time source",
-      <>
-        {aircraftMeterLabels[a.meter]} · Adjustment {hours(a.adjustmentSeconds)}{" "}
-        h
-      </>,
-    ],
-    [
-      a.helicopter ? "Run-time hourmeter / tach" : "Hobbs / tach",
-      <>
-        {hours(a.currentHobbs)} / {hours(a.currentTach)} h
-      </>,
-    ],
-  ];
-  if (a.flightTimeLog)
-    meters.push(["Flight time log", optionalHours(a.currentFlightTimeLog)]);
-  if (a.helicopter && a.currentCyclicHobbs !== undefined)
-    meters.push(["Collective hourmeter", `${hours(a.currentCyclicHobbs)} h`]);
-  meters.push(countersMeter(a));
-  meters.push(["Profile", operationalStatusLabels[a.operationalStatus]]);
-  const options = aircraftOptions(a);
-  if (options) meters.push(["Options", options]);
-  return meters;
-}
-
-function optionalHours(seconds: number | undefined) {
-  return seconds === undefined ? "Not recorded" : `${hours(seconds)} h`;
-}
-
-function countersMeter(a: Aircraft): [string, string] {
-  const counts = a.turbine ? `${a.cycles} / ${a.landings}` : String(a.landings);
-  return [countersLabel(a), counts];
-}
-
-function countersLabel(a: Aircraft) {
-  if (logsEngineStartsAsCycles(a.model)) return "Engine starts / landings";
-  return a.turbine ? "Cycles / landings" : "Landings";
-}
-
-function aircraftOptions(a: Aircraft) {
-  return [
-    a.helicopter && "Helicopter",
-    a.twin && "Twin",
-    a.turbine && "Turbine",
-    a.flightTimeLog && "Flight time log",
-    a.amphibious && "Amphibious",
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }
 
 function ProgramsHeader({
