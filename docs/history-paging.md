@@ -470,7 +470,7 @@ Not lookups by uuid, but lists and totals that shrink with the window:
 
 - **Job cards screen** (`src/components/TaskCards.tsx:1903`) lists every job card, so older completed cards leave it. It has no Load older.
 - **Flight log** counts and charts (`src/domain/flightLog.ts:83`) cover loaded flights (H2 labels the search). **Discrepancies** totals (`src/components/Discrepancies.tsx:233`) get the H3 label.
-- **Oil use** (`src/domain/flightFluids.ts:173`, from `Records.tsx:259`): an aircraft's oldest kept flight has no previous flight to measure against.
+- **Oil use** (`src/domain/flightFluids.ts:173`, from `FlightLog.tsx:216`): an aircraft's oldest kept flight has no previous flight to measure against.
 - **Suggestions** (`GuidedFlight.tsx:764`, `src/domain/flightSuggestions.ts:40`): an aircraft not flown for six months loses its last destination. The **forecast** (`forecast.ts:393`) falls back to six months of flights.
 - **Costs report and board totals** (`src/domain/costs/report.ts:38`, `:142`; `costs/workOrderCosts.ts:126`): the board totals from `costLedger`, and the Costs screen from `history.costReport`.
 - **Paper check** (`src/domain/reconciliation.ts:150`, `:155`) and the **records package** (`recordsPackage.ts:329`, `:338`, `:414`) use the paged queries (H4).

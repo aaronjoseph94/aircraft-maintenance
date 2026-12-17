@@ -80,6 +80,46 @@ test("keeps a photo on the device while the flight waits offline and uploads it 
   await expect(row.getByRole("button", THUMBNAIL)).toBeVisible();
 });
 
+// The compact control in a flight's row or card keeps its size: 36 by 32 with
+// a pointer in a window of 760px or more, and 44 by 44 on a touch screen or
+// under 760px with a mouse.
+const COMPACT_SIZES = [
+  { name: "1440 pointer", viewport: [1440, 900], touch: false, size: [36, 32] },
+  { name: "700 mouse", viewport: [700, 900], touch: false, size: [44, 44] },
+  { name: "768 touch", viewport: [768, 1024], touch: true, size: [44, 44] },
+  { name: "390 touch", viewport: [390, 844], touch: true, size: [44, 44] },
+] as const;
+for (const { name, viewport, touch, size } of COMPACT_SIZES) {
+  test.describe(`compact photo control at ${name}`, () => {
+    test.use({
+      viewport: { width: viewport[0], height: viewport[1] },
+      hasTouch: touch,
+      isMobile: touch,
+    });
+    test(`is ${size[0]} by ${size[1]} and still named for the logbook line`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+      await page.goto("/flights");
+      await logFlight(page, "PHOTO-SIZE");
+      const camera = page.locator(".lp-icon-button");
+      await expect(camera).toHaveCount(1);
+      await expect(
+        camera.getByLabel("Add a photo of the logbook line"),
+      ).toHaveCount(1);
+      // One read of the box, polled, so a resize in flight cannot split it.
+      await expect
+        .poll(() =>
+          camera.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return [Math.round(box.width), Math.round(box.height)];
+          }),
+        )
+        .toEqual(size);
+    });
+  });
+}
+
 /**
  * Logs a one-hour flight on the first aircraft from the given origin;
  * `beforeSave` runs once the form is filled.

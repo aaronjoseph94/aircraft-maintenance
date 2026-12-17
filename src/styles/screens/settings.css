@@ -642,6 +642,30 @@
   grid-column: 1 / -1;
   max-width: 18rem;
 }
+/* The buttons wrap under one another, never inside a word, so Larger text on a
+ * phone keeps "Save" and "Close" whole. */
+.set-inline-form .form-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.set-inline-form .form-footer .button {
+  white-space: nowrap;
+}
+/* A row's one figure, such as the labor rate: large, with its unit small. */
+.set-rate {
+  color: var(--muted);
+  font-size: 14.5px;
+  line-height: 1.3;
+}
+.set-rate strong {
+  margin-right: 4px;
+  color: var(--text);
+  font-size: 24px;
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
 
 /* ---------- Panels moved from other screens ---------- */
 .set-embed:empty {

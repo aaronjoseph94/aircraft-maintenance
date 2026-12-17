@@ -22,7 +22,7 @@ import { demoSnapshot } from "../data/demo";
 import { MCP_OFF_MESSAGE, type McpConnections } from "../domain/mcpTokens";
 import type { Snapshot } from "../domain/model";
 import { zoneLabel } from "../domain/recordsTimeZone";
-import { ORGANIZATION_ANCHORS } from "../domain/settingsAnchors";
+import { AI_ANCHORS, ORGANIZATION_ANCHORS } from "../domain/settingsAnchors";
 import { Settings } from "./Settings";
 import {
   CURRENT_PASSWORD_WRONG,
@@ -431,13 +431,13 @@ function blockTitles(html: string) {
 const MEMBER_TITLES = [
   "Password",
   "Certifications",
-  "AI tool connections (MCP)",
   "Help",
   "Alert email",
   "Alerts on this device",
   "Theme",
   "Larger text",
   "Offline data",
+  "AI tool connections (MCP)",
 ];
 const PROGRAM_TITLES = [
   "Program details",
@@ -451,17 +451,24 @@ describe("settings", () => {
       "My account",
       "Alerts",
       "This device",
+      "AI",
       "Flight Program",
       "Organization",
       "System",
     ]);
     asMember({ groupIds: ["demo-pilots"] });
-    expect(sections(render())).toEqual(["My account", "Alerts", "This device"]);
+    expect(sections(render())).toEqual([
+      "My account",
+      "Alerts",
+      "This device",
+      "AI",
+    ]);
     s.groups = s.groups.map((g) => ({ ...g, programAdmin: true }));
     expect(sections(render())).toEqual([
       "My account",
       "Alerts",
       "This device",
+      "AI",
       "Flight Program",
     ]);
   });
@@ -502,6 +509,7 @@ describe("settings", () => {
     const html = render(h(Settings));
     // Organization's blocks in anchor order, then System's.
     expect(blockIds(html)).toEqual([
+      ...AI_ANCHORS,
       ...ORGANIZATION_ANCHORS,
       "offsite-backups",
       "email-sending",
@@ -524,30 +532,132 @@ describe("settings", () => {
     );
   });
 
-  it("puts Ask AI in the System card directly after Flight tracking, for system administrators only", () => {
-    const html = render(h(Settings));
-    const system = html.slice(html.indexOf('id="system"'));
-    expect(system.match(/\[AssistantSettings\]/g)).toHaveLength(1);
-    const panels = [...system.matchAll(/\[([A-Za-z]+)\]/g)].map((m) => m[1]);
-    expect(panels[panels.indexOf("TrackingSettings") + 1]).toBe(
-      "AssistantSettings",
+  it("puts Ask AI first in the AI section, then the MCP switch, then the person's own connections, for system administrators", async () => {
+    render(h(Settings));
+    const html = await runEffects();
+    const ai = html.split('<section id="ai"')[1].split("<section id=")[0];
+    expect(ai.match(/\[AssistantSettings\]/g)).toHaveLength(1);
+    expect(blockTitles(ai)).toEqual([
+      "MCP connections",
+      "AI tool connections (MCP)",
+    ]);
+    expect(ai.indexOf("[AssistantSettings]")).toBeLessThan(
+      ai.indexOf("MCP connections"),
     );
-    expect(panels.indexOf("AddressVerificationSettings")).toBeLessThan(
-      panels.indexOf("TrackingSettings"),
+    expect(ai.indexOf("MCP connections")).toBeLessThan(
+      ai.indexOf("AI tool connections (MCP)"),
     );
-    asProgramAdmin();
-    expect(render(h(Settings))).not.toContain("[AssistantSettings]");
-    asMember({ groupIds: ["demo-pilots"] });
-    ui.workspace.hash = "system";
-    const byUrl = render(h(Settings));
-    expect(sections(byUrl)).not.toContain("System");
-    expect(byUrl).not.toContain("[AssistantSettings]");
+    // Nothing of it is left in System.
+    const system = html.slice(html.indexOf('<section id="system"'));
+    expect(system).not.toContain("[AssistantSettings]");
+    expect(system).not.toContain("MCP connections");
   });
+
+  it("shows a person who is not a system administrator no Ask AI form and no MCP switch, whatever the address says", async () => {
+    asProgramAdmin();
+    ui.workspace.hash = "ask-ai";
+    render(h(Settings));
+    const html = await runEffects();
+    expect(sections(html)).toContain("AI");
+    expect(html).not.toContain("[AssistantSettings]");
+    expect(html).not.toContain("Allow MCP connections");
+    expect(html).not.toContain('id="ask-ai"');
+    expect(html).not.toContain('id="mcp-connections"');
+    expect(html).toContain('id="ai-tool-connections"');
+  });
+
+  // The AI section is offered to everyone who has connections to manage, and
+  // to a system administrator for the Ask AI settings; an owner view has
+  // neither, so it would be an empty section.
+  describe("who is offered the AI section", () => {
+    const aiLinks = (html: string) => html.match(/href="#ai"/g)?.length ?? 0;
+
+    it("offers it to a system administrator, a member, a person in no group and the demo", () => {
+      expect(aiLinks(render(h(Settings)))).toBe(1);
+      asMember({ groupIds: ["demo-pilots"] });
+      expect(aiLinks(render())).toBe(1);
+      asMember({ groupIds: [] });
+      expect(aiLinks(render())).toBe(1);
+      ui.workspace.demo = true;
+      expect(aiLinks(render())).toBe(1);
+    });
+
+    it("hides it, and its nav entry, from an owner view that is not an administrator", () => {
+      asMember({ groupIds: ["owners"] });
+      s.groups = [
+        ...s.groups,
+        {
+          id: "owners",
+          name: "Aircraft owners",
+          programUuid: s.activeProgramUuid,
+          owner: true,
+          aircraftIds: [],
+          permissions: ["read"],
+        },
+      ];
+      const html = render(h(Settings));
+      expect(sections(html)).toEqual(["My account", "Alerts", "This device"]);
+      expect(aiLinks(html)).toBe(0);
+      expect(html).not.toContain('id="ai"');
+    });
+
+    it("opens the first section for /settings#ai when the section is hidden", () => {
+      asMember({ groupIds: ["owners"] });
+      s.groups = [
+        ...s.groups,
+        {
+          id: "owners",
+          name: "Aircraft owners",
+          programUuid: s.activeProgramUuid,
+          owner: true,
+          aircraftIds: [],
+          permissions: ["read"],
+        },
+      ];
+      ui.workspace.hash = "ai";
+      expect(render(h(Settings))).toContain(
+        'href="#account" aria-current="location"',
+      );
+    });
+  });
+
+  it.each(AI_ANCHORS)(
+    "opens the AI section for the address /settings#%s",
+    (anchor) => {
+      ui.workspace.hash = anchor;
+      const html = render(h(Settings));
+      expect(html).toContain('href="#ai" aria-current="location"');
+      expect(html).toContain(`id="${anchor}"`);
+    },
+  );
+
+  // A person who is not a system administrator has no Ask AI form or MCP
+  // switch to scroll to, yet the address still opens their AI section.
+  it.each(AI_ANCHORS)(
+    "opens the AI section for /settings#%s for a member, scrolling to the section when the block is not theirs",
+    async (anchor) => {
+      asMember({ groupIds: ["demo-pilots"] });
+      const present = new Set(["ai", "ai-tool-connections"]);
+      vi.stubGlobal("document", {
+        getElementById: (id: string) =>
+          present.has(id)
+            ? { id, scrollIntoView: () => calls.push(["scroll", id]) }
+            : null,
+      });
+      ui.workspace.hash = anchor;
+      render(h(Settings));
+      expect(render()).toContain('href="#ai" aria-current="location"');
+      await runEffects();
+      expect(calls).toEqual([
+        ["scroll", anchor === "ai-tool-connections" ? anchor : "ai"],
+      ]);
+    },
+  );
 
   it("keeps Organization and System blocks from a Flight Program administrator", () => {
     asProgramAdmin();
     const html = render(h(Settings));
-    expect(blockIds(html)).toEqual([]);
+    expect(blockIds(html)).toEqual(["ai-tool-connections"]);
     expect(blockTitles(html)).toEqual([...MEMBER_TITLES, ...PROGRAM_TITLES]);
     // The same rule as the Flight Programs screen's button.
     expect(ui.buttons.map((b) => b.text)).toContain(
@@ -592,7 +702,7 @@ describe("settings", () => {
   it("offers a member without program administration only the account, alert and device blocks", () => {
     asMember({ groupIds: ["demo-pilots"] });
     const html = render(h(Settings));
-    expect(blockIds(html)).toEqual([]);
+    expect(blockIds(html)).toEqual(["ai-tool-connections"]);
     expect(blockTitles(html)).toEqual(MEMBER_TITLES);
     expect(ui.buttons.map((b) => b.text)).not.toContain(
       "Edit Flight Program details",
@@ -628,32 +738,31 @@ describe("settings", () => {
       ["account", 2],
       ["alerts", 1],
       ["device", 2],
+      ["ai", 2],
       ["program", 3],
       ["organization", 4],
-      ["system", 5],
+      ["system", 4],
     ]);
     // The cards stand still: no staggered "rise" class or --i index remains.
     expect(html).not.toMatch(/class="[^"]*\brise\b|--i:|set-section-head/);
   });
 
-  it("places AI tool connections after Certifications, and the MCP switch in a card of its own after the outside services", async () => {
+  it("moves AI tool connections and the MCP switch out of My account and System into the AI section", async () => {
     render(h(Settings));
     const html = await runEffects();
     const titlesIn = (key: string) =>
       blockTitles(
         html.split(`<section id="${key}"`)[1].split("<section id=")[0],
       );
-    expect(titlesIn("account")).toEqual([
-      "Password",
-      "Certifications",
+    expect(titlesIn("account")).toEqual(["Password", "Certifications", "Help"]);
+    expect(titlesIn("ai")).toEqual([
+      "MCP connections",
       "AI tool connections (MCP)",
-      "Help",
     ]);
     expect(titlesIn("system")).toEqual([
       "Deployment status",
       "Off-site backups",
       "Email sending",
-      "MCP connections",
       "Deployment expiring dates",
     ]);
     expect(html).toContain("Create token");
@@ -678,7 +787,7 @@ describe("settings", () => {
   it("shows no line under a section heading and no block that only links", () => {
     const html = render(h(Settings));
     // Each section's heading is followed at once by its card.
-    expect(html.match(/<\/h2><div class="set-card">/g)).toHaveLength(6);
+    expect(html.match(/<\/h2><div class="set-card">/g)).toHaveLength(7);
     for (const gone of [
       "Related pages",
       "Under the bell",
@@ -757,6 +866,7 @@ describe("settings", () => {
       "account",
       "alerts",
       "device",
+      "ai",
       "program",
       "organization",
       "system",
@@ -771,6 +881,73 @@ describe("settings", () => {
     ui.workspace.hash = "device";
     render();
     expect(render()).toContain('href="#device" aria-current');
+  });
+
+  describe("a linked section at the end of the page", () => {
+    // A short last section cannot scroll up into the reading band, so the
+    // band keeps naming the section above it; the link's section wins only
+    // while the page is scrolled to its end with that section on screen.
+    function scrolledTo(
+      scrollY: number,
+      sectionTop: number,
+      sectionBottom = 900,
+    ) {
+      let report: (entries: object[]) => void = () => undefined;
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+          constructor(callback: (entries: object[]) => void) {
+            report = callback;
+          }
+          observe = () => undefined;
+          disconnect = () => undefined;
+        },
+      );
+      vi.stubGlobal("window", { innerHeight: 800, scrollY });
+      vi.stubGlobal("document", {
+        documentElement: { scrollHeight: 1300 },
+        getElementById: (id: string) => ({
+          id,
+          scrollIntoView: () => undefined,
+          getBoundingClientRect: () => ({
+            top: sectionTop,
+            bottom: sectionBottom,
+          }),
+        }),
+      });
+      asMember({ groupIds: ["demo-pilots"] });
+      ui.workspace.hash = "ai";
+      render(h(Settings));
+      for (const effect of ui.effects) effect();
+      report([{ target: { id: "alerts" }, isIntersecting: true }]);
+    }
+
+    it("stays current while the page is scrolled to its end and the section is on screen", () => {
+      scrolledTo(500, 400);
+      expect(render()).toContain('href="#ai" aria-current="location"');
+    });
+
+    it("gives way to the section being read when the page is not at its end", () => {
+      scrolledTo(100, 400);
+      expect(render()).toContain('href="#alerts" aria-current="location"');
+    });
+
+    // The top bar is 64 px and the reading band starts at 88 px: a section
+    // that ends above the band is not on screen for the reader.
+    it("gives way when the section is hidden behind the top bar", () => {
+      scrolledTo(500, -300, 80);
+      expect(render()).toContain('href="#alerts" aria-current="location"');
+    });
+
+    it("stays current when the section reaches just below the top bar", () => {
+      scrolledTo(500, -300, 120);
+      expect(render()).toContain('href="#ai" aria-current="location"');
+    });
+
+    it("gives way when the section is scrolled off screen", () => {
+      scrolledTo(500, 900);
+      expect(render()).toContain('href="#alerts" aria-current="location"');
+    });
   });
 
   it("describes the user's role, groups and certifications", () => {
@@ -1232,28 +1409,77 @@ describe("settings", () => {
     expect(csv).not.toContain(String(at));
   });
 
-  it("saves the labor rate in cents and shows the current one", async () => {
-    const html = render(h(Settings));
-    expect(html).toContain('<p class="set-value">No default rate set.</p>');
-    // The records caveat stays: a changed rate must not rewrite old entries.
-    expect(html).toContain(
-      "Existing entries keep the rate they were recorded with.",
-    );
-    const data = new FormData();
-    data.set("rate", "85.5");
-    await (ui.forms.get("Save")!.onSubmit as (d: FormData) => Promise<void>)(
-      data,
-    );
-    expect(calls).toEqual([
-      ["costs", { action: "settings.laborRate", laborRateCents: 8550 }],
-    ]);
-    s.costs = [
-      { kind: "settings", programUuid: "demo-program", laborRateCents: 8550 },
-    ] as Snapshot["costs"];
-    expect(render()).toContain(
-      '<p class="set-value">Current rate $85.50 per hour.</p>',
-    );
-    expect(ui.fields.get("Rate per hour (USD)")!.defaultValue).toBe("85.50");
+  describe("the default labor rate", () => {
+    const click = (text: string) =>
+      (ui.buttons.find((b) => b.text === text)!.props.onClick as () => void)();
+    const buttonProps = (text: string) =>
+      ui.buttons.find((b) => b.text === text)?.props;
+    const saveRate = (typed: string) => {
+      const data = new FormData();
+      data.set("rate", typed);
+      return (ui.forms.get("Save")!.onSubmit as (d: FormData) => Promise<void>)(
+        data,
+      );
+    };
+
+    it("shows the rate as text with a Change rate button and no field", () => {
+      const html = render(h(Settings));
+      expect(html).toContain('<p class="set-empty">No default rate set.</p>');
+      // The records caveat stays: a changed rate must not rewrite old entries.
+      expect(html).toContain(
+        "Existing entries keep the rate they were recorded with.",
+      );
+      expect(buttonProps("Change rate")).toBeDefined();
+      expect(ui.fields.has("Rate per hour (USD)")).toBe(false);
+      s.costs = [
+        { kind: "settings", programUuid: "demo-program", laborRateCents: 8550 },
+      ] as Snapshot["costs"];
+      expect(render()).toContain(
+        '<p class="set-rate"><strong>$85.50</strong> per hour</p>',
+      );
+    });
+
+    it("opens the field in place and saves the typed rate once", async () => {
+      s.costs = [
+        { kind: "settings", programUuid: "demo-program", laborRateCents: 8550 },
+      ] as Snapshot["costs"];
+      render(h(Settings));
+      click("Change rate");
+      render();
+      const field = ui.fields.get("Rate per hour (USD)")!;
+      expect(field.defaultValue).toBe("85.50");
+      expect(buttonProps("Change rate")).toBeUndefined();
+      await saveRate("90.25");
+      expect(calls).toEqual([
+        ["costs", { action: "settings.laborRate", laborRateCents: 9025 }],
+      ]);
+      // Saved: the form is gone. The browser spec pins where focus goes.
+      render();
+      expect(ui.fields.has("Rate per hour (USD)")).toBe(false);
+    });
+
+    it("discards what was typed on Close: nothing is sent and the next opening starts from the saved rate", () => {
+      s.costs = [
+        { kind: "settings", programUuid: "demo-program", laborRateCents: 8550 },
+      ] as Snapshot["costs"];
+      render(h(Settings));
+      click("Change rate");
+      render();
+      click("Close");
+      render();
+      expect(calls).toEqual([]);
+      expect(ui.fields.has("Rate per hour (USD)")).toBe(false);
+      click("Change rate");
+      render();
+      expect(ui.fields.get("Rate per hour (USD)")!.defaultValue).toBe("85.50");
+    });
+
+    it("offers no change offline", () => {
+      render(h(Settings));
+      ui.workspace.online = false;
+      render();
+      expect(buttonProps("Change rate")?.disabled).toBe(true);
+    });
   });
 
   it("puts each expiring date's status beside its name, with no badge column", () => {

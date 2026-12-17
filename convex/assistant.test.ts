@@ -25,6 +25,7 @@ import {
 } from "vitest";
 import { api } from "./_generated/api";
 import { systemPrompt } from "./assistant";
+import { PROVIDER_REFUSED_KEY_MESSAGE } from "./assistantAdapter";
 import { DAY, HOUR } from "./rateLimits";
 import { recordsDate } from "./recordsZone";
 import { demoSnapshot } from "../src/data/demo";
@@ -76,8 +77,7 @@ const QUESTION_MESSAGE = "Ask a question of up to 2,000 characters.";
 const HISTORY_MESSAGE = "Ask AI takes up to 3 earlier questions and answers.";
 const HOUR_MESSAGE =
   "You've asked Ask AI 20 questions this hour. Try again later.";
-const REFUSED_KEY =
-  "The Ask AI provider refused its key. A system administrator can update it in Settings → System.";
+const REFUSED_KEY = PROVIDER_REFUSED_KEY_MESSAGE;
 const BUSY = "The Ask AI provider is busy. Try again in a minute.";
 const UNREACHABLE = "Ask AI could not reach its provider. Try again later.";
 const REFUSED_ANSWER = "Ask AI can't help with that question.";

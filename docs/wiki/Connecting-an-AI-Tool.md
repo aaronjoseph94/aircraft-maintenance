@@ -17,12 +17,12 @@ the aircraft your access allows, and nothing you couldn't open yourself. It
 can't create, change or delete anything.
 
 A system administrator must first turn on **Allow MCP connections** in
-**Settings → System**. It is off until then. The demo has no accounts, so it
+**Settings → AI**. It is off until then. The demo has no accounts, so it
 can't make connections.
 
 ## Create a token
 
-1. Open **Settings → My account → AI tool connections (MCP)**.
+1. Open **Settings → AI → AI tool connections (MCP)**.
 2. Under **Connection name**, enter the tool's name or what you use it for,
    and choose **Create token**.
 3. Choose **Copy token**. The token is shown this once; if you lose it,
@@ -74,7 +74,7 @@ app's tools: `search_help`, `list_aircraft`, `get_aircraft_status`,
 
 ## Revoke a token
 
-In **Settings → My account → AI tool connections (MCP)**, choose **Revoke…**
+In **Settings → AI → AI tool connections (MCP)**, choose **Revoke…**
 beside the token, then **Revoke** followed by its name to confirm. The tool
 stops at its next request. Each token shows its state (**Active** or **Expired**), when
 it was created, when it was last used and when it expires.

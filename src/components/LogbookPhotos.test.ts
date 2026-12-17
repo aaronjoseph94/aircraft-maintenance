@@ -66,7 +66,11 @@ const queued = (name: string, error?: string): PendingLogbookPhoto => ({
 
 function render(
   files: AircraftFile[],
-  options: { user?: string; pending?: PendingLogbookPhoto[] } = {},
+  options: {
+    user?: string;
+    pending?: PendingLogbookPhoto[];
+    compact?: boolean;
+  } = {},
 ) {
   const snapshot = demoSnapshot();
   snapshot.aircraftFiles = files;
@@ -78,7 +82,11 @@ function render(
     attachLogbookPhoto: vi.fn(),
   };
   return renderToStaticMarkup(
-    h(LogbookPhotoStrip, { target: TARGET, label: "Add a photo" }),
+    h(LogbookPhotoStrip, {
+      target: TARGET,
+      label: "Add a photo",
+      compact: options.compact,
+    }),
   );
 }
 
@@ -120,6 +128,57 @@ describe("LogbookPhotoStrip", () => {
     expect(html).toContain(">Waiting<");
     expect(html).toContain('title="Flight not found."');
     expect(html).toContain(">Failed<");
+  });
+});
+
+describe("LogbookPhotoStrip compact", () => {
+  const files = [photo(1), photo(2)];
+  const pending = [queued("a.jpg")];
+  const names = (html: string) =>
+    [...html.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
+  // Text a screen reader would read: the tags and the hidden-label class
+  // do not change it.
+  const text = (html: string) => html.replace(/<[^>]*>/g, "");
+
+  it("keeps every button, name and the control's label as the full strip has them", () => {
+    const full = render(files, { user: "demo-pilot", pending });
+    const compact = render(files, {
+      user: "demo-pilot",
+      pending,
+      compact: true,
+    });
+    expect(names(compact)).toEqual(names(full));
+    expect(text(compact)).toBe(text(full));
+    expect(compact.match(/<input /g)).toHaveLength(
+      full.match(/<input /g)!.length,
+    );
+    expect(compact.match(/<button /g)).toHaveLength(
+      full.match(/<button /g)!.length,
+    );
+  });
+
+  it("shows the camera alone, naming the control for screen readers and as a tooltip", () => {
+    const full = render([], { user: "demo-pilot" });
+    const compact = render([], { user: "demo-pilot", compact: true });
+    expect(full).not.toContain("lp-icon-button");
+    expect(full).not.toContain("sr-only");
+    expect(compact).toContain("button small lp-button lp-icon-button");
+    expect(compact).toContain('title="Add a photo"');
+    expect(compact).toContain('<span class="sr-only">Add a photo</span>');
+  });
+
+  it("still hides the strip from a reader who may not add a photo", () => {
+    const snapshot = demoSnapshot();
+    snapshot.user = { ...snapshot.user, isAdmin: false, groupIds: [] };
+    workspace = { snapshot, pendingPhotos: [], attachLogbookPhoto: vi.fn() };
+    const html = renderToStaticMarkup(
+      h(LogbookPhotoStrip, {
+        target: TARGET,
+        label: "Add a photo",
+        compact: true,
+      }),
+    );
+    expect(html).toBe("");
   });
 });
 

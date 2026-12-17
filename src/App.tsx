@@ -131,7 +131,7 @@ const FlightTracking = lazy(() =>
   })),
 );
 const Flights = lazy(() =>
-  import("./components/Records").then((m) => ({ default: m.Flights })),
+  import("./components/FlightLog").then((m) => ({ default: m.Flights })),
 );
 const Discrepancies = lazy(() =>
   import("./components/Discrepancies").then((m) => ({

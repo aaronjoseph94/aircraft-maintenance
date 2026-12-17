@@ -151,6 +151,9 @@ A system administrator sets these in **Settings → System**:
 - **Address verification**, for address look-up.
 - **Email sending**, the Resend key and sender address that alert email goes out with. A test email comes to you before anything is saved.
 
+The Ask AI provider's key and the **Allow MCP connections** switch are in
+**Settings → AI** ([Settings](Settings.md#ai)).
+
 A Flight Program administrator links the parts supplier in **Settings →
 Flight Program → Aircraft Spruce account**. Steps are in
 [Settings](Settings.md#system). The demo accepts no keys.
