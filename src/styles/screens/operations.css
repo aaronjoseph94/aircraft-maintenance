@@ -6,10 +6,9 @@
  * Dependencies: src/styles/tokens.css (colours, radii, shadows, motion),
  *   src/styles/design.css (ds-* building blocks).
  *
- * Rules that restyle shared markup (.panel, .button.primary, .error,
- * .dash-status-reasons) carry one more class than the rule they replace, so
- * they win regardless of stylesheet order. Every colour is a token, so both
- * themes follow.
+ * Rules that restyle shared markup (.panel, .button.primary, .error) carry
+ * one more class than the rule they replace, so they win regardless of
+ * stylesheet order. Every colour is a token, so both themes follow.
  */
 
 /* ───────────────────────────── Shared bits ───────────────────────────── */
@@ -298,13 +297,6 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-}
-.ops-row-details .dash-status-reasons {
-  font-size: 14px;
-}
-.ops-row-details .dash-status-reasons li::before {
-  background: var(--warn-dot);
-  opacity: 1;
 }
 .ops-row-extra {
   grid-area: extra;
