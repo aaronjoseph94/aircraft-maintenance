@@ -1273,7 +1273,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Mechanic.md",
     heading: "Mechanic and inspector guide",
     anchor: "mechanic-and-inspector-guide",
-    text: "You keep the aircraft's maintenance current: inspections, ADs (airworthiness directives, the FAA's mandatory fixes), component limits, work orders and job cards. This page is your start. Each task below links to the full steps.\nThe default Maintenance technicians group can report and resolve problems and manage maintenance on its aircraft. Changes need a connection. Records already on the device stay readable offline (Offline).\nIn the demo, you are signed in as Alex Morgan, an administrator, so every button works. The demo has three aircraft: N206DF, N208DF and N182DF.",
+    text: "You keep the aircraft's maintenance current: inspections, ADs (airworthiness directives, the FAA's mandatory fixes), component limits, work orders and job cards. This page is your start. Each task below links to the full steps.\nThe default Maintenance technicians group can report and resolve problems and manage maintenance on its aircraft. Changes need a connection. Records already on the device stay readable offline (Offline).\nThe same group works the program's stock: Inventory and Vendors are in your menu, where you add, edit, receive, issue and adjust stock and keep the vendor list (Inventory). Purchase orders, costs, issuing against a request and low-stock alerts stay with the Flight Program administrators.\nIn the demo, you are signed in as Alex Morgan, an administrator, so every button works. The demo has three aircraft: N206DF, N208DF and N182DF.",
   },
   {
     page: "Mechanic and inspector guide",

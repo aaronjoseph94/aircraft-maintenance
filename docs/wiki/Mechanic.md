@@ -10,6 +10,12 @@ The default **Maintenance technicians** group can report and resolve problems
 and manage maintenance on its aircraft. Changes need a connection. Records
 already on the device stay readable offline ([Offline](Offline.md)).
 
+The same group works the program's stock: **Inventory** and **Vendors** are in
+your menu, where you add, edit, receive, issue and adjust stock and keep the
+vendor list ([Inventory](Inventory-and-Parts-Requests.md#inventory)). Purchase
+orders, costs, issuing against a request and low-stock alerts stay with the
+Flight Program administrators.
+
 In the demo, you are signed in as Alex Morgan, an administrator, so every
 button works. The demo has three aircraft: N206DF, N208DF and N182DF.
 
