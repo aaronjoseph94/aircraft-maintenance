@@ -29,7 +29,11 @@ import {
 import { applyPOCommand } from "./purchaseOrders";
 import { menuPaths } from "./navigation";
 import { searchWorkspace } from "./workspaceSearch";
-import { managesInventory, scopedSnapshot } from "./programs";
+import {
+  managesInventory,
+  programPermission,
+  scopedSnapshot,
+} from "./programs";
 import { Rejection } from "./rejection";
 import { parseAddressSave } from "./savedAddresses";
 import {
@@ -375,6 +379,22 @@ describe("who manages inventory", () => {
   it.each(HOME_COLUMNS)("answers for the %s", (column) => {
     const s = asColumn(homeFixture(), column);
     expect(managesInventory(s)).toBe(MANAGERS.includes(column));
+  });
+});
+
+describe("a system administrator working in no program", () => {
+  // Characterizes current behaviour: the same answer programPermission gives
+  // for administration, so choosing "Unassigned records" changes nothing.
+  it("manages the inventory, as before", () => {
+    const s = asColumn(homeFixture(), "system administrator");
+    s.user = { ...s.user, activeProgramUuid: "" };
+    expect(managesInventory(s)).toBe(true);
+    expect(programPermission(s, "admin")).toBe(true);
+  });
+  it("is refused when inactive, though still a system administrator", () => {
+    const s = asColumn(homeFixture(), "system administrator");
+    s.user = { ...s.user, active: false };
+    expect(managesInventory(s)).toBe(false);
   });
 });
 
