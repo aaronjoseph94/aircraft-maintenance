@@ -2,10 +2,10 @@
  * Responsibility: Pins how the aircraft form keeps total time across meters
  *   and which readings it saves, the caution it shows when the typed totals
  *   fall below recorded values or would leave an inspection unreadable
- *   (worked out again only when they or the workspace change), what an
- *   aircraft row lists, the status
- *   strip's count per status, who may add aircraft and edit programs, and
- *   what a program transfer offers.
+ *   (worked out again only when they or the workspace change), that the
+ *   Aircraft page draws a card per aircraft, the status strip's count per
+ *   status, who may add aircraft and edit programs, and what a program
+ *   transfer offers.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Fleet.tsx, src/data/demo.ts,
  *   src/domain (components, readings, model), react-dom/server.
@@ -530,6 +530,18 @@ describe("AircraftPage", () => {
     expect(html).toContain("Engine starts / landings");
     expect(html).toContain("Not recorded");
     expect(html.match(/Collective hourmeter/g)).toHaveLength(1);
+  });
+
+  it("draws one card per aircraft in the list named Aircraft", () => {
+    const html = page();
+    const count = workspace.snapshot.aircraft.length;
+    expect(html).toContain('<ul class="fleet-cards" aria-label="Aircraft">');
+    expect(html.match(/<article class="ds-card fleet-card"/g)).toHaveLength(
+      count,
+    );
+    expect(html.match(/<h2 id="fleet-reg-/g)).toHaveLength(count);
+    expect(html).not.toContain("ds-list-card");
+    expect(html).not.toContain("ops-row");
   });
 });
 

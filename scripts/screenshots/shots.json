@@ -98,6 +98,21 @@
     ]
   },
   {
+    "file": "docs/wiki/images/aircraft-page.png",
+    "route": "/aircraft",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "N182DF"
+      }
+    ]
+  },
+  {
     "file": "docs/wiki/images/administration.png",
     "route": "/admin",
     "viewport": {
