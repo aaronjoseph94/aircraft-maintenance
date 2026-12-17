@@ -141,8 +141,11 @@ const WIDTHS = [
 async function openBusyDay(
   page: Page,
   size: { width: number; height: number },
+  largeText = false,
 ) {
   await page.setViewportSize(size);
+  if (largeText)
+    await page.addInitScript(() => localStorage.setItem("mr-large-text", "on"));
   await openDemo(page);
   for (const reference of BUSY_REFERENCES)
     await addOverdueAnnual(page, reference);
@@ -287,6 +290,32 @@ test("closes the panel when the aircraft filter changes", async ({ page }) => {
     label: "N182DF",
   });
   await expect(panel).toHaveCount(0);
+});
+
+test("closes the panel when the window is resized", async ({ page }) => {
+  const { button, panel } = await openBusyDay(page, WIDTHS[0]);
+  await button.click();
+  await expect(panel).toBeVisible();
+  await page.setViewportSize({ width: 1180, height: 900 });
+  await expect(panel).toBeHidden();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+});
+
+test("places the panel on its cell with larger text", async ({ page }) => {
+  const { button, panel } = await openBusyDay(page, WIDTHS[0], true);
+  await expect(page.locator("html")).toHaveClass(/\blarge-text\b/);
+  await button.click();
+  await expect(panel).toBeVisible();
+  await expect
+    .poll(async () => {
+      const m = await measure(page);
+      return [
+        Math.abs(m.panel.left - m.cell.left) <= 1,
+        Math.abs(m.panel.width - m.cell.width) <= 1,
+        Math.abs(m.panel.top - (m.button.bottom + MORE_GAP)) <= 1,
+      ];
+    })
+    .toEqual([true, true, true]);
 });
 
 // Boxes of today's cell, button and panel read in one evaluate, so they agree.

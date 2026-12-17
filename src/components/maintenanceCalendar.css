@@ -331,12 +331,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   box-sizing: border-box;
   width: 100%;
   min-height: 44px;
   margin-top: 6px;
-  padding: 0 6px;
+  padding: 0 4px;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
   background: var(--surface);
