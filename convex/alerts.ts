@@ -522,9 +522,9 @@ const channelOf = (row: Doc<"alertDeliveries">): DeliveryChannel =>
 
 /**
  * Who a scope's alerts may reach: a program's active members with a group
- * that reads it (a retired board group does not count; via the memberships index; groupIds stays authoritative), or every
- * active system administrator for {@link SYSTEM_SCOPE}, whatever their
- * groups.
+ * that reads it (a retired board group does not count; via the memberships
+ * index; groupIds stays authoritative), or every active system administrator
+ * for {@link SYSTEM_SCOPE}, whatever their groups.
  *
  * @param scope - A Flight Program, or {@link SYSTEM_SCOPE}.
  * @returns The scope, its groups (every group for the system scope, so each
