@@ -7,8 +7,16 @@
  * Dependencies: @playwright/test.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { logFlightButton } from "../fixtures/shell";
 
 const PHONE = { width: 390, height: 844 };
+const DESKTOP = { width: 1440, height: 900 };
+// The top label sits at least this far below the frame's top edge: the 14px
+// plot margin leaves about 7px; the old 8px margin left about 1px, cropped.
+const TOP_LABEL_CLEARANCE_PX = 4;
+// The value labels end 10px before the plot; the chart library keeps a hidden
+// 6px tick unless the axis sets its tick size to 0.
+const VALUE_LABEL_GAP_PX = 10;
 const HOUR_SECONDS = 3600;
 const HOURS_CHART = "Hobbs hours flown per week";
 const FLIGHTS_CHART = "Flights per week";
@@ -204,4 +212,69 @@ async function storeFlights(page: Page) {
     db.close();
   }, HOUR_SECONDS);
   await page.reload();
+}
+
+test("a 20 hour flight's value labels fit on one line inside the chart", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await demo(page);
+  // N206DF starts at 2,341.2 h on the Hobbs; a 20.0 h flight dated today
+  // stays under its 24 h review limit and its 100-hour inspection.
+  await logFlightButton(page).click();
+  await page.getByLabel("Ending Hobbs *", { exact: true }).fill("2361.2");
+  await page.getByRole("button", { name: "Save flight", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Log a flight" })).toBeHidden();
+  await page.goto("/flights");
+  const chart = page.getByRole("figure", { name: HOURS_CHART });
+  await expect(chart.locator(".recharts-surface")).toBeVisible();
+
+  // One read of the frame and every label, so nothing moves between them.
+  await expect(async () => {
+    const labels = await readValueLabels(chart);
+    expect(labels.count).toBeGreaterThan(0);
+    expect(labels.wrapped).toEqual([]);
+    expect(labels.outside).toEqual([]);
+    expect(labels.gaps).toEqual(labels.texts.map(() => VALUE_LABEL_GAP_PX));
+    // The unit is joined with a no-break space, never a plain one.
+    for (const text of labels.texts) expect(text).toMatch(/^[\d,.]+\u00a0h$/);
+  }).toPass();
+});
+
+/**
+ * In one evaluate: every value-axis label's text, whether it wraps, and
+ * whether its box leaves the chart's frame.
+ */
+async function readValueLabels(chart: Locator) {
+  return chart.evaluate((figure, clearance) => {
+    const frame = figure
+      .querySelector(".ds-plot-frame")!
+      .getBoundingClientRect();
+    const plotLeft = figure
+      .querySelector(".recharts-cartesian-grid-horizontal line")!
+      .getBoundingClientRect().left;
+    const items = [
+      ...figure.querySelectorAll(
+        "text.recharts-cartesian-axis-tick-value[orientation=left]",
+      ),
+    ].map((label) => {
+      const box = label.getBoundingClientRect();
+      const size = parseFloat(getComputedStyle(label).fontSize);
+      return {
+        text: label.textContent ?? "",
+        gap: plotLeft - box.right,
+        wrapped:
+          box.height >= size * 1.5 ||
+          label.querySelectorAll("tspan").length > 1,
+        outside: box.top < frame.top + clearance || box.left < frame.left,
+      };
+    });
+    return {
+      count: items.length,
+      texts: items.map((i) => i.text),
+      wrapped: items.filter((i) => i.wrapped).map((i) => i.text),
+      outside: items.filter((i) => i.outside).map((i) => i.text),
+      gaps: items.map((i) => Math.round(i.gap)),
+    };
+  }, TOP_LABEL_CLEARANCE_PX);
 }
