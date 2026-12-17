@@ -21,9 +21,11 @@ import {
   chartColor,
   chartTable,
   drawnSlices,
+  formatChartHours,
   meterPercent,
   plotRows,
   shares,
+  valueAxisWidth,
   type ChartFormat,
   type ChartRow,
   type ChartSeries,
@@ -34,6 +36,8 @@ import "../styles/charts.css";
 
 /** The chart data types, re-exported so screens import only from here. */
 export type { ChartFormat, ChartRow, ChartSeries, ChartSlice, ChartTone };
+/** The shared hours label, so screens need not import chartData. */
+export { formatChartHours };
 
 const BarPlot = lazy(() =>
   import("./chartsPlot").then((m) => ({ default: m.BarPlot })),
@@ -90,6 +94,10 @@ export function BarChart({
         series={props.series}
         format={format}
         wholeNumbers={props.wholeNumbers}
+        axisWidth={valueAxisWidth(props.rows, props.series, format, {
+          stacked,
+          wholeNumbers: props.wholeNumbers,
+        })}
         stacked={stacked}
       />
     </AxisChart>

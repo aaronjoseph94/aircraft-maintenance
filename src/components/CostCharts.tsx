@@ -77,8 +77,14 @@ function MonthChart({ months }: { months: MonthCosts[] }) {
 
 const dollars = (cents: number) => cents / CENTS_PER_DOLLAR;
 
-// Whole amounts drop their cents ("$600"), which keeps axis labels short.
-function formatDollars(amount: number): string {
+/**
+ * A dollar amount as a chart label: whole amounts drop their cents ("$600"),
+ * which keeps axis labels short.
+ *
+ * @param amount - Dollars.
+ * @returns The amount in US currency, such as "$600" or "$3.80".
+ */
+export function formatDollars(amount: number): string {
   const text = formatCents(Math.round(amount * CENTS_PER_DOLLAR));
   return text.endsWith(".00") ? text.slice(0, -".00".length) : text;
 }
