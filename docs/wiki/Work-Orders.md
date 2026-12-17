@@ -150,7 +150,12 @@ enter a **Reason for the change**, then choose **Save correction**.
   component tracking, job cards, parts and costs stay as recorded.
 - After 100 corrections, or when the order's record is full, the next save is
   refused: "This work order has reached 100 revisions. No further corrections
-  can be saved." Ask an administrator.
+  can be saved." Contact support. A very large order can be refused its first
+  correction: "This work order is too large to correct…"; contact support.
+- If you change the completion date, compliance and component records from
+  the close-out stay dated as recorded: "Compliance and component records from
+  this close-out stay dated <date>. Correct them under Inspections and
+  Components."
 - If a job card was set back after the order closed, a notice names it: "Job
   card TC-… was set back to Ready after this work order was closed." Correct
   the card on its own.
