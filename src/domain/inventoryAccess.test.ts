@@ -74,10 +74,20 @@ export function homeFixture(): Snapshot {
     component("shelf", ""),
   ];
   s.inventoryAttachments = ["lot", "on-206", "on-208", "shelf"].map(file);
+  // On the one aircraft the one-aircraft mechanic maintains, so the request
+  // reaches the stock rule for them too.
+  s.discrepancies.push({
+    uuid: "report-206",
+    aircraftUuid: AIRCRAFT,
+    description: "Replace the tire",
+    status: "open",
+    authorId: s.user.id,
+    createdAt: NOW,
+  });
   const draft = requestDraftSchema.parse({
     uuid: "request",
     version: 0,
-    source: { kind: "discrepancy", uuid: "demo-report" },
+    source: { kind: "discrepancy", uuid: "report-206" },
     mode: "parts",
     date: TODAY,
     engineer: "Engineer",
@@ -114,6 +124,9 @@ export function homeFixture(): Snapshot {
 const expiringItem = () => ({
   uuid: crypto.randomUUID(),
   programUuid: HOME,
+  // Tagged with an aircraft, as an insurance or registration row is: the
+  // change-log filter must hide its rows whatever the tag.
+  aircraftUuid: AIRCRAFT,
   kind: "insurance" as const,
   label: "Hull policy",
   expiresOn: "2027-01-31",

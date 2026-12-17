@@ -320,6 +320,9 @@ const stores =
 const expiringItem = (program: string) => ({
   uuid: crypto.randomUUID(),
   programUuid: HOME,
+  // Tagged with an aircraft, as an insurance or registration row is: the
+  // change-log filter must hide its rows whatever the tag.
+  aircraftUuid: AIRCRAFT,
   kind: "insurance",
   label: `Hull policy ${program}`,
   expiresOn: "2027-01-31",
