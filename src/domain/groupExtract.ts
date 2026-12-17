@@ -6,8 +6,18 @@
  */
 import { RETIRED_BOARD_LABEL, type Group } from "./model";
 
+/** A retired board group's row: what it is, and nothing it stores. */
+export type RetiredGroupExtractRow = {
+  id: string;
+  name: string;
+  programUuid: string | undefined;
+  aircraftIds: never[];
+  permissions: never[];
+  note: string;
+};
+
 /** One group as the extract's row holds it. */
-export type GroupExtractRow = Record<string, unknown>;
+export type GroupExtractRow = Group | RetiredGroupExtractRow;
 
 /**
  * The extract's rows for a list of groups. A stored board group grants
