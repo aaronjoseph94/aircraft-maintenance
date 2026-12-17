@@ -70,11 +70,15 @@ const SHARE_PRECISION = 10;
 // A hover card's distance from what it describes, and from the window's edge.
 const TIP_GAP = 10;
 const TIP_EDGE = 8;
-// The value axis labels are 12px text, about 7.5px a character in the
-// interface font; Recharts cannot measure them, so the axis is sized here.
+/** The axis labels' font size, which the axis width estimate assumes. */
+export const AXIS_FONT_PX = 12;
+// About 7.5px a character of 12px text in the interface font. The axis is
+// sized here rather than with Recharts' `width: "auto"`, which measures only
+// after the plot has drawn: the hover card's column maths needs the width
+// first, and the plot would shift when it settled.
 const AXIS_CHAR_PX = 7.5;
-// The space between the labels and the plot: the YAxis `tickMargin`.
-const AXIS_LABEL_GAP_PX = 10;
+/** The space between the value labels and the plot, set as `tickMargin`. */
+export const AXIS_LABEL_GAP_PX = 10;
 // A narrow axis would leave the plot touching the card's edge.
 const AXIS_MIN_WIDTH_PX = 40;
 // The chart rounds its top tick up past the data (a peak of 54.4 ends at
@@ -145,6 +149,9 @@ export function chartTable(
 /**
  * Hours as a chart label, such as "60.0 h", with a no-break space so the
  * unit never wraps below its number.
+ *
+ * @param hours - Flight hours.
+ * @returns The hours to a tenth, a no-break space and "h".
  */
 export function formatChartHours(hours: number): string {
   return `${hours.toFixed(1)}${NO_BREAK_SPACE}h`;

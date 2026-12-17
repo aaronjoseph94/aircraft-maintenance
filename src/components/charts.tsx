@@ -36,6 +36,7 @@ import "../styles/charts.css";
 
 /** The chart data types, re-exported so screens import only from here. */
 export type { ChartFormat, ChartRow, ChartSeries, ChartSlice, ChartTone };
+/** The shared hours label, so screens need not import chartData. */
 export { formatChartHours };
 
 const BarPlot = lazy(() =>

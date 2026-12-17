@@ -29,6 +29,8 @@ import {
   YAxis,
 } from "recharts";
 import {
+  AXIS_FONT_PX,
+  AXIS_LABEL_GAP_PX,
   chartColor,
   drawnSlices,
   type ChartFormat,
@@ -53,13 +55,13 @@ export type PlotProps = {
 const ENTRY_MOTION_QUERY =
   "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
 const ENTRY_MS = 300;
-const AXIS_TICK = { fill: "var(--chart-axis)", fontSize: 12 };
-// The top margin leaves room for half the top value label's height, which
-// the grid line's label would otherwise crop.
+const AXIS_TICK = { fill: "var(--chart-axis)", fontSize: AXIS_FONT_PX };
+// The top value label is centred on the top grid line, so half of it rises
+// above the plot; 14px leaves it clear of the frame's edge.
 const PLOT_MARGIN = { top: 14, right: 8, bottom: 0, left: 0 };
 // The chart library keeps a hidden 6px tick even with `tickLine={false}`, so
-// the gap between labels and plot is set through tickSize 0 and this margin.
-const VALUE_LABEL_GAP = 10;
+// the gap between labels and plot is set through `tickSize={0}` and a
+// `tickMargin` of `AXIS_LABEL_GAP_PX`.
 const CATEGORY_LABEL_GAP = 12;
 const CATEGORY_MIN_TICK_GAP = 16;
 const MAX_BAR_WIDTH = 36;
@@ -207,7 +209,7 @@ function axes(
         axisLine={false}
         tickLine={false}
         tickSize={0}
-        tickMargin={VALUE_LABEL_GAP}
+        tickMargin={AXIS_LABEL_GAP_PX}
         tickFormatter={format}
         allowDecimals={!wholeNumbers}
         width={axisWidth}
