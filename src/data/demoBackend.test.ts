@@ -2549,7 +2549,8 @@ it("corrects a closed work order through a save and logs it as a revision, as th
   await backend.workOrder({
     ...closing,
     fields: { ...closing.fields, supervisor: "Corrected supervisor" },
-    reason: "Typo correction",
+    // Padded: the row and the revision hold it trimmed, as the server's do.
+    reason: "  Typo correction  ",
     workPerformed: "Corrected wording",
   });
   const s = await stored();
@@ -2559,6 +2560,7 @@ it("corrects a closed work order through a save and logs it as a revision, as th
     version: 3,
   });
   expect(s.workOrders![0].revisions).toHaveLength(1);
+  expect(s.workOrders![0].revisions![0].reason).toBe("Typo correction");
   expect(s.audit[0]).toMatchObject({
     action: "workOrder.revise",
     reason: "Typo correction",

@@ -1475,6 +1475,55 @@ describe("a component correction and the close-outs after it", () => {
   });
 });
 
+const PROGRAM_B = "demo-program-b";
+const B_AIRCRAFT = "demo-aircraft-b";
+
+// A member with read and maintenance on an aircraft of a second Flight
+// Program, which copies the first's program and first aircraft.
+async function memberOfProgramB(t: ReturnType<typeof convexTest>) {
+  const subject = await t.run(async (ctx) => {
+    const {
+      _id: _p,
+      _creationTime: _pc,
+      ...program
+    } = (await ctx.db.query("programs").first())!;
+    const {
+      _id: _a,
+      _creationTime: _ac,
+      ...aircraft
+    } = (await ctx.db.query("aircraft").first())!;
+    await ctx.db.insert("programs", {
+      ...program,
+      uuid: PROGRAM_B,
+      name: "Program B",
+    });
+    await ctx.db.insert("aircraft", {
+      ...aircraft,
+      uuid: B_AIRCRAFT,
+      registration: "N0B",
+      programUuid: PROGRAM_B,
+    });
+    const group = await ctx.db.insert("groups", {
+      programUuid: PROGRAM_B,
+      name: "B technicians",
+      aircraftIds: [B_AIRCRAFT],
+      permissions: ["read", "maintenance"],
+    });
+    const user = await ctx.db.insert("users", {
+      name: "B technician",
+      active: true,
+      isAdmin: false,
+      groupIds: [group],
+    });
+    const session = await ctx.db.insert("authSessions", {
+      userId: user,
+      expirationTime: Date.now() + DAY_MS,
+    });
+    return `${user}|${session}`;
+  });
+  return t.withIdentity({ subject });
+}
+
 // A closed order is corrected through the normal save, with a reason. The
 // server decides "closed" from the stored order, writes one revision and a
 // workOrder.revise row, and changes no other record (ADR-0028).
@@ -1515,14 +1564,22 @@ describe("saving a closed work order with a reason", () => {
       reason: "Typo correction",
       ...over,
     });
+    // Every table but the three a correction writes: the order, its change-log
+    // row and the command's request record.
+    const written = ["workOrders", "audit", "commandRequests"];
     const tables = () =>
-      f.t.run(async (ctx) => ({
-        inspections: await ctx.db.query("inspections").collect(),
-        management: await ctx.db.query("management").collect(),
-        taskCards: await ctx.db.query("taskCards").collect(),
-        partsRequests: await ctx.db.query("partsRequests").collect(),
-        workOrderFiles: await ctx.db.query("workOrderFiles").collect(),
-      }));
+      f.t.run(async (ctx) =>
+        Object.fromEntries(
+          await Promise.all(
+            Object.keys(schema.tables)
+              .filter((name) => !written.includes(name))
+              .map(async (name) => [
+                name,
+                await ctx.db.query(name as never).collect(),
+              ]),
+          ),
+        ),
+      );
     const order = async () =>
       (await f.tech.query(api.operations.snapshot, {}))!.workOrders![0];
     const audit = () => f.t.run((ctx) => ctx.db.query("audit").collect());
@@ -1579,9 +1636,10 @@ describe("saving a closed work order with a reason", () => {
     });
   });
 
-  it("changes no record but the order and its change-log row (W14)", async () => {
+  it("changes no record but the order, its change-log row and the command record (W14)", async () => {
     const { send, correction, order, tables } = await completedOrder();
     const before = await tables();
+    expect(Object.keys(before).length).toBeGreaterThan(20);
     const stored = await order();
     await send(
       correction({
@@ -1640,28 +1698,94 @@ describe("saving a closed work order with a reason", () => {
     });
   });
 
-  it("refuses the caller without maintenance and one in another Flight Program (W3)", async () => {
-    const { reader, tech, correction, order } = await completedOrder();
+  it("refuses a reader and a maintenance member of another Flight Program with the text it gave before (W3)", async () => {
+    const { t, reader, correction, order } = await completedOrder();
     const stored = await order();
     const change = correction({ fields: { ...stored, scope: "X" } });
-    await expect(
-      reader.mutation(api.workOrders.save, {
-        programUuid: PROGRAM,
-        payload: JSON.stringify(change),
-      }),
-    ).rejects.toThrow();
+    const denied = {
+      name: "ConvexError",
+      data: "Work order maintenance access denied.",
+    };
+    expect(
+      await refusal(
+        reader.mutation(api.workOrders.save, {
+          programUuid: PROGRAM,
+          payload: JSON.stringify(change),
+        }),
+      ),
+    ).toMatchObject(denied);
+    const memberB = await memberOfProgramB(t);
+    const inB = {
+      ...change,
+      fields: { ...change.fields, aircraftUuid: B_AIRCRAFT },
+    };
+    expect(
+      await refusal(
+        memberB.mutation(api.workOrders.save, {
+          programUuid: PROGRAM_B,
+          payload: JSON.stringify(inB),
+        }),
+      ),
+    ).toMatchObject(denied);
+    expect(await order()).toEqual(stored);
+  });
+
+  it("refuses the same technician in another program's name", async () => {
+    const { tech, correction, order } = await completedOrder();
+    const stored = await order();
     expect(
       await refusal(
         tech.mutation(api.workOrders.save, {
           programUuid: "another-program",
-          payload: JSON.stringify(change),
+          payload: JSON.stringify(
+            correction({ fields: { ...stored, scope: "X" } }),
+          ),
         }),
       ),
     ).toMatchObject({
       name: "ConvexError",
       data: "Flight Program changed. Reopen the form in the correct program.",
     });
-    expect(await order()).toEqual(stored);
+  });
+
+  it("refuses a revise command that would outgrow the order with a stated refusal, never the database's (M4)", async () => {
+    const { t, send, order } = await completedOrder();
+    const stored = await order();
+    const [row] = await t.run((ctx) => ctx.db.query("workOrders").collect());
+    const heavy = Array.from({ length: 24 }, (_, n) => ({
+      ...stored.tasks[0],
+      uuid: crypto.randomUUID(),
+      source: { kind: "manual" as const, uuid: `m${n}` },
+      notes: "n".repeat(10_000),
+    }));
+    await t.run((ctx) =>
+      ctx.db.replace(
+        row._id,
+        encode("workOrders", {
+          ...decode("workOrders", [row])[0],
+          tasks: heavy,
+        }),
+      ),
+    );
+    const heavyOrder = await order();
+    const revise = {
+      action: "revise",
+      uuid: stored.uuid,
+      version: heavyOrder.version,
+      reason: "Typo",
+      fields: {
+        supervisor: "Changed",
+        scope: heavyOrder.scope,
+        releaseOutcome: heavyOrder.releaseOutcome,
+        workPerformed: heavyOrder.closeout!.workPerformed,
+      },
+    };
+    const error = await refusal(send(revise));
+    expect(error).toMatchObject({ name: "ConvexError" });
+    expect((error as { data: string }).data).toMatch(
+      /^This work order is too large to correct: it takes \d+ bytes/,
+    );
+    expect(await order()).toEqual(heavyOrder);
   });
 
   it("refuses the 101st revision with its message and keeps all 100 (W11)", async () => {
