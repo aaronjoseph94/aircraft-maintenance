@@ -7,10 +7,11 @@
  * Dependencies: src/domain/model.ts, changeLog.ts, purchaseOrders.ts (types),
  *   programs.ts, rejection.ts.
  */
-import type { Snapshot } from "./model";
+import { can, type Snapshot } from "./model";
 import type { AuditChange } from "./changeLog";
 import type { PurchaseOrder } from "./purchaseOrders";
 import {
+  RECEIPT_COPY_REASON_PREFIX,
   managesInventoryItem,
   ownsActive,
   recordProgram,
@@ -114,6 +115,11 @@ export interface InventoryAttachment {
   type: string;
   size: number;
   uploadedAt: number;
+  /**
+   * True for a copy of a purchase-order receipt's document filed on a lot:
+   * the order's file, so only administrators list, open or remove it.
+   */
+  receiptCopy?: true;
   /**
    * The demo's stored copy, as a data URL. The server sends no link: screens
    * open the file through Backend.fileLinks (docs/file-links.md).
@@ -223,7 +229,8 @@ function startsAt(head: Uint8Array, signature: Signature, at: number) {
  *   component the user may not manage, and for a missing item or another
  *   program's, so the refusal tells nothing about records elsewhere;
  *   {@link COMPONENT_AIRCRAFT_ACCESS_REQUIRED} for an installed component the
- *   user may not maintain.
+ *   user may read but not maintain; one the user cannot read answers as a
+ *   missing item.
  */
 export function inventoryAttachmentAccess(s: Snapshot, stockUuid: string) {
   const stock = s.management?.find(
@@ -233,8 +240,14 @@ export function inventoryAttachmentAccess(s: Snapshot, stockUuid: string) {
   if (!stock || !ownsActive(s, recordProgram(s, stock)))
     throw new Rejection(INVENTORY_ACCESS_REQUIRED);
   if (managesInventoryItem(s, stock)) return stock;
+  // Say the aircraft is the reason only to someone who can read it: to anyone
+  // else an installed component answers as a record that does not exist.
+  const aircraftIsReason =
+    stock.kind === "component" &&
+    stock.installed &&
+    can(s, stock.aircraftUuid, "read");
   throw new Rejection(
-    stock.kind === "component" && stock.installed
+    aircraftIsReason
       ? COMPONENT_AIRCRAFT_ACCESS_REQUIRED
       : INVENTORY_ACCESS_REQUIRED,
   );
@@ -285,7 +298,7 @@ export function poAttachmentChanges(
     action: "inventory.attachment",
     entityUuid: stockUuid,
     programUuid,
-    reason: `Receipt attachment from ${po.number}`,
+    reason: `${RECEIPT_COPY_REASON_PREFIX}${po.number}`,
     after: stored,
   }));
   return [order, ...items];

@@ -20,6 +20,8 @@ import {
 import { snapshotCostReport } from "./costs/costReport";
 import { aircraftSpendCents } from "./costs/workOrderCosts";
 import { applyManagement, type Stock } from "./management";
+import { UNIT_COST_ADMIN_ONLY } from "./management/records";
+import { Rejection } from "./rejection";
 import {
   applyRequestCommand,
   requestDraftSchema,
@@ -137,6 +139,52 @@ describe("issued part prices", () => {
     );
     f.s.costs = [old];
     expect(workOrderCosts(f.s, f.order).partsCents).toBe(2 * CORRECTED_CENTS);
+  });
+
+  it("lets only an administrator change a saved lot's unit cost, so a mechanic cannot re-price past work (ADR-0029)", () => {
+    const f = fixture();
+    f.issue(1);
+    // An issue saved before prices were recorded follows the lot's cost.
+    f.s.partsRequests![0].issues.push({
+      lineUuid: "line",
+      stockUuid: "lot",
+      quantity: 1,
+      at: NOW,
+      actorId: f.s.user.id,
+      date: TODAY,
+    });
+    const record = workOrderRecords(f.s)[0];
+    const { issuedParts: _none, ...old } = record;
+    f.s.costs = [old];
+    const before = workOrderCosts(f.s, f.order).partsCents;
+    expect(before).toBe(2 * ISSUED_CENTS);
+    const repriced = { ...findLot(f.s), cost: 1 };
+    const save = (s: Snapshot) =>
+      applyManagement(
+        s,
+        {
+          action: "record.save",
+          requestUuid: crypto.randomUUID(),
+          reason: "Vendor invoice",
+          record: repriced,
+        },
+        NOW,
+      );
+    // On every aircraft, and limited to one the order is not on.
+    const aircraftElsewhere = f.s.aircraft.find(
+      (a) => a.uuid !== f.order.aircraftUuid,
+    )!;
+    for (const aircraftIds of [[], [aircraftElsewhere.uuid]]) {
+      const mechanic = asMechanic(structuredClone(f.s));
+      mechanic.groups[mechanic.groups.length - 1].aircraftIds = aircraftIds;
+      expect(() => save(mechanic)).toThrow(Rejection);
+      expect(() => save(mechanic)).toThrow(UNIT_COST_ADMIN_ONLY);
+      expect(findLot(mechanic).cost).toBe(ISSUED_DOLLARS);
+      expect(workOrderCosts(mechanic, f.order).partsCents).toBe(before);
+    }
+    // The administrator still can, and the total follows, as it always did.
+    save(f.s);
+    expect(workOrderCosts(f.s, f.order).partsCents).toBe(200);
   });
 
   it("keeps a part issued without a stock cost unpriced when a cost is set later", () => {

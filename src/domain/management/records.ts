@@ -6,7 +6,7 @@
  *   ../shelfLife, ../model, ../rejection, ./schemas, ./context.
  */
 import { formatAddress } from "../addresses";
-import { activeProgram, recordProgram } from "../programs";
+import { activeProgram, programPermission, recordProgram } from "../programs";
 import {
   saveRequirement,
   validateComponent,
@@ -37,7 +37,8 @@ import { existingOfKind, type Context } from "./context";
  *   already-installed component."; a component's repair or installation
  *   refusals; "Movement history is immutable. Use component actions."; a
  *   requirement's changed component; a stock lot's new or changed count past
- *   {@link stockLimitsSchema}, and its reservation or location refusals; as
+ *   {@link stockLimitsSchema}, and its reservation or location refusals;
+ *   {@link UNIT_COST_ADMIN_ONLY} for a changed unit cost; as
  *   {@link validateComponent}, {@link saveRequirement} and
  *   {@link validateRequiredParts}.
  */
@@ -70,8 +71,11 @@ export function saveRecord(
     );
   if (r.kind === "componentRequirement")
     prepareRequirement(s, r, existingOfKind(existing, r.kind), now);
-  if (r.kind === "stock")
-    prepareStock(r, existingOfKind(existing, r.kind), ctx.records);
+  if (r.kind === "stock") {
+    const prior = existingOfKind(existing, r.kind);
+    assertUnitCostMayChange(s, r, prior);
+    prepareStock(r, prior, ctx.records);
+  }
   return { ...r, version: r.version + 1 };
 }
 
@@ -162,6 +166,24 @@ function prepareRequirement(
   validateRequiredParts(s, r.requiredParts, r.programUuid);
   const computed = saveRequirement(s, r, now);
   Object.assign(r, computed, { version: r.version });
+}
+
+/** The refusal for a member who is not a program administrator changing a lot's cost. */
+export const UNIT_COST_ADMIN_ONLY =
+  "A Flight Program administrator changes a lot's unit cost.";
+
+// A lot's unit cost prices work orders: issues recorded before issue prices
+// existed are costed at the lot's current cost, and later issues copy it into
+// the administrator-only cost record. Members who manage the inventory may
+// set the cost of a lot they create (ADR-0029), but changing a stored lot's
+// cost stays with administrators, so a mechanic cannot re-price past work.
+function assertUnitCostMayChange(
+  s: Snapshot,
+  r: Stock,
+  prior: Stock | undefined,
+) {
+  if (!prior || r.cost === prior.cost) return;
+  if (!programPermission(s, "admin")) throw new Rejection(UNIT_COST_ADMIN_ONLY);
 }
 
 // Reserved quantities belong to parts requests; a lot keeps its identity and

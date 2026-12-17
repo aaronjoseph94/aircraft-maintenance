@@ -329,4 +329,60 @@ describe("scopedSnapshot", () => {
     manager.audit = rows;
     expect(scopedSnapshot(manager).audit).toEqual(rows);
   });
+  it("hides a file's change-log row from a member who reads the component's aircraft but does not maintain it", () => {
+    const rows = [
+      audit({ action: "inventory.attachment", entityUuid: "on-206" }),
+      audit({ action: "inventory.attachment", entityUuid: "on-208" }),
+    ];
+    const installed = (uuid: string, aircraftUuid: string) =>
+      asRecord({
+        kind: "component",
+        uuid,
+        aircraftUuid,
+        installed: true,
+        programUuid: HOME,
+      });
+    // Reads every aircraft, maintains only the first (two groups: one list
+    // cannot say it).
+    const s = snapshotAs([
+      group("r"),
+      group("m", {
+        aircraftIds: ["demo-206"],
+        permissions: ["read", "maintenance"],
+      }),
+    ]);
+    s.management = [
+      installed("on-206", "demo-206"),
+      installed("on-208", "demo-208"),
+    ];
+    s.audit = rows;
+    expect(scopedSnapshot(s).audit).toEqual([rows[0]]);
+    expect(rows.map(auditVisible(s))).toEqual([true, false]);
+  });
+  it("hides the stock rows a parts request writes, and receipt-document rows, from members who only manage the inventory", () => {
+    const rows = [
+      audit({
+        action: "stock.issue",
+        entityUuid: "lot",
+        reason: "Issued 1 for PR-00001",
+      }),
+      audit({ action: "stock.move.receive", entityUuid: "lot" }),
+      audit({
+        action: "inventory.attachment",
+        entityUuid: "lot",
+        reason: "Receipt attachment from PO-00001",
+      }),
+    ];
+    const lot = asRecord({ kind: "stock", uuid: "lot", programUuid: HOME });
+    const mechanic = snapshotAs([
+      group("t", { permissions: ["read", "maintenance"] }),
+    ]);
+    mechanic.management = [lot];
+    mechanic.audit = rows;
+    expect(scopedSnapshot(mechanic).audit).toEqual([rows[1]]);
+    const manager = snapshotAs([group("m", { programAdmin: true })]);
+    manager.management = [lot];
+    manager.audit = rows;
+    expect(scopedSnapshot(manager).audit).toEqual(rows);
+  });
 });

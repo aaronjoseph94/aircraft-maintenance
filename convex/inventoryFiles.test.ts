@@ -383,9 +383,17 @@ it("files on an installed component only for those who maintain its aircraft", a
     type: "application/pdf",
     bytes: PDF,
   };
+  // Aircraft 1 is invisible to this mechanic: the answer is the one for a
+  // uuid that does not exist.
   await expect(
     mechanicElsewhere.action(api.inventoryFiles.upload, upload),
-  ).rejects.toThrow(COMPONENT_AIRCRAFT_ACCESS_REQUIRED);
+  ).rejects.toThrow(INVENTORY_ACCESS_REQUIRED);
+  await expect(
+    mechanicElsewhere.action(api.inventoryFiles.upload, {
+      ...upload,
+      stockUuid: "missing-uuid",
+    }),
+  ).rejects.toThrow(INVENTORY_ACCESS_REQUIRED);
   await expect(
     reader.action(api.inventoryFiles.upload, upload),
   ).rejects.toThrow(COMPONENT_AIRCRAFT_ACCESS_REQUIRED);

@@ -66,9 +66,20 @@ const entry = (patch: Partial<AuditEntry>) =>
   }) as AuditEntry;
 
 /** The home program's records, as the server holds them before scoping. */
-export function homeFixture(): Snapshot {
+function homeFixture(): Snapshot {
   const s = demoSnapshot();
   s.user.isAdmin = true;
+  addRecordsAndFiles(s);
+  addRequestsOrdersAndDates(s);
+  s.audit = [
+    ...inventoryAuditRows(),
+    ...s.audit,
+    entry({ action: "flight.save", aircraftUuid: AIRCRAFT }),
+  ];
+  return s;
+}
+
+function addRecordsAndFiles(s: Snapshot) {
   s.management = [
     store(),
     lot(),
@@ -77,9 +88,21 @@ export function homeFixture(): Snapshot {
     component("on-208", OTHER_AIRCRAFT),
     component("shelf", ""),
   ];
-  s.inventoryAttachments = ["lot", "on-206", "on-208", "shelf"].map(file);
-  // On the one aircraft the one-aircraft mechanic maintains, so the request
-  // reaches the stock rule for them too.
+  s.inventoryAttachments = [
+    ...["lot", "on-206", "on-208", "shelf"].map(file),
+    // The copy of a purchase-order receipt's document, filed on the lot.
+    {
+      ...file("lot"),
+      uuid: "file-receipt",
+      name: "receipt.pdf",
+      receiptCopy: true,
+    },
+  ] as Snapshot["inventoryAttachments"];
+}
+
+// A request on the one aircraft the one-aircraft mechanic maintains, so it
+// reaches the stock rule for them too; a purchase order; an expiring date.
+function addRequestsOrdersAndDates(s: Snapshot) {
   s.discrepancies.push({
     uuid: "report-206",
     aircraftUuid: AIRCRAFT,
@@ -115,14 +138,30 @@ export function homeFixture(): Snapshot {
     { action: "save", requestUuid: "expiring", item: expiringItem() },
     NOW,
   );
-  s.audit = [
+}
+
+function inventoryAuditRows() {
+  return [
     entry({ action: "stock.save", entityUuid: "lot" }),
     entry({ action: "vendor.save", entityUuid: "vendor" }),
     entry({ action: "inventory.attachment", entityUuid: "lot" }),
-    ...s.audit,
-    entry({ action: "flight.save", aircraftUuid: AIRCRAFT }),
+    entry({ action: "inventory.attachment", entityUuid: "on-208" }),
+    entry({
+      action: "inventory.attachment",
+      entityUuid: "lot",
+      reason: "Receipt attachment from PO-00001",
+    }),
+    entry({
+      action: "stock.release",
+      entityUuid: "lot",
+      reason: "Released 1 from PR-00002: request cancelled (reason text)",
+    }),
+    entry({
+      action: "stock.issue",
+      entityUuid: "lot",
+      reason: "Issued 1 for PR-00001",
+    }),
   ];
-  return s;
 }
 
 const expiringItem = () => ({
@@ -166,10 +205,10 @@ const address = {
 };
 
 /** One action: true when this person is allowed to do it or read it. */
-export type Probe = (s: Snapshot) => boolean;
+type Probe = (s: Snapshot) => boolean;
 
 /** An action, and the kinds of person who pass it. */
-export interface Row {
+interface Row {
   probe: Probe;
   allowed: readonly Column[];
 }
@@ -186,11 +225,40 @@ const seesFile = (s: Snapshot, stockUuid: string) =>
 const seesRow = (s: Snapshot, action: string) =>
   scopedSnapshot(s).audit.some((a) => a.action === action);
 
+const save = (record: object): ManagementCommand =>
+  ({
+    action: "record.save",
+    requestUuid: crypto.randomUUID(),
+    reason: "Inventory change",
+    record,
+  }) as ManagementCommand;
+
+const move = (
+  operation: "receive" | "issue" | "adjust",
+): ManagementCommand => ({
+  action: "stock.move",
+  requestUuid: crypto.randomUUID(),
+  reason: "Inventory change",
+  uuid: "lot",
+  version: 1,
+  operation,
+  quantity: 1,
+});
+
+/** Runs a management command on a copy and says whether it was allowed. */
+const manage =
+  (command: ManagementCommand): Probe =>
+  (s) =>
+    attempt(() => applyManagement(structuredClone(s), command, NOW));
+
+const newLot = () => ({ ...lot(), uuid: "new-lot", version: 0 });
+const editedLot = () => ({ ...lot(), description: "Tire, new" });
+
 /**
  * Rows that stay with administrators whatever else changes (ADR-0029). Each
  * is checked with the real domain function or the real scoped snapshot.
  */
-export const KEPT_ROWS: Record<string, Row> = {
+const KEPT_ROWS: Record<string, Row> = {
   "see Purchase orders in the menu": kept((s) =>
     menuPaths(s).includes("/purchase-orders"),
   ),
@@ -252,6 +320,23 @@ export const KEPT_ROWS: Record<string, Row> = {
       ),
     ),
   ),
+  "change a stock lot's unit cost": kept(manage(save({ ...lot(), cost: 99 }))),
+  "see a receipt document filed on a lot": kept(
+    (s) =>
+      !!scopedSnapshot(s).inventoryAttachments?.some(
+        (f) => f.name === "receipt.pdf",
+      ),
+  ),
+  "see the change-log row of a receipt document": kept((s) =>
+    scopedSnapshot(s).audit.some((a) =>
+      a.reason?.startsWith("Receipt attachment from"),
+    ),
+  ),
+  "see the stock rows a parts request writes": kept((s) =>
+    scopedSnapshot(s).audit.some(
+      (a) => a.action === "stock.issue" || a.action === "stock.release",
+    ),
+  ),
   "see purchase orders": kept(
     (s) => (scopedSnapshot(s).purchaseOrders ?? []).length > 0,
   ),
@@ -263,41 +348,12 @@ export const KEPT_ROWS: Record<string, Row> = {
   ),
 };
 
-const save = (record: object): ManagementCommand =>
-  ({
-    action: "record.save",
-    requestUuid: crypto.randomUUID(),
-    reason: "Inventory change",
-    record,
-  }) as ManagementCommand;
-
-const move = (
-  operation: "receive" | "issue" | "adjust",
-): ManagementCommand => ({
-  action: "stock.move",
-  requestUuid: crypto.randomUUID(),
-  reason: "Inventory change",
-  uuid: "lot",
-  version: 1,
-  operation,
-  quantity: 1,
-});
-
-/** Runs a management command on a copy and says whether it was allowed. */
-const manage =
-  (command: ManagementCommand): Probe =>
-  (s) =>
-    attempt(() => applyManagement(structuredClone(s), command, NOW));
-
-const newLot = () => ({ ...lot(), uuid: "new-lot", version: 0 });
-const editedLot = () => ({ ...lot(), description: "Tire, new" });
-
 // A member of another program whose own program they maintain: their menu
 // shows Inventory, for that program's inventory and none of this one's.
 const OWN_PROGRAM = [...MANAGERS, "maintenance in another program"] as const;
 
 /** Rows the rule opens to everyone with maintenance permission in the program. */
-export const WIDENED_ROWS: Record<string, Row> = {
+const WIDENED_ROWS: Record<string, Row> = {
   "see stock": widened((s) => sees(s, "lot")),
   "see locations": widened((s) => sees(s, "store")),
   "see vendors": widened((s) => sees(s, "vendor")),
@@ -326,6 +382,18 @@ export const WIDENED_ROWS: Record<string, Row> = {
     probe: (s) => menuPaths(s).includes("/vendors"),
     allowed: OWN_PROGRAM,
   },
+  "create a stock lot with a unit cost": widened(
+    manage(save({ ...newLot(), cost: 5 })),
+  ),
+  "see the change-log row of a file on a component installed on another aircraft":
+    {
+      probe: (s) =>
+        scopedSnapshot(s).audit.some(
+          (a) =>
+            a.action === "inventory.attachment" && a.entityUuid === "on-208",
+        ),
+      allowed: [...ADMINS, "maintenance, every aircraft"],
+    },
   "create a stock lot": widened(manage(save(newLot()))),
   "edit a stock lot": widened(manage(save(editedLot()))),
   "create a location": widened(

@@ -201,9 +201,9 @@ export const MENU_SCREENS: readonly MenuScreen[] = [
  * Owners see only Overview. Pilots see only pilot navigation, and
  * administrator screens need program administration (Administration and
  * Costs even in an owner view); Inventory and Vendors need
- * `managesInventory`, which maintenance permission gives. Flight tracking shows only while
- * `trackingScreenShown` allows it. Everyone gets the Glossary, and everyone
- * but owners gets Settings.
+ * `managesInventory`, which maintenance permission gives. Flight tracking
+ * shows only while `trackingScreenShown` allows it. Everyone gets the
+ * Glossary, and everyone but owners gets Settings.
  *
  * @param s - The snapshot, with the user and their groups.
  * @returns Route paths in {@link MENU_SCREENS} order, each once.

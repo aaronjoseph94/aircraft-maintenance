@@ -295,9 +295,24 @@ describe("attachment access", () => {
     });
     mine.management = [alternator(first)];
     expect(inventoryAttachmentAccess(mine, "alt").uuid).toBe("alt");
+    // An aircraft the member cannot read does not exist to them: the refusal
+    // is the one for a missing item, so it does not say the component is there.
     mine.management = [alternator(second)];
     expect(() => inventoryAttachmentAccess(mine, "alt")).toThrow(Rejection);
     expect(() => inventoryAttachmentAccess(mine, "alt")).toThrow(
+      inventoryDenied,
+    );
+    expect(() => inventoryAttachmentAccess(mine, "missing")).toThrow(
+      inventoryDenied,
+    );
+  });
+  it("names the aircraft only to a member who can read it but not maintain it", () => {
+    const reader = memberOf(workspace(), {
+      permissions: ["read"],
+      aircraftIds: [second],
+    });
+    reader.management = [alternator(second)];
+    expect(() => inventoryAttachmentAccess(reader, "alt")).toThrow(
       aircraftDenied,
     );
   });

@@ -35,8 +35,17 @@ const INVENTORY_KINDS: readonly string[] = ["stock", "location", "vendor"];
 // aircraft they are tagged with, so they follow the records.
 const INVENTORY_AUDIT_ACTION = /^(stock|location|vendor|inventory)\./;
 // Change-log rows that stay administrator data: expiring dates (insurance and
-// registration rows name their aircraft and carry the label and the note).
-const ADMIN_AUDIT_ACTION = /^expiring-date\./;
+// registration rows name their aircraft and carry the label and the note), and
+// the stock rows a parts request writes, whose reason names the request, its
+// purchase order and an administrator's free-text cancellation reason.
+const ADMIN_AUDIT_ACTION = /^(expiring-date\.|stock\.(reserve|release|issue)$)/;
+const FILE_AUDIT_ACTION = /^inventory\.attachment/;
+/**
+ * How the change-log reason of a file copied from a purchase-order receipt
+ * begins: those rows name the order and stay with administrators, as the
+ * copy does.
+ */
+export const RECEIPT_COPY_REASON_PREFIX = "Receipt attachment from ";
 // Rows about who may use a program and where it ships to. Their records (a
 // group, a membership, a saved address) are not in the snapshot's record
 // lists and never transfer, so the row's tag names the program whose
@@ -255,6 +264,19 @@ export function managesInventory(
   s: Pick<Snapshot, "user" | "groups" | "programs">,
 ) {
   return programPermission(s, "maintenance");
+}
+
+/**
+ * Tells whether the user may list, open or remove the copies of purchase-order
+ * receipt documents filed on stock lots: they are the order's files, so only
+ * administrators, whatever the lot's rule says.
+ *
+ * @param s - The user, the groups and the active program.
+ */
+export function managesReceiptCopies(
+  s: Pick<Snapshot, "user" | "groups" | "programs">,
+) {
+  return programPermission(s, "admin");
 }
 
 /** A stock lot or a component: the records that carry files. */
@@ -524,7 +546,9 @@ function buildAuditFilter(
       .filter((r) => INVENTORY_KINDS.includes(r.kind))
       .map((r) => r.uuid),
   );
+  const unmanaged = unmanagedItems(s);
   return (a) => {
+    if (fileRowHidden(a, admin, unmanaged)) return false;
     if (
       !inventory &&
       (inventoryRecords.has(a.entityUuid) ||
@@ -546,6 +570,25 @@ function buildAuditFilter(
     if (a.aircraftUuid) return ids.has(a.aircraftUuid);
     return entities.has(a.entityUuid) || readsAccountWideAudit(s);
   };
+}
+
+// Items whose files the reader may not see: a file row about one would name a
+// file the file list hides.
+function unmanagedItems(s: Snapshot): Set<string> {
+  return new Set(
+    (s.management ?? [])
+      .filter(
+        (r): r is InventoryItem => r.kind === "stock" || r.kind === "component",
+      )
+      .filter((r) => !managesInventoryItem(s, r))
+      .map((r) => r.uuid),
+  );
+}
+
+function fileRowHidden(a: AuditEntry, admin: boolean, unmanaged: Set<string>) {
+  if (!FILE_AUDIT_ACTION.test(a.action)) return false;
+  if (unmanaged.has(a.entityUuid)) return true;
+  return !admin && !!a.reason?.startsWith(RECEIPT_COPY_REASON_PREFIX);
 }
 
 function collectVisibleEntities(
@@ -686,8 +729,11 @@ function scopeMaintenance(s: Snapshot, scope: VisibleScope): Partial<Snapshot> {
     checklists: scope.checklists,
     costs: scope.costs,
     workOrders: (s.workOrders ?? []).filter(onAircraft),
-    inventoryAttachments: (s.inventoryAttachments ?? []).filter((f) =>
-      filed.has(f.stockUuid),
+    // A copy of a purchase-order receipt's document is the order's file:
+    // administrators only (`receiptCopy`, set where the copy is made).
+    inventoryAttachments: (s.inventoryAttachments ?? []).filter(
+      (f) =>
+        filed.has(f.stockUuid) && (!f.receiptCopy || managesReceiptCopies(s)),
     ),
     workOrderAttachments: (s.workOrderAttachments ?? []).filter((f) =>
       visibleOrders.has(f.workOrderUuid),
