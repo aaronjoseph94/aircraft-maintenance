@@ -294,7 +294,7 @@ describe("scopedSnapshot", () => {
     ).toEqual(["s"]);
     expect(scopedSnapshot(s).inventoryAttachments).toEqual([]);
   });
-  it("hides inventory change-log rows from all but program administrators", () => {
+  it("hides inventory change-log rows from members without maintenance permission", () => {
     const rows = [
       audit({ action: "stock.save", aircraftUuid: "demo-206" }),
       audit({ action: "flight.save", aircraftUuid: "demo-206" }),
@@ -303,6 +303,28 @@ describe("scopedSnapshot", () => {
     reader.audit = rows;
     expect(scopedSnapshot(reader).audit).toEqual([rows[1]]);
     expect(rows.map(auditVisible(reader))).toEqual([false, true]);
+    const manager = snapshotAs([group("m", { programAdmin: true })]);
+    manager.audit = rows;
+    expect(scopedSnapshot(manager).audit).toEqual(rows);
+    const mechanic = snapshotAs([
+      group("t", {
+        aircraftIds: ["demo-206"],
+        permissions: ["read", "maintenance"],
+      }),
+    ]);
+    mechanic.audit = rows;
+    expect(scopedSnapshot(mechanic).audit).toEqual(rows);
+  });
+  it("keeps expiring-date change-log rows to program administrators, whatever the aircraft tag", () => {
+    const rows = [
+      audit({ action: "expiring-date.saved", aircraftUuid: "demo-206" }),
+      audit({ action: "vendor.save", aircraftUuid: "demo-206" }),
+    ];
+    const mechanic = snapshotAs([
+      group("t", { permissions: ["read", "maintenance"] }),
+    ]);
+    mechanic.audit = rows;
+    expect(scopedSnapshot(mechanic).audit).toEqual([rows[1]]);
     const manager = snapshotAs([group("m", { programAdmin: true })]);
     manager.audit = rows;
     expect(scopedSnapshot(manager).audit).toEqual(rows);

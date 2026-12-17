@@ -350,12 +350,12 @@ describe("a restricted role", () => {
     const stock = { name: "list_stock", input: { query: "MARK" } };
     const manager = await askAll(await tokenOf("managerA"), [stock]);
     expect(JSON.parse(textOf(manager[0])).total).toBeGreaterThan(0);
-    for (const role of [
-      "pilot",
-      "untracked",
-      "owner",
-      "retiredBoard",
-    ] as const) {
+    // A member with maintenance permission manages the inventory (ADR-0029).
+    const mechanic = await askAll(await tokenOf("untracked"), [stock]);
+    expect(JSON.parse(textOf(mechanic[0]))).toEqual(
+      JSON.parse(textOf(manager[0])),
+    );
+    for (const role of ["pilot", "owner", "retiredBoard"] as const) {
       const [answer] = await askAll(await tokenOf(role), [stock]);
       expect(JSON.parse(textOf(answer)).total).toBe(0);
     }

@@ -288,6 +288,42 @@
  "inventoryAttachments": [],
  "management": [
   {
+   "address": "Demo airfield",
+   "contact": "stores@example.test",
+   "kind": "location",
+   "name": "Main stores",
+   "programUuid": "demo-program",
+   "uuid": "location-1",
+   "version": 1
+  },
+  {
+   "alternates": "",
+   "category": "part",
+   "condition": "new",
+   "cost": 35,
+   "description": "Oil filter",
+   "kind": "stock",
+   "locationUuid": "location-1",
+   "minimum": 4,
+   "partNumber": "FILTER-1",
+   "programUuid": "demo-program",
+   "quantity": 8,
+   "uuid": "stock-1",
+   "vendor": "Demo vendor",
+   "version": 1
+  },
+  {
+   "accountNumber": "",
+   "kind": "vendor",
+   "name": "Demo vendor",
+   "notes": "",
+   "paymentTerms": "",
+   "programUuid": "demo-program",
+   "uuid": "vendor-1",
+   "version": 1,
+   "website": ""
+  },
+  {
    "aircraftUuid": "demo-206",
    "componentType": "Engine",
    "cyclesSinceNew": 400,

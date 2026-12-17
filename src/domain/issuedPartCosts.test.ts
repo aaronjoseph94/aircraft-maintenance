@@ -210,17 +210,34 @@ describe("who sees issue prices", () => {
     expect(admin.audit.some((a) => a.action === "cost.part.issue")).toBe(true);
   });
 
-  it("never shows it to mechanics or pilots, though they read the request", () => {
+  it("never shows it to pilots, though they read the request", () => {
     const f = fixture();
     f.issue(2);
-    for (const role of [asMechanic(f.s), asPilot(f.s)]) {
-      const view = scopedSnapshot(role);
-      expect(view.partsRequests?.[0].issues).toHaveLength(1);
-      expect(workOrderRecords(view)[0]).not.toHaveProperty("issuedParts");
-      expect(view.management?.some((r) => r.kind === "stock")).toBe(false);
-      expect(view.audit.map((a) => a.action)).not.toContain("cost.part.issue");
-      expect(JSON.stringify(view)).not.toMatch(LEAKED_PRICE);
-    }
+    const view = scopedSnapshot(asPilot(f.s));
+    expect(view.partsRequests?.[0].issues).toHaveLength(1);
+    expect(workOrderRecords(view)[0]).not.toHaveProperty("issuedParts");
+    expect(view.management?.some((r) => r.kind === "stock")).toBe(false);
+    expect(view.audit.map((a) => a.action)).not.toContain("cost.part.issue");
+    expect(JSON.stringify(view)).not.toMatch(LEAKED_PRICE);
+  });
+
+  it("shows mechanics the lot's own unit cost, which they may read, and no cost record", () => {
+    const f = fixture();
+    f.issue(2);
+    const view = scopedSnapshot(asMechanic(f.s));
+    expect(view.partsRequests?.[0].issues).toHaveLength(1);
+    expect(workOrderRecords(view)[0]).not.toHaveProperty("issuedParts");
+    expect(view.audit.map((a) => a.action)).not.toContain("cost.part.issue");
+    // The lot is inventory (ADR-0029), so its cost shows; every other place
+    // the price could travel stays clear of it.
+    const lot = view.management?.find((r) => r.kind === "stock");
+    expect(lot).toMatchObject({ cost: ISSUED_DOLLARS });
+    const elsewhere = {
+      ...view,
+      management: view.management?.filter((r) => r.kind !== "stock"),
+      audit: view.audit.filter((a) => !a.action.startsWith("stock.")),
+    };
+    expect(JSON.stringify(elsewhere)).not.toMatch(LEAKED_PRICE);
   });
 
   it("gives owners, and a member whose only group is a retired board group, no price", () => {

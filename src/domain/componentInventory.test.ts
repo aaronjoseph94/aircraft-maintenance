@@ -96,7 +96,7 @@ it("rejects missing and foreign locations and keeps legacy storage descriptions 
     "Unassigned location · Shelf A",
   );
 });
-it("retains component attachments for inventory admins only and protects location transfers", () => {
+it("retains component attachments for those who maintain the aircraft and protects location transfers", () => {
   const s = partsFixture();
   s.management!.push({
     ...workOrderComponent(),
@@ -136,6 +136,9 @@ it("retains component attachments for inventory admins only and protects locatio
       permissions: ["read", "maintenance"],
     },
   ];
+  // Maintenance on the aircraft the engine is installed on is enough.
+  expect(scopedSnapshot(s).inventoryAttachments).toHaveLength(1);
+  s.groups[0].permissions = ["read"];
   expect(scopedSnapshot(s).inventoryAttachments).toHaveLength(0);
 });
 

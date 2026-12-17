@@ -65,6 +65,9 @@ const PROGRAM_NAMES: ProgramName[] = ["A", "B"];
 const OTHER: Record<ProgramName, ProgramName> = { A: "B", B: "A" };
 const MANAGER = { A: "managerA", B: "managerB" } as const;
 const RESTRICTED_ROLES: Role[] = ["pilot", "untracked", "owner"];
+// Members with maintenance permission manage the inventory (ADR-0029), so
+// their snapshot, and therefore their tools, carry stock.
+const INVENTORY_ROLES: Role[] = ["untracked"];
 // The wording the tools answer with, written out so a change fails a test.
 const SIGNED_OUT = '{"error":"The person asking is no longer signed in."}';
 const TOO_MANY = '{"error":"Only 8 tool calls run per turn; ask for fewer."}';
@@ -235,21 +238,20 @@ describe("the tools, over a seeded world", () => {
         const shown = results.flatMap(({ content }) => markersIn(content));
         expect(
           (snapshot?.management ?? []).some((r) => r.kind === "stock"),
-        ).toBe(false);
+        ).toBe(INVENTORY_ROLES.includes(role));
         expect(shown.length).toBeGreaterThan(0);
         for (const token of shown) expect(own).toContain(token);
       },
     );
 
-    it("keeps stock to a program administrator", async () => {
+    it("gives stock to those who manage the inventory and to nobody else", async () => {
       const stock = { name: "list_stock", input: { query: "MARK" } };
       const admin = JSON.parse(await contentOf(world, "managerA", stock));
       expect(admin.total).toBe(1);
       for (const role of RESTRICTED_ROLES)
-        expect(JSON.parse(await contentOf(world, role, stock))).toEqual({
-          total: 0,
-          items: [],
-        });
+        expect(JSON.parse(await contentOf(world, role, stock))).toEqual(
+          INVENTORY_ROLES.includes(role) ? admin : { total: 0, items: [] },
+        );
     });
 
     it("does not give an owner an open work order the owner view omits", async () => {

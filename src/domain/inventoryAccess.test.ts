@@ -17,7 +17,7 @@ import { computeAlerts } from "./alerts";
 import { applyCostCommand } from "./costs/commands";
 import { assertCostReportReader } from "./costs/costReport";
 import { applyExpiringCommand } from "./expiringItems";
-import type { ManagedRecord } from "./management";
+import { componentSchema, type ManagedRecord } from "./management";
 import type { AuditEntry, Group, Snapshot } from "./model";
 import {
   applyRequestCommand,
@@ -32,6 +32,7 @@ import { parseAddressSave } from "./savedAddresses";
 const HOME = "demo-program";
 const OTHER = "other-program";
 const AIRCRAFT = "demo-206";
+const OTHER_AIRCRAFT = "demo-208";
 const NOW = Date.parse("2026-10-20T12:00:00Z");
 const TODAY = "2026-10-20";
 
@@ -121,6 +122,54 @@ const store = () =>
     contact: "",
   }) as ManagedRecord;
 
+const vendor = () =>
+  ({
+    uuid: "vendor",
+    version: 1,
+    programUuid: HOME,
+    kind: "vendor",
+    name: "Tire Supply",
+    accountNumber: "ACCT-1",
+    paymentTerms: "Net 30",
+    website: "",
+    notes: "",
+  }) as ManagedRecord;
+
+// Installed on one aircraft, or held in stock when `aircraftUuid` is "".
+const component = (uuid: string, aircraftUuid: string) =>
+  componentSchema.parse({
+    uuid,
+    version: 1,
+    programUuid: HOME,
+    kind: "component",
+    aircraftUuid,
+    componentType: "Appliance",
+    partNumber: `ALT-${uuid}`,
+    serial: `SN-${uuid}`,
+    manufacturer: "Acme",
+    notes: "",
+    trackTime: true,
+    trackCycles: false,
+    trackCalendar: false,
+    installed: !!aircraftUuid,
+    installedSeconds: 0,
+    installedCycles: 0,
+    timeSinceNew: 0,
+    timeSinceOverhaul: null,
+    timeSinceRepair: null,
+    cyclesSinceNew: 0,
+    serviceDaysBase: 0,
+  }) as ManagedRecord;
+
+const file = (stockUuid: string) => ({
+  uuid: `file-${stockUuid}`,
+  stockUuid,
+  name: "invoice.pdf",
+  type: "application/pdf",
+  size: 10,
+  uploadedAt: NOW,
+});
+
 const entry = (patch: Partial<AuditEntry>) =>
   ({
     uuid: crypto.randomUUID(),
@@ -134,7 +183,15 @@ const entry = (patch: Partial<AuditEntry>) =>
 export function homeFixture(): Snapshot {
   const s = demoSnapshot();
   s.user.isAdmin = true;
-  s.management = [store(), lot()];
+  s.management = [
+    store(),
+    lot(),
+    vendor(),
+    component("on-206", AIRCRAFT),
+    component("on-208", OTHER_AIRCRAFT),
+    component("shelf", ""),
+  ];
+  s.inventoryAttachments = ["lot", "on-206", "on-208", "shelf"].map(file);
   const draft = requestDraftSchema.parse({
     uuid: "request",
     version: 0,
@@ -164,6 +221,8 @@ export function homeFixture(): Snapshot {
   );
   s.audit = [
     entry({ action: "stock.save", entityUuid: "lot" }),
+    entry({ action: "vendor.save", entityUuid: "vendor" }),
+    entry({ action: "inventory.attachment", entityUuid: "lot" }),
     ...s.audit,
     entry({ action: "flight.save", aircraftUuid: AIRCRAFT }),
   ];
@@ -235,12 +294,41 @@ const address = {
 /** One action: true when this person is allowed to do it or read it. */
 export type Probe = (s: Snapshot) => boolean;
 
+/** An action, and the kinds of person who pass it. */
+export interface Row {
+  probe: Probe;
+  allowed: readonly Column[];
+}
+
+const ADMINS: readonly Column[] = [
+  "system administrator",
+  "program administrator",
+];
+/** Administrators and everyone with maintenance permission in the program. */
+const MANAGERS: readonly Column[] = [
+  ...ADMINS,
+  "maintenance, every aircraft",
+  "maintenance, one aircraft",
+];
+
+const kept = (probe: Probe): Row => ({ probe, allowed: ADMINS });
+const widened = (probe: Probe): Row => ({ probe, allowed: MANAGERS });
+
+const sees = (s: Snapshot, uuid: string) =>
+  !!scopedSnapshot(s).management?.some((r) => r.uuid === uuid);
+const seesFile = (s: Snapshot, stockUuid: string) =>
+  !!scopedSnapshot(s).inventoryAttachments?.some(
+    (f) => f.stockUuid === stockUuid,
+  );
+const seesRow = (s: Snapshot, action: string) =>
+  scopedSnapshot(s).audit.some((a) => a.action === action);
+
 /**
  * Rows that stay with administrators whatever else changes (ADR-0029). Each
  * is checked with the real domain function or the real scoped snapshot.
  */
-export const KEPT_ROWS: Record<string, Probe> = {
-  "write a purchase order": (s) =>
+export const KEPT_ROWS: Record<string, Row> = {
+  "write a purchase order": kept((s) =>
     attempt(() =>
       applyPOCommand(
         structuredClone(s),
@@ -252,7 +340,8 @@ export const KEPT_ROWS: Record<string, Probe> = {
         NOW,
       ),
     ),
-  "cancel a parts request": (s) =>
+  ),
+  "cancel a parts request": kept((s) =>
     attempt(() => {
       const request = s.partsRequests![0] as PartsRequest;
       applyRequestCommand(
@@ -267,7 +356,8 @@ export const KEPT_ROWS: Record<string, Probe> = {
         NOW,
       );
     }),
-  "set the labor rate": (s) =>
+  ),
+  "set the labor rate": kept((s) =>
     attempt(() =>
       applyCostCommand(
         structuredClone(s),
@@ -275,10 +365,14 @@ export const KEPT_ROWS: Record<string, Probe> = {
         NOW,
       ),
     ),
-  "read an aircraft's cost report": (s) =>
+  ),
+  "read an aircraft's cost report": kept((s) =>
     attempt(() => assertCostReportReader(s, AIRCRAFT)),
-  "save an address": (s) => attempt(() => parseAddressSave(s, HOME, address)),
-  "save an expiring date": (s) =>
+  ),
+  "save an address": kept((s) =>
+    attempt(() => parseAddressSave(s, HOME, address)),
+  ),
+  "save an expiring date": kept((s) =>
     attempt(() =>
       applyExpiringCommand(
         structuredClone(s),
@@ -290,45 +384,58 @@ export const KEPT_ROWS: Record<string, Probe> = {
         NOW,
       ),
     ),
-  "see purchase orders": (s) =>
-    (scopedSnapshot(s).purchaseOrders ?? []).length > 0,
-  "see an expiring-date change-log row": (s) =>
-    scopedSnapshot(s).audit.some((a) => a.action.startsWith("expiring-date.")),
-  "see low-stock alerts": (s) =>
+  ),
+  "see purchase orders": kept(
+    (s) => (scopedSnapshot(s).purchaseOrders ?? []).length > 0,
+  ),
+  "see an expiring-date change-log row": kept((s) =>
+    seesRow(s, "expiring-date.saved"),
+  ),
+  "see low-stock alerts": kept((s) =>
     computeAlerts(scopedSnapshot(s), TODAY).some((a) => a.kind === "low-stock"),
+  ),
 };
 
-const ADMINS: readonly Column[] = [
-  "system administrator",
-  "program administrator",
-];
-
-/** Column order of expected answers for a row only administrators pass. */
-export const adminsOnly = (column: Column) => ADMINS.includes(column);
+/** Rows the rule opens to everyone with maintenance permission in the program. */
+export const WIDENED_ROWS: Record<string, Row> = {
+  "see stock": widened((s) => sees(s, "lot")),
+  "see locations": widened((s) => sees(s, "store")),
+  "see vendors": widened((s) => sees(s, "vendor")),
+  "see a stock change-log row": widened((s) => seesRow(s, "stock.save")),
+  "see a vendor change-log row": widened((s) => seesRow(s, "vendor.save")),
+  "see an inventory file change-log row": widened((s) =>
+    seesRow(s, "inventory.attachment"),
+  ),
+  "see the files on a stock lot": widened((s) => seesFile(s, "lot")),
+  "see the files on a component in stock": widened((s) => seesFile(s, "shelf")),
+  // Only the aircraft's maintainers: the one-aircraft mechanic is
+  // maintaining AIRCRAFT, so the table is the same here.
+  "see the files on a component installed on their aircraft": widened((s) =>
+    seesFile(s, "on-206"),
+  ),
+};
 
 describe("who manages inventory", () => {
   // A mechanic of another program manages that program's inventory, not
   // this one's: the helper is about the active program, so the column is
   // asked of the home program's records in the rows below instead.
-  const MAINTAINERS: readonly Column[] = [
-    ...ADMINS,
-    "maintenance, every aircraft",
-    "maintenance, one aircraft",
-  ];
   const HOME_COLUMNS = COLUMNS.filter(
     (c) => c !== "maintenance in another program",
   );
   it.each(HOME_COLUMNS)("answers for the %s", (column) => {
     const s = asColumn(homeFixture(), column);
-    expect(managesInventory(s)).toBe(MAINTAINERS.includes(column));
+    expect(managesInventory(s)).toBe(MANAGERS.includes(column));
   });
 });
 
-describe("rows that stay administrator-only", () => {
+describe.each([
+  ["rows that stay administrator-only", KEPT_ROWS],
+  ["rows opened to maintenance permission", WIDENED_ROWS],
+])("%s", (_name, rows) => {
   const base = homeFixture();
-  for (const [row, probe] of Object.entries(KEPT_ROWS)) {
+  for (const [row, { probe, allowed }] of Object.entries(rows)) {
     it.each(COLUMNS)(`${row}: %s`, (column) => {
-      expect(probe(asColumn(base, column))).toBe(adminsOnly(column));
+      expect(probe(asColumn(base, column))).toBe(allowed.includes(column));
     });
   }
 });

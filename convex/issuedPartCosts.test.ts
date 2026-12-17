@@ -100,8 +100,20 @@ it("records each issue's price once on the work order's cost record and shows it
       "retiredBoard",
     ] as const) {
       const view = await roles[role].query(api.operations.snapshot, {});
-      expect(JSON.stringify(view), role).not.toMatch(LEAKED_PRICE);
+      // A mechanic reads the lot's own unit cost with the inventory
+      // (ADR-0029); the issue prices on the cost record stay hidden.
+      const shown =
+        role === "tech"
+          ? {
+              ...view,
+              management: view?.management?.filter((r) => r.kind !== "stock"),
+              audit: view?.audit.filter((a) => a.entityUuid !== LOT.uuid),
+            }
+          : view;
+      expect(JSON.stringify(shown), role).not.toMatch(LEAKED_PRICE);
     }
+    const mechanic = await roles.tech.query(api.operations.snapshot, {});
+    expect(mechanic?.management?.find((r) => r.kind === "stock")).toBeDefined();
   } finally {
     vi.useRealTimers();
   }

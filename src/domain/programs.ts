@@ -13,6 +13,7 @@ import { requestPurchases } from "./partsRequests";
 import { adAircraftUuid } from "./adOwnership";
 import { partsInventory } from "./requiredParts";
 import {
+  can,
   readsProgram,
   type Aircraft,
   type AuditEntry,
@@ -27,13 +28,15 @@ import { isOwnerView, ownerSnapshot } from "./ownerView";
 import { Rejection } from "./rejection";
 import { scopeTracking } from "./trackingAccess";
 
-// Inventory records are administrator data: they hold costs, vendors and
-// invoices.
+// Inventory records hold unit costs, vendors and invoices: only people who
+// manage the inventory (`managesInventory`) read them.
 const INVENTORY_KINDS: readonly string[] = ["stock", "location", "vendor"];
-// Change-log rows that hold administrator data whatever aircraft they are
-// tagged with: inventory records, and expiring dates (insurance and
+// Change-log rows about inventory records hold the whole record whatever
+// aircraft they are tagged with, so they follow the records.
+const INVENTORY_AUDIT_ACTION = /^(stock|location|vendor|inventory)\./;
+// Change-log rows that stay administrator data: expiring dates (insurance and
 // registration rows name their aircraft and carry the label and the note).
-const ADMIN_AUDIT_ACTION = /^(stock|location|vendor|inventory|expiring-date)\./;
+const ADMIN_AUDIT_ACTION = /^expiring-date\./;
 // Rows about who may use a program and where it ships to. Their records (a
 // group, a membership, a saved address) are not in the snapshot's record
 // lists and never transfer, so the row's tag names the program whose
@@ -64,6 +67,7 @@ type LineEvents = { lines: { lineUuid: string; quantity: number }[] }[];
 interface VisibleScope {
   active: string | undefined;
   admin: boolean;
+  inventory: boolean;
   aircraft: Aircraft[];
   ids: Set<string>;
   management: ManagedRecord[];
@@ -254,6 +258,26 @@ export function managesInventory(
 }
 
 /**
+ * Tells whether the user may file, read and remove files on a stock lot or a
+ * component. A lot, or a component held in stock, follows
+ * {@link managesInventory}; a component installed on an aircraft follows
+ * maintenance permission on that aircraft, since its files are part of that
+ * aircraft's records.
+ *
+ * @param s - The snapshot; the user's aircraft permissions come from it.
+ * @param item - The stock lot or component.
+ * @returns True when the user may manage the item's files.
+ */
+export function managesInventoryItem(
+  s: Snapshot,
+  item: Extract<ManagedRecord, { kind: "stock" | "component" }>,
+) {
+  if (item.kind === "component" && item.installed)
+    return can(s, item.aircraftUuid, "maintenance");
+  return managesInventory(s);
+}
+
+/**
  * Tells whether a record's program is the active one and the user belongs to
  * it.
  *
@@ -344,16 +368,18 @@ export function scopedSnapshot(s: Snapshot): Snapshot {
 function visibleScope(s: Snapshot): VisibleScope {
   const active = activeProgram(s);
   const admin = programPermission(s, "admin");
+  const inventory = managesInventory(s);
   const findRecord = indexRecords(s.management);
   const aircraft = s.aircraft.filter((a) => canReadAircraft(s, active, a));
   const ids = new Set(aircraft.map((a) => a.uuid));
   const scope = {
     active,
     admin,
+    inventory,
     aircraft,
     ids,
     management: (s.management ?? []).filter((r) =>
-      canSeeManagedRecord(s, findRecord, ids, admin, r),
+      canSeeManagedRecord(s, findRecord, ids, inventory, r),
     ),
     checklists: keepActiveProgram(s, s.checklists).filter(
       (c) => !c.aircraftUuid || ids.has(c.aircraftUuid),
@@ -426,11 +452,11 @@ function canSeeManagedRecord(
   s: Snapshot,
   findRecord: FindRecord,
   ids: Set<string>,
-  admin: boolean,
+  inventory: boolean,
   r: ManagedRecord,
 ): boolean {
   if (!ownsActive(s, programOfRecord(s, r, findRecord))) return false;
-  if (INVENTORY_KINDS.includes(r.kind) && !admin) return false;
+  if (INVENTORY_KINDS.includes(r.kind) && !inventory) return false;
   // Requirements and movements go with their component's aircraft.
   const owner =
     ("componentUuid" in r && findRecord("component", r.componentUuid)) || r;
@@ -483,12 +509,13 @@ function buildAuditFilter(
   s: Snapshot,
   scope: Omit<VisibleScope, "canSeeAudit">,
 ): (a: AuditEntry) => boolean {
-  const { active, admin, ids } = scope;
+  const { active, admin, inventory, ids } = scope;
   const entities = collectVisibleEntities(s, scope);
-  // Change-log rows about inventory records and expiring dates hold the full
-  // record. Rows are never rewritten (ADR-0005), so hide them from everyone
-  // without program-admin permission, even when they carry an aircraft tag.
-  // The action prefix covers rows whose record is not loaded.
+  // Change-log rows about inventory records hold the full record, and rows
+  // about expiring dates the label and note. Rows are never rewritten
+  // (ADR-0005), so hide them from everyone who may not read those records,
+  // even when they carry an aircraft tag. The action prefix covers rows whose
+  // record is not loaded.
   const inventoryRecords = new Set(
     (s.management ?? [])
       .filter((r) => INVENTORY_KINDS.includes(r.kind))
@@ -496,10 +523,12 @@ function buildAuditFilter(
   );
   return (a) => {
     if (
-      !admin &&
-      (inventoryRecords.has(a.entityUuid) || ADMIN_AUDIT_ACTION.test(a.action))
+      !inventory &&
+      (inventoryRecords.has(a.entityUuid) ||
+        INVENTORY_AUDIT_ACTION.test(a.action))
     )
       return false;
+    if (!admin && ADMIN_AUDIT_ACTION.test(a.action)) return false;
     if (a.programUuid && PROGRAM_ADMIN_AUDIT_ACTIONS.includes(a.action))
       return admin && a.programUuid === active;
     // Any other row's program tag records where it was written, not who may
@@ -642,18 +671,20 @@ function sumLineQuantity(events: LineEvents, lineUuid: string): number {
 }
 
 function scopeMaintenance(s: Snapshot, scope: VisibleScope): Partial<Snapshot> {
-  const { admin, management } = scope;
+  const { management } = scope;
   const onAircraft = matchesAircraft(scope.ids);
   const filed = uuidsOf(
-    management.filter((r) => r.kind === "stock" || r.kind === "component"),
+    management
+      .filter((r) => r.kind === "stock" || r.kind === "component")
+      .filter((r) => managesInventoryItem(s, r)),
   );
   const visibleOrders = uuidsOf((s.workOrders ?? []).filter(onAircraft));
   return {
     checklists: scope.checklists,
     costs: scope.costs,
     workOrders: (s.workOrders ?? []).filter(onAircraft),
-    inventoryAttachments: (s.inventoryAttachments ?? []).filter(
-      (f) => admin && filed.has(f.stockUuid),
+    inventoryAttachments: (s.inventoryAttachments ?? []).filter((f) =>
+      filed.has(f.stockUuid),
     ),
     workOrderAttachments: (s.workOrderAttachments ?? []).filter((f) =>
       visibleOrders.has(f.workOrderUuid),

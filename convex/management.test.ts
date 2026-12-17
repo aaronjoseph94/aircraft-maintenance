@@ -73,7 +73,7 @@ const common = () => ({
   requestUuid: crypto.randomUUID(),
   reason: "Verified in workshop",
 });
-it("applies stock receipt exactly once and hides shared stock from nonadministrators", async () => {
+it("applies stock receipt exactly once and shows the stock to a member with maintenance permission", async () => {
   const { t, admin, tech } = await fixture();
   await admin.mutation(api.management.execute, {
     programUuid: "demo-program",
@@ -134,7 +134,10 @@ it("applies stock receipt exactly once and hides shared stock from nonadministra
   expect(
     state?.audit.filter((a) => a.action === "stock.move.receive"),
   ).toHaveLength(1);
-  expect((await tech.query(api.operations.snapshot))?.management).toEqual([]);
+  // A member with maintenance permission manages the inventory (ADR-0029).
+  expect(
+    (await tech.query(api.operations.snapshot))?.management?.map((r) => r.uuid),
+  ).toEqual(["L", "S"]);
   await expect(
     tech.mutation(api.management.execute, {
       programUuid: "demo-program",
