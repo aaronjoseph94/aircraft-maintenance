@@ -8,8 +8,9 @@
  *   the hover limits of the card.
  * Layer: Test. Vitest suite; reads the stylesheets and the page, never writes.
  * Dependencies: src/styles/tokens.css, src/components/planning.css (print
- *   palette), index.html, src/domain/accentPalettes.ts (hover limits),
- *   node:fs, node:path.
+ *   palette), src/styles/screens/work-orders.css (task line hover),
+ *   index.html, src/domain/accentPalettes.ts (hover limits), node:fs,
+ *   node:path.
  */
 // @vitest-environment node
 import { readFileSync } from "node:fs";
@@ -217,6 +218,20 @@ describe.each([
     );
     expect(ratio).toBeLessThanOrEqual(ROW_HOVER_MAX_CONTRAST);
     expect(ratio).toBeGreaterThan(ROW_HOVER_MIN_CONTRAST);
+  });
+});
+
+describe("a work order's task line", () => {
+  it("hovers with the row wash, not the selected-option wash", () => {
+    const sheet = readFileSync(
+      join(REPO_ROOT, "src/styles/screens/work-orders.css"),
+      "utf8",
+    );
+    const rule = sheet.match(
+      /work-order-task-summary:hover\s*\{([^}]*)\}/,
+    )?.[1];
+    expect(rule).toBeDefined();
+    expect(rule).toMatch(/background:\s*var\(--row-hover-bg\)/);
   });
 });
 
